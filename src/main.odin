@@ -3,6 +3,7 @@ package main
 import rl "vendor:raylib"
 
 main :: proc() {
+	rl.SetConfigFlags({.WINDOW_RESIZABLE})
 	rl.InitWindow(800, 600, "Unnamed HTTP Client")
 
 	for !rl.WindowShouldClose() {
