@@ -1,17 +1,40 @@
 package main
 
+import rlimgui "../lib/imgui_impl_raylib"
+import imgui "../lib/odin-imgui"
 import rl "vendor:raylib"
 
 main :: proc() {
 	rl.SetConfigFlags({.WINDOW_RESIZABLE})
 	rl.InitWindow(800, 600, "Unnamed HTTP Client")
+	defer rl.CloseWindow()
 
-	for !rl.WindowShouldClose() {
+	imgui.CreateContext(nil)
+	defer imgui.DestroyContext(nil)
+
+	io := imgui.GetIO()
+	io.ConfigFlags |= {.DockingEnable}
+
+	rlimgui.init()
+	defer rlimgui.shutdown()
+
+	quit := false
+	for !rl.WindowShouldClose() && !quit {
 		rl.BeginDrawing()
-		rl.ClearBackground(rl.RAYWHITE)
+		defer rl.EndDrawing()
+		rlimgui.begin()
+		defer rlimgui.end()
 
-		rl.DrawText("Hello, world!", 190, 200, 20, rl.LIGHTGRAY)
+		imgui.DockSpaceOverViewport(0, imgui.GetMainViewport(), {}, nil)
 
-		rl.EndDrawing()
+		if imgui.BeginMainMenuBar() {
+			if imgui.BeginMenu("File") {
+				if imgui.MenuItem("Exit", "Alt+F4") {
+					quit = true
+				}
+				imgui.EndMenu()
+			}
+			imgui.EndMainMenuBar()
+		}
 	}
 }
