@@ -5,7 +5,7 @@ import mu "vendor:microui"
 import rl "vendor:raylib"
 
 main :: proc() {
-	rl.SetWindowState({rl.ConfigFlag.WINDOW_RESIZABLE})
+	rl.SetConfigFlags({.WINDOW_RESIZABLE})
 	rl.InitWindow(720, 600, "Odin/Raylib/microui Demo")
 	defer rl.CloseWindow()
 
@@ -14,7 +14,9 @@ main :: proc() {
 	for !rl.WindowShouldClose() {
 		defer free_all(context.temp_allocator)
 
-		rl.BeginDrawing(); defer rl.EndDrawing()
+		rl.BeginDrawing()
+		defer rl.EndDrawing()
+
 		rl.ClearBackground(rl.BLACK)
 
 		rlmu.begin_scope() // same as calling, `rlmu.begin(); defer rlmu.end()`

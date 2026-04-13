@@ -16,7 +16,13 @@ RLMU_State :: struct {
 	ctx:   mu.Context,
 }
 
-global_state := new(RLMU_State)
+_global_state_storage: RLMU_State
+global_state: ^RLMU_State
+
+@(init)
+_init_global_state :: proc "contextless" () {
+	global_state = &_global_state_storage
+}
 
 init :: proc(state := global_state) {
 	// Allocate an array of 32 bit pixel colors for the atlas used by mui
