@@ -10,7 +10,7 @@ dap.configurations.odin = {
 		type = "codelldb",
 		request = "launch",
 		program = vim.fn.getcwd() .. "/target/httpclient",
-		cwd = vim.fn.getcwd(),
+		cwd = vim.fn.getcwd() .. "/target",
 		stopOnEntry = false,
 	},
 }

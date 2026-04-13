@@ -33,8 +33,7 @@ main :: proc() {
 			layout_initialized = true
 
 			imgui.DockBuilderRemoveNode(dockspace_id)
-			// 1<<10 = ImGuiDockNodeFlags_DockSpace (internal flag, not exposed in public bindings)
-			imgui.DockBuilderAddNode(dockspace_id, transmute(imgui.DockNodeFlags)i32(1 << 10))
+			imgui.DockBuilderAddNode(dockspace_id, imgui.DockNodeFlags_DockSpace)
 			imgui.DockBuilderSetNodeSize(dockspace_id, imgui.GetMainViewport().Size)
 
 			dock_main: imgui.ID

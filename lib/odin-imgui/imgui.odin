@@ -309,6 +309,7 @@ DockNodeFlag :: enum c.int {
 
 DockNodeFlags_NoSplit                :: DockNodeFlags{.NoDockingSplit}           // Renamed in 1.90
 DockNodeFlags_NoDockingInCentralNode :: DockNodeFlags{.NoDockingOverCentralNode} // Renamed in 1.90
+DockNodeFlags_DockSpace              :: transmute(DockNodeFlags)i32(1 << 10)     // Private flag required by DockBuilderAddNode, not exposed in imgui public API
 
 // Flags for ImGui::BeginDragDropSource(), ImGui::AcceptDragDropPayload()
 DragDropFlags :: bit_set[DragDropFlag; c.int]
