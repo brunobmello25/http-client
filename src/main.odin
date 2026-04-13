@@ -1,40 +1,29 @@
 package main
 
-import rlimgui "../lib/imgui_impl_raylib"
-import imgui "../lib/odin-imgui"
+import "rlmu"
+import mu "vendor:microui"
 import rl "vendor:raylib"
 
 main :: proc() {
-	rl.SetConfigFlags({.WINDOW_RESIZABLE})
-	rl.InitWindow(800, 600, "Unnamed HTTP Client")
+	rl.SetWindowState({rl.ConfigFlag.WINDOW_RESIZABLE})
+	rl.InitWindow(720, 600, "Odin/Raylib/microui Demo")
 	defer rl.CloseWindow()
 
-	imgui.CreateContext(nil)
-	defer imgui.DestroyContext(nil)
+	ctx := rlmu.init_scope() // same as calling, `rlmu.init(); defer rlmu.destroy()`
 
-	io := imgui.GetIO()
-	io.ConfigFlags |= {.DockingEnable}
+	for !rl.WindowShouldClose() {
+		defer free_all(context.temp_allocator)
 
-	rlimgui.init()
-	defer rlimgui.shutdown()
+		rl.BeginDrawing(); defer rl.EndDrawing()
+		rl.ClearBackground(rl.BLACK)
 
-	quit := false
-	for !rl.WindowShouldClose() && !quit {
-		rl.BeginDrawing()
-		defer rl.EndDrawing()
-		rlimgui.begin()
-		defer rlimgui.end()
+		rlmu.begin_scope() // same as calling, `rlmu.begin(); defer rlmu.end()`
 
-		imgui.DockSpaceOverViewport(0, imgui.GetMainViewport(), {}, nil)
+		// make micro ui calls here!
+		if mu.begin_window(ctx, "Test Window", {100, 100, 100, 100}) {
+			defer mu.end_window(ctx)
 
-		if imgui.BeginMainMenuBar() {
-			if imgui.BeginMenu("File") {
-				if imgui.MenuItem("Exit", "Alt+F4") {
-					quit = true
-				}
-				imgui.EndMenu()
-			}
-			imgui.EndMainMenuBar()
+			mu.label(ctx, "Hello, world")
 		}
 	}
 }
