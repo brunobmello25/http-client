@@ -6,7 +6,7 @@ import rl "vendor:raylib"
 
 main :: proc() {
 	rl.SetConfigFlags({.WINDOW_RESIZABLE})
-	rl.InitWindow(800, 600, "Unnamed HTTP Client")
+	rl.InitWindow(800, 600, "HTTP Client")
 	defer rl.CloseWindow()
 
 	imgui.CreateContext(nil)
@@ -45,19 +45,23 @@ main :: proc() {
 		}
 
 		if imgui.BeginMainMenuBar() {
+			defer imgui.EndMainMenuBar()
+
 			if imgui.BeginMenu("File") {
+				defer imgui.EndMenu()
+
 				if imgui.MenuItem("Exit", "Alt+F4") {
 					quit = true
 				}
-				imgui.EndMenu()
 			}
-			imgui.EndMainMenuBar()
 		}
 
-		imgui.Begin("Sidebar")
-		imgui.End()
+		{
+			imgui.Begin("Sidebar"); defer imgui.End()
+		}
 
-		imgui.Begin("Main")
-		imgui.End()
+		{
+			imgui.Begin("Main"); defer imgui.End()
+		}
 	}
 }
