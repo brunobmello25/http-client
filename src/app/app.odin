@@ -11,11 +11,15 @@ State :: struct {
 }
 
 @(export)
-init :: proc(ctx: ^imgui.Context) -> State {
-	imgui.SetCurrentContext(ctx)
-	return State{show_demo = false}
+init :: proc() -> State {
+	return State{}
 }
 
+
+@(export)
+set_imgui_context :: proc(ctx: ^imgui.Context) {
+	imgui.SetCurrentContext(ctx)
+}
 
 @(export)
 update :: proc(state: ^State) {
