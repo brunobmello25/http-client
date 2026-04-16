@@ -9,18 +9,21 @@ State :: struct {
 	should_quit:        bool,
 }
 
+@(export)
 init :: proc() -> State {
 
 	return State{show_demo = false}
 }
 
 
+@(export)
 update :: proc(state: ^State) {
 	if rl.IsKeyPressed(.F1) {
 		state.show_demo = !state.show_demo
 	}
 }
 
+@(export)
 draw :: proc(state: ^State) {
 	if state.show_demo {
 		imgui.ShowDemoWindow()
