@@ -9,7 +9,7 @@ dap.configurations.odin = {
 		name = "Debug Game (codelldb)",
 		type = "codelldb",
 		request = "launch",
-		program = vim.fn.getcwd() .. "/target/httpclient",
+		program = vim.fn.getcwd() .. "/target/app",
 		cwd = vim.fn.getcwd() .. "/target",
 		stopOnEntry = false,
 	},

@@ -1,4 +1,4 @@
-package client
+package app
 
 import imgui "../../lib/odin-imgui"
 import rl "vendor:raylib"

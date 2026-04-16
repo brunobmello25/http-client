@@ -2,7 +2,7 @@ package main
 
 import rlimgui "../lib/imgui_impl_raylib"
 import imgui "../lib/odin-imgui"
-import client "./client"
+import app "./app"
 import rl "vendor:raylib"
 
 main :: proc() {
@@ -19,7 +19,7 @@ main :: proc() {
 	rlimgui.init()
 	defer rlimgui.shutdown()
 
-	cs := client.init()
+	cs := app.init()
 
 	for !rl.WindowShouldClose() && !cs.should_quit {
 		rl.BeginDrawing()
@@ -29,7 +29,7 @@ main :: proc() {
 
 		rl.ClearBackground(rl.BLACK)
 
-		client.update(&cs)
-		client.draw(&cs)
+		app.update(&cs)
+		app.draw(&cs)
 	}
 }
