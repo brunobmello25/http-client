@@ -12,7 +12,7 @@ import rlimgui "../lib/imgui_impl_raylib"
 import imgui "../lib/odin-imgui"
 
 App :: struct {
-	init:   proc() -> app.State,
+	init:   proc(ctx: ^imgui.Context) -> app.State,
 	update: proc(state: ^app.State),
 	draw:   proc(state: ^app.State),
 }
@@ -27,6 +27,8 @@ main :: proc() {
 	rl.InitWindow(800, 600, "HTTP Client")
 	defer rl.CloseWindow()
 
+	rl.IsKeyDown(.KEY_NULL)
+
 	imgui.CreateContext(nil)
 	defer imgui.DestroyContext(nil)
 
@@ -36,9 +38,9 @@ main :: proc() {
 	rlimgui.init()
 	defer rlimgui.shutdown()
 
-	cs := applib.init()
+	as := applib.init(imgui.GetCurrentContext())
 
-	for !rl.WindowShouldClose() && !cs.should_quit {
+	for !rl.WindowShouldClose() && !as.should_quit {
 		rl.BeginDrawing()
 		defer rl.EndDrawing()
 		rlimgui.begin()
@@ -46,8 +48,15 @@ main :: proc() {
 
 		rl.ClearBackground(rl.BLACK)
 
-		applib.update(&cs)
-		applib.draw(&cs)
+		update_keys_on_state(&as)
+		applib.update(&as)
+		applib.draw(&as)
+	}
+}
+
+update_keys_on_state :: proc(state: ^app.State) {
+	for key in rl.KeyboardKey {
+		state.key_pressed[key] = rl.IsKeyPressed(key)
 	}
 }
 
@@ -67,7 +76,10 @@ load_app :: proc() {
 }
 
 get_app_lib_path :: proc() -> string {
-	base_path := os.get_current_directory()
+	base_path :=
+		os.get_executable_directory(context.allocator) or_else log.panicf(
+			"Failed to get executable directory",
+		)
 
 	when ODIN_OS != .Linux {
 		assert(false, "Only Linux is supported for now")
@@ -75,5 +87,9 @@ get_app_lib_path :: proc() -> string {
 
 	libname :: "app." + dynlib.LIBRARY_FILE_EXTENSION
 
-	return filepath.join({base_path, libname})
+	return(
+		filepath.join({base_path, libname}, context.allocator) or_else log.panicf(
+			"Failed to construct app library path",
+		) \
+	)
 }

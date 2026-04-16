@@ -7,18 +7,19 @@ State :: struct {
 	show_demo:          bool,
 	layout_initialized: bool,
 	should_quit:        bool,
+	key_pressed:        map[rl.KeyboardKey]bool,
 }
 
 @(export)
-init :: proc() -> State {
-
+init :: proc(ctx: ^imgui.Context) -> State {
+	imgui.SetCurrentContext(ctx)
 	return State{show_demo = false}
 }
 
 
 @(export)
 update :: proc(state: ^State) {
-	if rl.IsKeyPressed(.F1) {
+	if state.key_pressed[.F1] {
 		state.show_demo = !state.show_demo
 	}
 }
@@ -30,7 +31,7 @@ draw :: proc(state: ^State) {
 		return
 	}
 
-	dockspace_id := imgui.DockSpaceOverViewport(0, imgui.GetMainViewport(), {}, nil)
+	dockspace_id := imgui.DockSpaceOverViewport(0, nil, {}, nil)
 
 	if !state.layout_initialized {
 		_initialize_layout(state, dockspace_id)
