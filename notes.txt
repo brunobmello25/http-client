@@ -1,0 +1,5 @@
+# TODO
+
+- [ ] remove raylib dependency from application code so we can work with it loaded as a dynlib
+- [x] implement dynamic lib loading of application code
+- [x] setup imgui with raylib
