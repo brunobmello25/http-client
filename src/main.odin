@@ -14,10 +14,11 @@ import rlimgui "../lib/imgui_impl_raylib"
 import imgui "../lib/odin-imgui"
 
 App :: struct {
-	init:                  proc(ctx: ^imgui.Context) -> app.State,
+	init:                  proc() -> app.State,
+	cleanup:               proc(state: ^app.State),
 	update:                proc(state: ^app.State),
 	draw:                  proc(state: ^app.State),
-	set_imgui_context:     proc(ctx: ^imgui.Context),
+	set_contexts:          proc(ctx: ^imgui.Context),
 	lib_modification_time: time.Time,
 	_lib:                  dynlib.Library,
 }
@@ -26,12 +27,9 @@ applib := App{}
 main :: proc() {
 	context.logger = log.create_console_logger()
 
-
 	rl.SetConfigFlags({.WINDOW_RESIZABLE})
 	rl.InitWindow(800, 600, "HTTP Client")
 	defer rl.CloseWindow()
-
-	rl.IsKeyDown(.KEY_NULL)
 
 	imgui.CreateContext(nil)
 	defer imgui.DestroyContext(nil)
@@ -43,7 +41,7 @@ main :: proc() {
 	defer rlimgui.shutdown()
 
 	load_app()
-	as := applib.init(imgui.GetCurrentContext())
+	as := applib.init()
 
 	for !rl.WindowShouldClose() && !as.should_quit {
 		rl.BeginDrawing()
@@ -59,6 +57,8 @@ main :: proc() {
 
 		reload_app_if_needed()
 	}
+
+	applib.cleanup(&as)
 }
 
 reload_app_if_needed :: proc() {
@@ -97,11 +97,11 @@ load_app :: proc() {
 	applib.lib_modification_time = info.modification_time
 
 	count, ok := dynlib.initialize_symbols(&applib, path, "", "_lib")
-	if !ok || count != 4 {
+	if !ok || count != 5 {
 		log.panicf("Failed to load all symbols from app library at %q. Loaded: %v", path, count)
 	}
 
-	applib.set_imgui_context(imgui.GetCurrentContext())
+	applib.set_contexts(imgui.GetCurrentContext())
 }
 
 

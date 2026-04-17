@@ -6,8 +6,6 @@ if [[ "$*" == *"--build-platform"* ]] || [ "${BUILD_PLATFORM:-false}" = "true" ]
 	BUILD_PLATFORM=true
 fi
 
-echo $BUILD_PLATFORM
-
 mkdir -p target
 pushd target
 
