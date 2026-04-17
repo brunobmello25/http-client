@@ -1,6 +1,7 @@
 # TODO
 
-- [ ] maybe add collections and the ability to open and close collections
+- [ ] okay, we got some sort of collection loading and storing. now we have to display them on the sidebar
+- [x] maybe add collections and the ability to open and close collections
 - [x] remove raylib dependency from application code so we can work with it loaded as a dynlib
 - [x] implement dynamic lib loading of application code
 - [x] setup imgui with raylib
