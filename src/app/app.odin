@@ -22,6 +22,14 @@ State :: struct {
 	frame_time:      f32,
 }
 
+MEASURE_TEXT_PROC :: proc "c" (
+	text: clay.StringSlice,
+	config: ^clay.TextElementConfig,
+	userData: rawptr,
+) -> clay.Dimensions
+
+FONT_ID_BODY_16 :: 0
+
 APP_NAME :: "http-client"
 
 @(export)
@@ -98,21 +106,13 @@ loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 		}
 	}
 
-	clay.BeginLayout()
-
-	if clay.UI()(
-	{
-		backgroundColor = {20, 20, 20, 20},
-		layout = {sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()}},
-	},
-	) {}
-
-	return clay.EndLayout(state.frame_time)
+	return draw_app(state)
 }
 
 @(export)
-set_contexts :: proc(clayctx: ^clay.Context) {
+set_contexts :: proc(clayctx: ^clay.Context, measure_text: MEASURE_TEXT_PROC) {
 	clay.SetCurrentContext(clayctx)
+	clay.SetMeasureTextFunction(measure_text, nil)
 }
 
 _ensure_collections_dir :: proc(path: string) {

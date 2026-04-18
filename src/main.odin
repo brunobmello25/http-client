@@ -17,7 +17,7 @@ App :: struct {
 	init:                  proc() -> app.State,
 	cleanup:               proc(state: ^app.State),
 	loop:                  proc(state: ^app.State) -> clay.ClayArray(clay.RenderCommand),
-	set_contexts:          proc(clayctx: ^clay.Context),
+	set_contexts:          proc(clayctx: ^clay.Context, measure_text: app.MEASURE_TEXT_PROC),
 	lib_modification_time: time.Time,
 	_lib:                  dynlib.Library,
 
@@ -41,6 +41,9 @@ main :: proc() {
 		{cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()},
 		{handler = clay_error_handler},
 	)
+	clay.SetMeasureTextFunction(measure_text, nil)
+
+	loadFont(app.FONT_ID_BODY_16, 16, "resources/Quicksand-Semibold.ttf")
 
 	load_app()
 	as := applib.init()
@@ -61,6 +64,10 @@ main :: proc() {
 			rl.GetFrameTime(),
 		)
 		clay.SetLayoutDimensions({cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()})
+
+		if rl.IsKeyPressed(.D) {
+			clay.SetDebugModeEnabled(!clay.IsDebugModeEnabled())
+		}
 
 		render_commands := applib.loop(&as)
 
@@ -112,7 +119,7 @@ load_app :: proc() {
 		log.panicf("Failed to load all symbols from app library at %q. Loaded: %v", path, count)
 	}
 
-	applib.set_contexts(applib.clayctx)
+	applib.set_contexts(applib.clayctx, measure_text)
 }
 
 
@@ -131,4 +138,16 @@ get_app_lib_path :: proc(alloc: runtime.Allocator) -> string {
 			"Failed to construct app library path",
 		) \
 	)
+}
+
+loadFont :: proc(fontId: u16, fontSize: u16, path: cstring) {
+	assign_at(
+		&raylib_fonts,
+		fontId,
+		Raylib_Font {
+			font = rl.LoadFontEx(path, cast(i32)fontSize * 2, nil, 0),
+			fontId = cast(u16)fontId,
+		},
+	)
+	rl.SetTextureFilter(raylib_fonts[fontId].font.texture, rl.TextureFilter.TRILINEAR)
 }
