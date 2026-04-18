@@ -8,42 +8,74 @@ import "core:path/filepath"
 import "core:time"
 import rl "vendor:raylib"
 
+import clay "../lib/clay-odin"
 import app "./app"
+
+our_context: runtime.Context
 
 App :: struct {
 	init:                  proc() -> app.State,
 	cleanup:               proc(state: ^app.State),
-	update:                proc(state: ^app.State),
-	draw:                  proc(state: ^app.State),
-	set_contexts:          proc(),
+	loop:                  proc(state: ^app.State) -> clay.ClayArray(clay.RenderCommand),
+	set_contexts:          proc(clayctx: ^clay.Context),
 	lib_modification_time: time.Time,
 	_lib:                  dynlib.Library,
+
+	// TODO: this shouldn't be here. It should be passed to the app directly in init, maybe
+	clayctx:               ^clay.Context,
 }
 applib := App{}
 
 main :: proc() {
 	context.logger = log.create_console_logger()
+	our_context = context
 
 	rl.SetConfigFlags({.WINDOW_RESIZABLE})
 	rl.InitWindow(800, 600, "HTTP Client")
-	defer rl.CloseWindow()
+
+	min_memory_size := clay.MinMemorySize()
+	memory := make([^]u8, min_memory_size)
+	arena := clay.CreateArenaWithCapacityAndMemory(uint(min_memory_size), memory)
+	applib.clayctx = clay.Initialize(
+		arena,
+		{cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()},
+		{handler = clay_error_handler},
+	)
 
 	load_app()
 	as := applib.init()
 
-	for !rl.WindowShouldClose() && !as.should_quit {
+	for !rl.WindowShouldClose() {
+		defer free_all(context.temp_allocator)
+		defer reload_app_if_needed()
+
+		as.frame_time = rl.GetFrameTime()
+
+		clay.SetPointerState(
+			transmute(clay.Vector2)rl.GetMousePosition(),
+			rl.IsMouseButtonDown(.LEFT),
+		)
+		clay.UpdateScrollContainers(
+			false,
+			transmute(clay.Vector2)rl.GetMouseWheelMoveV(),
+			rl.GetFrameTime(),
+		)
+		clay.SetLayoutDimensions({cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()})
+
+		render_commands := applib.loop(&as)
+
 		rl.BeginDrawing()
-		defer rl.EndDrawing()
-
 		rl.ClearBackground(rl.BLACK)
-
-		applib.update(&as)
-		applib.draw(&as)
-
-		reload_app_if_needed()
+		clay_raylib_render(&render_commands)
+		rl.EndDrawing()
 	}
 
 	applib.cleanup(&as)
+}
+
+clay_error_handler :: proc "c" (err: clay.ErrorData) {
+	context = our_context
+	log.panicf("Clay error: %v", err)
 }
 
 reload_app_if_needed :: proc() {
@@ -76,11 +108,11 @@ load_app :: proc() {
 	applib.lib_modification_time = info.modification_time
 
 	count, ok := dynlib.initialize_symbols(&applib, path, "", "_lib")
-	if !ok || count != 5 {
+	if !ok || count != 4 {
 		log.panicf("Failed to load all symbols from app library at %q. Loaded: %v", path, count)
 	}
 
-	applib.set_contexts()
+	applib.set_contexts(applib.clayctx)
 }
 
 

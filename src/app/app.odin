@@ -7,6 +7,8 @@ import "core:os"
 import "core:path/filepath"
 import "core:strings"
 
+import clay "../../lib/clay-odin"
+
 Collection_ID :: string
 
 Collection :: struct {
@@ -15,69 +17,19 @@ Collection :: struct {
 }
 
 State :: struct {
-	show_demo:       bool,
-	should_quit:     bool,
 	collections_dir: string,
 	collections:     [dynamic]Collection,
+	frame_time:      f32,
 }
 
 APP_NAME :: "http-client"
 
 @(export)
 init :: proc() -> State {
-	// I hate this so much. I wanted to be able to reassign e`err` in each block without having to declare a new variable for it,
-	// but Odin's scoping rules don't allow that. So instead I have to declare `err` once at the top with a union type that encompasses
-	// all the possible error types that could be returned by the various functions I call in this function.
-	//
-	// probably will ditch this at some point. TODO: consider
-	err: union #shared_nil {
-		os.Error,
-		runtime.Allocator_Error,
-		json.Unmarshal_Error,
-	}
-
-	datadir: string
-	datadir, err = os.user_data_dir(context.allocator)
-	if err != nil {
-		log.panicf("Failed to get user data directory: %v", err)
-	}
-
-	collections_dir: string
-	collections_dir, err = filepath.join({datadir, APP_NAME, "collections"}, context.allocator)
-	if err != nil {
-		log.panicf("Failed to join path for collections directory: %v", err)
-	}
-
+	collections_dir := _make_collections_dir()
 	_ensure_collections_dir(collections_dir)
 
-	handle: ^os.File
-	handle, err = os.open(collections_dir, {.Read})
-	if err != nil {
-		log.panicf("Failed to open collections directory at %q: %v", collections_dir, err)
-	}
-
-	files: []os.File_Info
-	files, err = os.read_directory(handle, 0, context.allocator)
-
-	collections := make([dynamic]Collection, len(files), context.allocator)
-
-	for file, index in files {
-		contents: []byte
-		contents, err = os.read_entire_file(file.fullpath, context.allocator)
-		defer delete(contents, context.allocator)
-
-		collection := Collection{}
-		if err = json.unmarshal(contents, &collection); err != nil {
-			log.warnf(
-				"Failed to unmarshal collection from file %q: %v. Skipping",
-				file.fullpath,
-				err,
-			)
-			continue
-		}
-
-		collections[index] = collection
-	}
+	collections := _load_collections(collections_dir)
 
 	return State{collections_dir = collections_dir, collections = collections}
 }
@@ -136,11 +88,7 @@ cleanup :: proc(state: ^State) {
 }
 
 @(export)
-update :: proc(state: ^State) {
-}
-
-@(export)
-draw :: proc(state: ^State) {
+loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 	{ 	// FIXME: remove this
 		if len(state.collections) < 3 {
 			// append_elem :: proc(array: ^$T/[dynamic]$E, #no_broadcast arg: E, loc := #caller_location) -> (n: int, err: Allocator_Error) #optional_allocator_error {
@@ -149,12 +97,23 @@ draw :: proc(state: ^State) {
 			append(&state.collections, Collection{id = "pera", name = "Pera Collection"})
 		}
 	}
+
+	clay.BeginLayout()
+
+	if clay.UI()(
+	{
+		backgroundColor = {20, 20, 20, 20},
+		layout = {sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()}},
+	},
+	) {}
+
+	return clay.EndLayout(state.frame_time)
 }
 
 @(export)
-set_contexts :: proc() {
+set_contexts :: proc(clayctx: ^clay.Context) {
+	clay.SetCurrentContext(clayctx)
 }
-
 
 _ensure_collections_dir :: proc(path: string) {
 	if os.exists(path) {
@@ -165,4 +124,56 @@ _ensure_collections_dir :: proc(path: string) {
 	if err != nil {
 		log.panicf("Failed to create collections directory at %q: %v", path, err)
 	}
+}
+
+_make_collections_dir :: proc() -> string {
+	datadir, datadir_err := os.user_data_dir(context.allocator)
+	if datadir_err != nil {
+		log.panicf("Failed to get user data directory: %v", datadir_err)
+	}
+
+	collections_dir, join_err := filepath.join(
+		{datadir, APP_NAME, "collections"},
+		context.allocator,
+	)
+	if join_err != nil {
+		log.panicf("Failed to join path for collections directory: %v", join_err)
+	}
+
+	return collections_dir
+}
+
+_load_collections :: proc(collections_dir: string) -> [dynamic]Collection {
+	handle, open_err := os.open(collections_dir, {.Read})
+	defer os.close(handle)
+	if open_err != nil {
+		log.panicf("Failed to open collections directory at %q: %v", collections_dir, open_err)
+	}
+
+	files, read_err := os.read_directory(handle, 0, context.allocator)
+	defer delete(files, context.allocator)
+	if read_err != nil {
+		log.panicf("Failed to read collections directory at %q: %v", collections_dir, read_err)
+	}
+
+	collections := make([dynamic]Collection, len(files), context.allocator)
+
+	for file, index in files {
+		contents, read_err := os.read_entire_file(file.fullpath, context.allocator)
+		defer delete(contents, context.allocator)
+
+		collection := Collection{}
+		if unmarshall_err := json.unmarshal(contents, &collection); unmarshall_err != nil {
+			log.warnf(
+				"Failed to unmarshal collection from file %q: %v. Skipping",
+				file.fullpath,
+				unmarshall_err,
+			)
+			continue
+		}
+
+		collections[index] = collection
+	}
+
+	return collections
 }
