@@ -10,15 +10,12 @@ import rl "vendor:raylib"
 
 import app "./app"
 
-import rlimgui "../lib/imgui_impl_raylib"
-import imgui "../lib/odin-imgui"
-
 App :: struct {
 	init:                  proc() -> app.State,
 	cleanup:               proc(state: ^app.State),
 	update:                proc(state: ^app.State),
 	draw:                  proc(state: ^app.State),
-	set_contexts:          proc(ctx: ^imgui.Context),
+	set_contexts:          proc(),
 	lib_modification_time: time.Time,
 	_lib:                  dynlib.Library,
 }
@@ -31,27 +28,15 @@ main :: proc() {
 	rl.InitWindow(800, 600, "HTTP Client")
 	defer rl.CloseWindow()
 
-	imgui.CreateContext(nil)
-	defer imgui.DestroyContext(nil)
-
-	io := imgui.GetIO()
-	io.ConfigFlags |= {.DockingEnable}
-
-	rlimgui.init()
-	defer rlimgui.shutdown()
-
 	load_app()
 	as := applib.init()
 
 	for !rl.WindowShouldClose() && !as.should_quit {
 		rl.BeginDrawing()
 		defer rl.EndDrawing()
-		rlimgui.begin()
-		defer rlimgui.end()
 
 		rl.ClearBackground(rl.BLACK)
 
-		update_keys_on_state(&as)
 		applib.update(&as)
 		applib.draw(&as)
 
@@ -79,12 +64,6 @@ reload_app_if_needed :: proc() {
 	}
 }
 
-update_keys_on_state :: proc(state: ^app.State) {
-	for key in rl.KeyboardKey {
-		state.key_pressed[key] = rl.IsKeyPressed(key)
-	}
-}
-
 load_app :: proc() {
 	path := get_app_lib_path(context.allocator)
 	defer delete(path, context.allocator)
@@ -101,7 +80,7 @@ load_app :: proc() {
 		log.panicf("Failed to load all symbols from app library at %q. Loaded: %v", path, count)
 	}
 
-	applib.set_contexts(imgui.GetCurrentContext())
+	applib.set_contexts()
 }
 
 

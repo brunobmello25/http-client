@@ -6,9 +6,6 @@ import "core:log"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
-import rl "vendor:raylib"
-
-import imgui "../../lib/odin-imgui"
 
 Collection_ID :: string
 
@@ -18,12 +15,10 @@ Collection :: struct {
 }
 
 State :: struct {
-	show_demo:          bool,
-	layout_initialized: bool,
-	should_quit:        bool,
-	key_pressed:        map[rl.KeyboardKey]bool,
-	collections_dir:    string,
-	collections:        [dynamic]Collection,
+	show_demo:       bool,
+	should_quit:     bool,
+	collections_dir: string,
+	collections:     [dynamic]Collection,
 }
 
 APP_NAME :: "http-client"
@@ -142,18 +137,10 @@ cleanup :: proc(state: ^State) {
 
 @(export)
 update :: proc(state: ^State) {
-	if state.key_pressed[.F1] {
-		state.show_demo = !state.show_demo
-	}
 }
 
 @(export)
 draw :: proc(state: ^State) {
-	if state.show_demo {
-		imgui.ShowDemoWindow()
-		return
-	}
-
 	{ 	// FIXME: remove this
 		if len(state.collections) < 3 {
 			// append_elem :: proc(array: ^$T/[dynamic]$E, #no_broadcast arg: E, loc := #caller_location) -> (n: int, err: Allocator_Error) #optional_allocator_error {
@@ -162,37 +149,10 @@ draw :: proc(state: ^State) {
 			append(&state.collections, Collection{id = "pera", name = "Pera Collection"})
 		}
 	}
-
-	dockspace_id := imgui.DockSpaceOverViewport(0, nil, {}, nil)
-
-	if !state.layout_initialized {
-		_initialize_layout(state, dockspace_id)
-	}
-
-	if imgui.BeginMainMenuBar() {
-		defer imgui.EndMainMenuBar()
-
-		if imgui.BeginMenu("File") {
-			defer imgui.EndMenu()
-
-			if imgui.MenuItem("Exit", "Alt+F4") {
-				state.should_quit = true
-			}
-		}
-	}
-
-	{
-		imgui.Begin("Sidebar"); defer imgui.End()
-	}
-
-	{
-		imgui.Begin("Main"); defer imgui.End()
-	}
 }
 
 @(export)
-set_contexts :: proc(imgui_ctx: ^imgui.Context) {
-	imgui.SetCurrentContext(imgui_ctx)
+set_contexts :: proc() {
 }
 
 
@@ -205,20 +165,4 @@ _ensure_collections_dir :: proc(path: string) {
 	if err != nil {
 		log.panicf("Failed to create collections directory at %q: %v", path, err)
 	}
-}
-
-
-_initialize_layout :: proc(state: ^State, dockspace_id: imgui.ID) {
-	state.layout_initialized = true
-
-	imgui.DockBuilderRemoveNode(dockspace_id)
-	imgui.DockBuilderAddNode(dockspace_id, imgui.DockNodeFlags_DockSpace)
-	imgui.DockBuilderSetNodeSize(dockspace_id, imgui.GetMainViewport().Size)
-
-	dock_main: imgui.ID
-	dock_sidebar := imgui.DockBuilderSplitNode(dockspace_id, .Left, 0.2, nil, &dock_main)
-
-	imgui.DockBuilderDockWindow("Sidebar", dock_sidebar)
-	imgui.DockBuilderDockWindow("Main", dock_main)
-	imgui.DockBuilderFinish(dockspace_id)
 }
