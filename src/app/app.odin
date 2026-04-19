@@ -100,9 +100,9 @@ loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 	{ 	// FIXME: remove this
 		if len(state.collections) < 3 {
 			// append_elem :: proc(array: ^$T/[dynamic]$E, #no_broadcast arg: E, loc := #caller_location) -> (n: int, err: Allocator_Error) #optional_allocator_error {
-			append(&state.collections, Collection{id = "banana", name = "Banana Collection"})
-			append(&state.collections, Collection{id = "uva", name = "Uva Collection"})
-			append(&state.collections, Collection{id = "pera", name = "Pera Collection"})
+			append(&state.collections, Collection{id = "First", name = "First Collection"})
+			append(&state.collections, Collection{id = "Second", name = "Second Collection"})
+			append(&state.collections, Collection{id = "Third", name = "Third Collection"})
 		}
 	}
 
