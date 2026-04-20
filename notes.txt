@@ -1,6 +1,48 @@
 # TODO
 
-- [ ] okay, we got some sort of collection loading and storing. now we have to display them on the sidebar
+### HEADER
+
+- [ ] context menu with new collection option
+
+### SIDEBAR
+
+- [ ] collection context menu
+	- [ ] rename collection
+	- [ ] delete collection
+	- [ ] create folder
+- [ ] folder context menu
+	- [ ] rename folder
+	- [ ] delete folder
+	- [ ] create request
+- [ ] request context menu
+	- [ ] rename request
+	- [ ] delete request
+
+### Main content
+
+- [ ] scroll lateral nas tabs
+- [ ] tornar campo de url editável
+- [ ] botão pra rodar o request
+- [ ] exibir response na página de response
+
+### Request content
+
+- [ ] tabbar com seções (params, body, headers)
+- [ ] tabela de query params
+- [ ] editor de texto com o body (por enquanto só json)
+- [ ] tabelinha de headers
+
+### Response content
+
+- [ ] slamermao todo dia isso
+
+### LAAAAAAA pro futuro
+
+- [ ] fazer as divisórias das seções serem redimensionáveis
+
+
+
+- [x] okay, we got some sort of collection loading and storing. now we have to display them on the sidebar
 - [x] maybe add collections and the ability to open and close collections
 - [x] remove raylib dependency from application code so we can work with it loaded as a dynlib
 - [x] implement dynamic lib loading of application code
