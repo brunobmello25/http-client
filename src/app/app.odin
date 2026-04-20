@@ -6,83 +6,64 @@ import "core:log"
 import "core:os"
 import "core:path/filepath"
 import "core:strings"
-import rl "vendor:raylib"
 
-import imgui "../../lib/odin-imgui"
+import clay "../../lib/clay-odin"
 
 Collection_ID :: string
 
+HTTP_Method :: enum {
+	GET,
+	POST,
+	PUT,
+	PATCH,
+	DELETE,
+	HEAD,
+	OPTIONS,
+}
+
+Request :: struct {
+	id:     string,
+	name:   string,
+	method: HTTP_Method,
+	url:    string,
+}
+
+Folder :: struct {
+	id:       string,
+	name:     string,
+	requests: [dynamic]Request,
+	expanded: bool,
+}
+
 Collection :: struct {
-	id:   Collection_ID,
-	name: string,
+	id:       Collection_ID,
+	name:     string,
+	folders:  [dynamic]Folder,
+	expanded: bool,
 }
 
 State :: struct {
-	show_demo:          bool,
-	layout_initialized: bool,
-	should_quit:        bool,
-	key_pressed:        map[rl.KeyboardKey]bool,
-	collections_dir:    string,
-	collections:        [dynamic]Collection,
+	collections_dir: string,
+	collections:     [dynamic]Collection,
+	frame_time:      f32,
 }
+
+MEASURE_TEXT_PROC :: proc "c" (
+	text: clay.StringSlice,
+	config: ^clay.TextElementConfig,
+	userData: rawptr,
+) -> clay.Dimensions
+
+FONT_ID_BODY_16 :: 0
 
 APP_NAME :: "http-client"
 
 @(export)
 init :: proc() -> State {
-	// I hate this so much. I wanted to be able to reassign e`err` in each block without having to declare a new variable for it,
-	// but Odin's scoping rules don't allow that. So instead I have to declare `err` once at the top with a union type that encompasses
-	// all the possible error types that could be returned by the various functions I call in this function.
-	//
-	// probably will ditch this at some point. TODO: consider
-	err: union #shared_nil {
-		os.Error,
-		runtime.Allocator_Error,
-		json.Unmarshal_Error,
-	}
-
-	datadir: string
-	datadir, err = os.user_data_dir(context.allocator)
-	if err != nil {
-		log.panicf("Failed to get user data directory: %v", err)
-	}
-
-	collections_dir: string
-	collections_dir, err = filepath.join({datadir, APP_NAME, "collections"}, context.allocator)
-	if err != nil {
-		log.panicf("Failed to join path for collections directory: %v", err)
-	}
-
+	collections_dir := _make_collections_dir()
 	_ensure_collections_dir(collections_dir)
 
-	handle: ^os.File
-	handle, err = os.open(collections_dir, {.Read})
-	if err != nil {
-		log.panicf("Failed to open collections directory at %q: %v", collections_dir, err)
-	}
-
-	files: []os.File_Info
-	files, err = os.read_directory(handle, 0, context.allocator)
-
-	collections := make([dynamic]Collection, len(files), context.allocator)
-
-	for file, index in files {
-		contents: []byte
-		contents, err = os.read_entire_file(file.fullpath, context.allocator)
-		defer delete(contents, context.allocator)
-
-		collection := Collection{}
-		if err = json.unmarshal(contents, &collection); err != nil {
-			log.warnf(
-				"Failed to unmarshal collection from file %q: %v. Skipping",
-				file.fullpath,
-				err,
-			)
-			continue
-		}
-
-		collections[index] = collection
-	}
+	collections := _load_collections(collections_dir)
 
 	return State{collections_dir = collections_dir, collections = collections}
 }
@@ -141,60 +122,45 @@ cleanup :: proc(state: ^State) {
 }
 
 @(export)
-update :: proc(state: ^State) {
-	if state.key_pressed[.F1] {
-		state.show_demo = !state.show_demo
-	}
-}
-
-@(export)
-draw :: proc(state: ^State) {
-	if state.show_demo {
-		imgui.ShowDemoWindow()
-		return
-	}
-
+loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 	{ 	// FIXME: remove this
 		if len(state.collections) < 3 {
-			// append_elem :: proc(array: ^$T/[dynamic]$E, #no_broadcast arg: E, loc := #caller_location) -> (n: int, err: Allocator_Error) #optional_allocator_error {
-			append(&state.collections, Collection{id = "banana", name = "Banana Collection"})
-			append(&state.collections, Collection{id = "uva", name = "Uva Collection"})
-			append(&state.collections, Collection{id = "pera", name = "Pera Collection"})
+			users_reqs := make([dynamic]Request)
+			append(&users_reqs, Request{id = "get-users", name = "List Users", method = .GET, url = "https://api.example.com/users"})
+			append(&users_reqs, Request{id = "post-user", name = "Create User", method = .POST, url = "https://api.example.com/users"})
+			append(&users_reqs, Request{id = "del-user", name = "Delete User", method = .DELETE, url = "https://api.example.com/users/:id"})
+
+			products_reqs := make([dynamic]Request)
+			append(&products_reqs, Request{id = "get-products", name = "List Products", method = .GET, url = "https://api.example.com/products"})
+			append(&products_reqs, Request{id = "put-product", name = "Update Product", method = .PUT, url = "https://api.example.com/products/:id"})
+			append(&products_reqs, Request{id = "patch-product", name = "Patch Product", method = .PATCH, url = "https://api.example.com/products/:id"})
+
+			col1_folders := make([dynamic]Folder)
+			append(&col1_folders, Folder{id = "users", name = "Users", requests = users_reqs})
+			append(&col1_folders, Folder{id = "products", name = "Products", requests = products_reqs})
+
+			auth_reqs := make([dynamic]Request)
+			append(&auth_reqs, Request{id = "login", name = "Login", method = .POST, url = "https://auth.example.com/login"})
+			append(&auth_reqs, Request{id = "logout", name = "Logout", method = .DELETE, url = "https://auth.example.com/logout"})
+			append(&auth_reqs, Request{id = "refresh", name = "Refresh Token", method = .POST, url = "https://auth.example.com/token/refresh"})
+
+			col2_folders := make([dynamic]Folder)
+			append(&col2_folders, Folder{id = "auth", name = "Auth", requests = auth_reqs})
+
+			append(&state.collections, Collection{id = "First", name = "My API", folders = col1_folders})
+			append(&state.collections, Collection{id = "Second", name = "Auth Service", folders = col2_folders})
+			append(&state.collections, Collection{id = "Third", name = "Empty Collection"})
 		}
 	}
 
-	dockspace_id := imgui.DockSpaceOverViewport(0, nil, {}, nil)
-
-	if !state.layout_initialized {
-		_initialize_layout(state, dockspace_id)
-	}
-
-	if imgui.BeginMainMenuBar() {
-		defer imgui.EndMainMenuBar()
-
-		if imgui.BeginMenu("File") {
-			defer imgui.EndMenu()
-
-			if imgui.MenuItem("Exit", "Alt+F4") {
-				state.should_quit = true
-			}
-		}
-	}
-
-	{
-		imgui.Begin("Sidebar"); defer imgui.End()
-	}
-
-	{
-		imgui.Begin("Main"); defer imgui.End()
-	}
+	return draw_app(state)
 }
 
 @(export)
-set_contexts :: proc(imgui_ctx: ^imgui.Context) {
-	imgui.SetCurrentContext(imgui_ctx)
+set_contexts :: proc(clayctx: ^clay.Context, measure_text: MEASURE_TEXT_PROC) {
+	clay.SetCurrentContext(clayctx)
+	clay.SetMeasureTextFunction(measure_text, nil)
 }
-
 
 _ensure_collections_dir :: proc(path: string) {
 	if os.exists(path) {
@@ -207,18 +173,54 @@ _ensure_collections_dir :: proc(path: string) {
 	}
 }
 
+_make_collections_dir :: proc() -> string {
+	datadir, datadir_err := os.user_data_dir(context.allocator)
+	if datadir_err != nil {
+		log.panicf("Failed to get user data directory: %v", datadir_err)
+	}
 
-_initialize_layout :: proc(state: ^State, dockspace_id: imgui.ID) {
-	state.layout_initialized = true
+	collections_dir, join_err := filepath.join(
+		{datadir, APP_NAME, "collections"},
+		context.allocator,
+	)
+	if join_err != nil {
+		log.panicf("Failed to join path for collections directory: %v", join_err)
+	}
 
-	imgui.DockBuilderRemoveNode(dockspace_id)
-	imgui.DockBuilderAddNode(dockspace_id, imgui.DockNodeFlags_DockSpace)
-	imgui.DockBuilderSetNodeSize(dockspace_id, imgui.GetMainViewport().Size)
+	return collections_dir
+}
 
-	dock_main: imgui.ID
-	dock_sidebar := imgui.DockBuilderSplitNode(dockspace_id, .Left, 0.2, nil, &dock_main)
+_load_collections :: proc(collections_dir: string) -> [dynamic]Collection {
+	handle, open_err := os.open(collections_dir, {.Read})
+	defer os.close(handle)
+	if open_err != nil {
+		log.panicf("Failed to open collections directory at %q: %v", collections_dir, open_err)
+	}
 
-	imgui.DockBuilderDockWindow("Sidebar", dock_sidebar)
-	imgui.DockBuilderDockWindow("Main", dock_main)
-	imgui.DockBuilderFinish(dockspace_id)
+	files, read_err := os.read_directory(handle, 0, context.allocator)
+	defer delete(files, context.allocator)
+	if read_err != nil {
+		log.panicf("Failed to read collections directory at %q: %v", collections_dir, read_err)
+	}
+
+	collections := make([dynamic]Collection, len(files), context.allocator)
+
+	for file, index in files {
+		contents, read_err := os.read_entire_file(file.fullpath, context.allocator)
+		defer delete(contents, context.allocator)
+
+		collection := Collection{}
+		if unmarshall_err := json.unmarshal(contents, &collection); unmarshall_err != nil {
+			log.warnf(
+				"Failed to unmarshal collection from file %q: %v. Skipping",
+				file.fullpath,
+				unmarshall_err,
+			)
+			continue
+		}
+
+		collections[index] = collection
+	}
+
+	return collections
 }
