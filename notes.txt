@@ -4,6 +4,11 @@
 
 - [ ] context menu with new collection option
 
+### Behavior
+
+- [ ] *****fazer o request rodar de fato
+- [ ] ****fechar abas com ctrl+w
+
 ### SIDEBAR
 
 - [ ] collection context menu
@@ -21,6 +26,7 @@
 ### Main content
 
 - [ ] scroll lateral nas tabs
+- [ ] **fechar abas com X nas tabs
 - [ ] tornar campo de url editável
 - [ ] botão pra rodar o request
 - [ ] exibir response na página de response
