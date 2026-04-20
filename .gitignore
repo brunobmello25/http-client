@@ -1,3 +1,6 @@
 imgui.ini
 target/*
 !target/resources
+data/httpclient*
+data/*.so
+data/*.dll
