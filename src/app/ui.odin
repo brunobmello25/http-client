@@ -245,7 +245,10 @@ _draw_request :: proc(state: ^State, col_i: int, fol_i: int, req_i: int, clicked
 	},
 	) {
 		mcolor := _method_color(req.method)
-		clay.Text(_method_label(req.method), {textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 11})
+		clay.Text(
+			_method_label(req.method),
+			{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 11},
+		)
 		clay.Text(req.name, {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 13})
 	}
 
@@ -332,7 +335,10 @@ _draw_tabs :: proc(state: ^State, clicked: bool) {
 					{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 11},
 				)
 				name_color := text_white if is_active else text_gray
-				clay.Text(req.name, {textColor = name_color, fontId = FONT_ID_BODY_16, fontSize = 13})
+				clay.Text(
+					req.name,
+					{textColor = name_color, fontId = FONT_ID_BODY_16, fontSize = 13},
+				)
 			}
 
 			if clicked && is_hovered {
@@ -422,7 +428,12 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 	}
 }
 
-_draw_method_dropdown :: proc(state: ^State, req: ^Request, btn_id: clay.ElementId, clicked: bool) {
+_draw_method_dropdown :: proc(
+	state: ^State,
+	req: ^Request,
+	btn_id: clay.ElementId,
+	clicked: bool,
+) {
 	methods := [?]HTTP_Method{.GET, .POST, .PUT, .PATCH, .DELETE, .HEAD, .OPTIONS}
 
 	if clay.UI(clay.ID("method-dropdown"))(
