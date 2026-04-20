@@ -7,6 +7,8 @@ bg_medium :: clay.Color{20, 20, 20, 255}
 bg_light :: clay.Color{100, 100, 100, 255}
 bg_hover :: clay.Color{45, 45, 45, 255}
 bg_input :: clay.Color{28, 28, 28, 255}
+bg_blue :: clay.Color{91, 69, 255, 255}
+bg_blue_hover :: clay.Color{111, 89, 255, 255}
 text_white :: clay.Color{220, 220, 220, 255}
 text_gray :: clay.Color{130, 130, 130, 255}
 when ODIN_DEBUG {
@@ -294,7 +296,6 @@ draw_main_content :: proc(state: ^State) {
 }
 
 _draw_tabs :: proc(state: ^State, clicked: bool) {
-
 	// TODO: scroll container here
 	if clay.UI(clay.ID("tabs-bar"))(
 	{
@@ -362,8 +363,10 @@ _draw_tabs :: proc(state: ^State, clicked: bool) {
 
 _draw_request_bar :: proc(state: ^State, clicked: bool) {
 	method_btn_id := clay.ID("method-btn")
+	run_btn_id := "run-btn"
 	is_method_btn_hovered := clay.PointerOver(method_btn_id)
 	is_dropdown_hovered := clay.PointerOver(clay.ID("method-dropdown"))
+	is_run_button_hovered := clay.PointerOver(clay.ID(run_btn_id))
 
 	has_tab := len(state.tabs) > 0 && state.active_tab_idx < len(state.tabs)
 	active_req: ^Request = nil
@@ -425,6 +428,7 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 			cornerRadius = clay.CornerRadiusAll(4),
 			layout = {
 				layoutDirection = .LeftToRight,
+				// TODO: realmente quero sizing grow pra height aqui?
 				sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
 				padding = {left = 10, right = 10, top = 0, bottom = 0},
 				childAlignment = {y = .Center},
@@ -432,6 +436,17 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 		},
 		) {
 			clay.Text(url_text, {textColor = url_color, fontId = FONT_ID_BODY_16, fontSize = 22})
+		}
+
+		run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
+		if clay.UI(clay.ID(run_btn_id))(
+		{
+			cornerRadius = clay.CornerRadiusAll(4),
+			backgroundColor = run_btn_color,
+			layout = {padding = {10, 10, 10, 10}},
+		},
+		) {
+			clay.Text("Fudeu", {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
 	}
 
