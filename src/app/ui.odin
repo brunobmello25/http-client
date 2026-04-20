@@ -9,6 +9,11 @@ bg_hover :: clay.Color{45, 45, 45, 255}
 bg_input :: clay.Color{28, 28, 28, 255}
 text_white :: clay.Color{220, 220, 220, 255}
 text_gray :: clay.Color{130, 130, 130, 255}
+when ODIN_DEBUG {
+	debug_red :: clay.Color{255, 0, 0, 255}
+	debug_green :: clay.Color{0, 255, 0, 255}
+	debug_blue :: clay.Color{0, 0, 255, 255}
+}
 
 section_border :: clay.BorderElementConfig {
 	color = bg_light,
@@ -289,17 +294,22 @@ draw_main_content :: proc(state: ^State) {
 }
 
 _draw_tabs :: proc(state: ^State, clicked: bool) {
+
+	// TODO: scroll container here
 	if clay.UI(clay.ID("tabs-bar"))(
 	{
 		backgroundColor = bg_medium,
 		border = separator_border,
 		layout = {
 			layoutDirection = .LeftToRight,
-			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(36)},
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFit()},
 			childAlignment = {y = .Bottom},
+			padding = {2, 2, 2, 2},
 		},
 	},
 	) {
+		min_tab_height: f32 = 36
+
 		for tab, i in state.tabs {
 			req := &state.collections[tab.col_idx].folders[tab.fol_idx].requests[tab.req_idx]
 			is_active := i == state.active_tab_idx
@@ -315,14 +325,16 @@ _draw_tabs :: proc(state: ^State, clicked: bool) {
 				tab_bg = bg_medium
 			}
 
-			tab_height: f32 = 36 if is_active else 30
 
 			if clay.UI(tab_id)(
 			{
 				backgroundColor = tab_bg,
 				layout = {
 					layoutDirection = .LeftToRight,
-					sizing = {width = clay.SizingFit(), height = clay.SizingFixed(tab_height)},
+					sizing = {
+						width = clay.SizingFit(),
+						height = clay.SizingGrow({min = min_tab_height}),
+					},
 					padding = {left = 14, right = 14, top = 0, bottom = 0},
 					childGap = 6,
 					childAlignment = {y = .Center},
