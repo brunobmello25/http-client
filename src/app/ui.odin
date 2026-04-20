@@ -6,6 +6,7 @@ bg_dark :: clay.Color{10, 10, 10, 255}
 bg_medium :: clay.Color{20, 20, 20, 255}
 bg_light :: clay.Color{100, 100, 100, 255}
 bg_hover :: clay.Color{45, 45, 45, 255}
+bg_input :: clay.Color{28, 28, 28, 255}
 text_white :: clay.Color{220, 220, 220, 255}
 text_gray :: clay.Color{130, 130, 130, 255}
 
@@ -16,6 +17,14 @@ section_border :: clay.BorderElementConfig {
 inner_border :: clay.BorderElementConfig {
 	color = bg_light,
 	width = {0, 0, 0, 0, 2},
+}
+separator_border :: clay.BorderElementConfig {
+	color = clay.Color{50, 50, 50, 255},
+	width = {0, 0, 0, 1, 0},
+}
+vseparator_border :: clay.BorderElementConfig {
+	color = clay.Color{50, 50, 50, 255},
+	width = {0, 1, 0, 0, 0},
 }
 
 _method_color :: proc(method: HTTP_Method) -> clay.Color {
@@ -99,17 +108,7 @@ draw_main_view :: proc(state: ^State) {
 	},
 	) {
 		draw_sidebar(state)
-
-		if clay.UI(clay.ID("maincontent"))(
-		{
-			backgroundColor = bg_dark,
-			layout = {
-				layoutDirection = .TopToBottom,
-				sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
-			},
-		},
-		) {
-		}
+		draw_main_content(state)
 	}
 }
 
@@ -219,13 +218,13 @@ _draw_folder :: proc(state: ^State, col_i: int, fol_i: int, clicked: bool) {
 
 		if fol.expanded {
 			for _, req_i in fol.requests {
-				_draw_request(state, col_i, fol_i, req_i)
+				_draw_request(state, col_i, fol_i, req_i, clicked)
 			}
 		}
 	}
 }
 
-_draw_request :: proc(state: ^State, col_i: int, fol_i: int, req_i: int) {
+_draw_request :: proc(state: ^State, col_i: int, fol_i: int, req_i: int, clicked: bool) {
 	req := &state.collections[col_i].folders[fol_i].requests[req_i]
 	combined := cast(u32)(col_i * 100000 + fol_i * 1000 + req_i)
 
@@ -248,5 +247,265 @@ _draw_request :: proc(state: ^State, col_i: int, fol_i: int, req_i: int) {
 		mcolor := _method_color(req.method)
 		clay.Text(_method_label(req.method), {textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 11})
 		clay.Text(req.name, {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 13})
+	}
+
+	if clicked && is_hovered {
+		existing := -1
+		for t, ti in state.tabs {
+			if t.col_idx == col_i && t.fol_idx == fol_i && t.req_idx == req_i {
+				existing = ti
+				break
+			}
+		}
+		if existing >= 0 {
+			state.active_tab_idx = existing
+		} else {
+			append(&state.tabs, Tab{col_idx = col_i, fol_idx = fol_i, req_idx = req_i})
+			state.active_tab_idx = len(state.tabs) - 1
+		}
+	}
+}
+
+draw_main_content :: proc(state: ^State) {
+	ptr := clay.GetPointerState()
+	clicked := ptr.state == .PressedThisFrame
+
+	if clay.UI(clay.ID("maincontent"))(
+	{
+		backgroundColor = bg_dark,
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+		},
+	},
+	) {
+		_draw_tabs(state, clicked)
+		_draw_request_bar(state, clicked)
+		_draw_content_pane(state)
+	}
+}
+
+_draw_tabs :: proc(state: ^State, clicked: bool) {
+	if clay.UI(clay.ID("tabs-bar"))(
+	{
+		backgroundColor = bg_medium,
+		border = separator_border,
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(36)},
+			childAlignment = {y = .Bottom},
+		},
+	},
+	) {
+		for tab, i in state.tabs {
+			req := &state.collections[tab.col_idx].folders[tab.fol_idx].requests[tab.req_idx]
+			is_active := i == state.active_tab_idx
+			tab_id := clay.ID("tab", cast(u32)i)
+			is_hovered := clay.PointerOver(tab_id)
+
+			tab_bg: clay.Color
+			if is_active {
+				tab_bg = bg_dark
+			} else if is_hovered {
+				tab_bg = bg_hover
+			} else {
+				tab_bg = bg_medium
+			}
+
+			tab_height: f32 = 36 if is_active else 30
+
+			if clay.UI(tab_id)(
+			{
+				backgroundColor = tab_bg,
+				layout = {
+					layoutDirection = .LeftToRight,
+					sizing = {width = clay.SizingFit(), height = clay.SizingFixed(tab_height)},
+					padding = {left = 14, right = 14, top = 0, bottom = 0},
+					childGap = 6,
+					childAlignment = {y = .Center},
+				},
+			},
+			) {
+				mcolor := _method_color(req.method)
+				clay.Text(
+					_method_label(req.method),
+					{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 11},
+				)
+				name_color := text_white if is_active else text_gray
+				clay.Text(req.name, {textColor = name_color, fontId = FONT_ID_BODY_16, fontSize = 13})
+			}
+
+			if clicked && is_hovered {
+				state.active_tab_idx = i
+			}
+		}
+	}
+}
+
+_draw_request_bar :: proc(state: ^State, clicked: bool) {
+	method_btn_id := clay.ID("method-btn")
+	is_method_btn_hovered := clay.PointerOver(method_btn_id)
+	is_dropdown_hovered := clay.PointerOver(clay.ID("method-dropdown"))
+
+	has_tab := len(state.tabs) > 0 && state.active_tab_idx < len(state.tabs)
+	active_req: ^Request = nil
+	if has_tab {
+		t := state.tabs[state.active_tab_idx]
+		active_req = &state.collections[t.col_idx].folders[t.fol_idx].requests[t.req_idx]
+	}
+	active_method := active_req.method if active_req != nil else HTTP_Method.GET
+	active_url := active_req.url if active_req != nil else ""
+
+	if clicked {
+		if is_method_btn_hovered {
+			state.method_dropdown_open = !state.method_dropdown_open
+		} else if state.method_dropdown_open && !is_dropdown_hovered {
+			state.method_dropdown_open = false
+		}
+	}
+
+	if clay.UI(clay.ID("request-bar"))(
+	{
+		backgroundColor = bg_medium,
+		border = separator_border,
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(46)},
+			padding = clay.PaddingAll(8),
+			childGap = 8,
+			childAlignment = {y = .Center},
+		},
+	},
+	) {
+		method_btn_bg :=
+			bg_hover if (is_method_btn_hovered || state.method_dropdown_open) else bg_input
+		mcolor := _method_color(active_method)
+
+		if clay.UI(method_btn_id)(
+		{
+			backgroundColor = method_btn_bg,
+			cornerRadius = clay.CornerRadiusAll(4),
+			layout = {
+				layoutDirection = .LeftToRight,
+				sizing = {width = clay.SizingFixed(72), height = clay.SizingGrow()},
+				childAlignment = {x = .Center, y = .Center},
+			},
+		},
+		) {
+			clay.Text(
+				_method_label(active_method),
+				{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 13},
+			)
+		}
+
+		url_color := text_gray if active_url == "" else text_white
+		url_text := "Enter URL..." if active_url == "" else active_url
+
+		if clay.UI(clay.ID("url-bar"))(
+		{
+			backgroundColor = bg_input,
+			cornerRadius = clay.CornerRadiusAll(4),
+			layout = {
+				layoutDirection = .LeftToRight,
+				sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+				padding = {left = 10, right = 10, top = 0, bottom = 0},
+				childAlignment = {y = .Center},
+			},
+		},
+		) {
+			clay.Text(url_text, {textColor = url_color, fontId = FONT_ID_BODY_16, fontSize = 13})
+		}
+	}
+
+	if state.method_dropdown_open && active_req != nil {
+		_draw_method_dropdown(state, active_req, method_btn_id, clicked)
+	}
+}
+
+_draw_method_dropdown :: proc(state: ^State, req: ^Request, btn_id: clay.ElementId, clicked: bool) {
+	methods := [?]HTTP_Method{.GET, .POST, .PUT, .PATCH, .DELETE, .HEAD, .OPTIONS}
+
+	if clay.UI(clay.ID("method-dropdown"))(
+	{
+		backgroundColor = clay.Color{32, 32, 32, 255},
+		border = {color = clay.Color{60, 60, 60, 255}, width = {1, 1, 1, 1, 0}},
+		cornerRadius = clay.CornerRadiusAll(4),
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingFixed(90), height = clay.SizingFit()},
+		},
+		floating = {
+			attachTo = .ElementWithId,
+			parentId = btn_id.id,
+			attachment = {element = .LeftTop, parent = .LeftBottom},
+			zIndex = 10,
+		},
+	},
+	) {
+		for method in methods {
+			opt_id := clay.ID("method-opt", cast(u32)method)
+			is_hov := clay.PointerOver(opt_id)
+			opt_bg := bg_hover if is_hov else clay.Color{32, 32, 32, 255}
+
+			if clay.UI(opt_id)(
+			{
+				backgroundColor = opt_bg,
+				layout = {
+					sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(30)},
+					padding = {left = 12, right = 12, top = 0, bottom = 0},
+					childAlignment = {y = .Center},
+				},
+			},
+			) {
+				clay.Text(
+					_method_label(method),
+					{textColor = _method_color(method), fontId = FONT_ID_BODY_16, fontSize = 13},
+				)
+			}
+
+			if clicked && is_hov {
+				req.method = method
+				state.method_dropdown_open = false
+			}
+		}
+	}
+}
+
+_draw_content_pane :: proc(state: ^State) {
+	if clay.UI(clay.ID("content-pane"))(
+	{
+		backgroundColor = bg_dark,
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+		},
+	},
+	) {
+		if clay.UI(clay.ID("request-panel"))(
+		{
+			backgroundColor = bg_dark,
+			border = vseparator_border,
+			layout = {
+				layoutDirection = .TopToBottom,
+				sizing = {width = clay.SizingPercent(0.5), height = clay.SizingGrow()},
+				childAlignment = {x = .Center, y = .Center},
+			},
+		},
+		) {
+			clay.Text("Request", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 14})
+		}
+
+		if clay.UI(clay.ID("response-panel"))(
+		{
+			backgroundColor = bg_dark,
+			layout = {
+				layoutDirection = .TopToBottom,
+				sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+				childAlignment = {x = .Center, y = .Center},
+			},
+		},
+		) {
+			clay.Text("Response", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 14})
+		}
 	}
 }

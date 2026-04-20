@@ -42,10 +42,19 @@ Collection :: struct {
 	expanded: bool,
 }
 
+Tab :: struct {
+	col_idx: int,
+	fol_idx: int,
+	req_idx: int,
+}
+
 State :: struct {
-	collections_dir: string,
-	collections:     [dynamic]Collection,
-	frame_time:      f32,
+	collections_dir:      string,
+	collections:          [dynamic]Collection,
+	tabs:                 [dynamic]Tab,
+	active_tab_idx:       int,
+	method_dropdown_open: bool,
+	frame_time:           f32,
 }
 
 MEASURE_TEXT_PROC :: proc "c" (
@@ -150,6 +159,11 @@ loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 			append(&state.collections, Collection{id = "First", name = "My API", folders = col1_folders})
 			append(&state.collections, Collection{id = "Second", name = "Auth Service", folders = col2_folders})
 			append(&state.collections, Collection{id = "Third", name = "Empty Collection"})
+
+			if len(state.tabs) == 0 {
+				append(&state.tabs, Tab{col_idx = 0, fol_idx = 0, req_idx = 0})
+				append(&state.tabs, Tab{col_idx = 0, fol_idx = 0, req_idx = 1})
+			}
 		}
 	}
 
