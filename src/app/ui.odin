@@ -162,8 +162,8 @@ _draw_collection :: proc(state: ^State, col_i: int, clicked: bool) {
 		},
 		) {
 			arrow := "v" if col.expanded else ">"
-			clay.Text(arrow, {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 12})
-			clay.Text(col.name, {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 14})
+			clay.Text(arrow, {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
+			clay.Text(col.name, {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
 
 		if clicked && is_hovered {
@@ -208,8 +208,8 @@ _draw_folder :: proc(state: ^State, col_i: int, fol_i: int, clicked: bool) {
 		},
 		) {
 			arrow := "v" if fol.expanded else ">"
-			clay.Text(arrow, {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 11})
-			clay.Text(fol.name, {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 13})
+			clay.Text(arrow, {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
+			clay.Text(fol.name, {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
 
 		if clicked && is_hovered {
@@ -247,9 +247,9 @@ _draw_request :: proc(state: ^State, col_i: int, fol_i: int, req_i: int, clicked
 		mcolor := _method_color(req.method)
 		clay.Text(
 			_method_label(req.method),
-			{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 11},
+			{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 22},
 		)
-		clay.Text(req.name, {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 13})
+		clay.Text(req.name, {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 22})
 	}
 
 	if clicked && is_hovered {
@@ -332,12 +332,12 @@ _draw_tabs :: proc(state: ^State, clicked: bool) {
 				mcolor := _method_color(req.method)
 				clay.Text(
 					_method_label(req.method),
-					{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 11},
+					{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 22},
 				)
 				name_color := text_white if is_active else text_gray
 				clay.Text(
 					req.name,
-					{textColor = name_color, fontId = FONT_ID_BODY_16, fontSize = 13},
+					{textColor = name_color, fontId = FONT_ID_BODY_16, fontSize = 22},
 				)
 			}
 
@@ -400,7 +400,7 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 		) {
 			clay.Text(
 				_method_label(active_method),
-				{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 13},
+				{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 22},
 			)
 		}
 
@@ -419,7 +419,7 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 			},
 		},
 		) {
-			clay.Text(url_text, {textColor = url_color, fontId = FONT_ID_BODY_16, fontSize = 13})
+			clay.Text(url_text, {textColor = url_color, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
 	}
 
@@ -470,7 +470,7 @@ _draw_method_dropdown :: proc(
 			) {
 				clay.Text(
 					_method_label(method),
-					{textColor = _method_color(method), fontId = FONT_ID_BODY_16, fontSize = 13},
+					{textColor = _method_color(method), fontId = FONT_ID_BODY_16, fontSize = 22},
 				)
 			}
 
@@ -503,7 +503,7 @@ _draw_content_pane :: proc(state: ^State) {
 			},
 		},
 		) {
-			clay.Text("Request", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 14})
+			clay.Text("Request", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
 
 		if clay.UI(clay.ID("response-panel"))(
@@ -516,7 +516,7 @@ _draw_content_pane :: proc(state: ^State) {
 			},
 		},
 		) {
-			clay.Text("Response", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 14})
+			clay.Text("Response", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
 	}
 }
