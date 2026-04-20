@@ -8,57 +8,81 @@ import "core:path/filepath"
 import "core:time"
 import rl "vendor:raylib"
 
+import clay "../lib/clay-odin"
 import app "./app"
 
-import rlimgui "../lib/imgui_impl_raylib"
-import imgui "../lib/odin-imgui"
+our_context: runtime.Context
 
 App :: struct {
 	init:                  proc() -> app.State,
 	cleanup:               proc(state: ^app.State),
-	update:                proc(state: ^app.State),
-	draw:                  proc(state: ^app.State),
-	set_contexts:          proc(ctx: ^imgui.Context),
+	loop:                  proc(state: ^app.State) -> clay.ClayArray(clay.RenderCommand),
+	set_contexts:          proc(clayctx: ^clay.Context, measure_text: app.MEASURE_TEXT_PROC),
 	lib_modification_time: time.Time,
 	_lib:                  dynlib.Library,
+
+	// TODO: this shouldn't be here. It should be passed to the app directly in init, maybe
+	clayctx:               ^clay.Context,
 }
 applib := App{}
 
 main :: proc() {
 	context.logger = log.create_console_logger()
+	our_context = context
 
 	rl.SetConfigFlags({.WINDOW_RESIZABLE})
 	rl.InitWindow(800, 600, "HTTP Client")
-	defer rl.CloseWindow()
 
-	imgui.CreateContext(nil)
-	defer imgui.DestroyContext(nil)
+	min_memory_size := clay.MinMemorySize()
+	memory := make([^]u8, min_memory_size)
+	arena := clay.CreateArenaWithCapacityAndMemory(uint(min_memory_size), memory)
+	applib.clayctx = clay.Initialize(
+		arena,
+		{cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()},
+		{handler = clay_error_handler},
+	)
+	clay.SetMeasureTextFunction(measure_text, nil)
 
-	io := imgui.GetIO()
-	io.ConfigFlags |= {.DockingEnable}
-
-	rlimgui.init()
-	defer rlimgui.shutdown()
+	loadFont(app.FONT_ID_BODY_16, 16, "resources/Quicksand-Semibold.ttf")
 
 	load_app()
 	as := applib.init()
 
-	for !rl.WindowShouldClose() && !as.should_quit {
+	for !rl.WindowShouldClose() {
+		defer free_all(context.temp_allocator)
+		defer reload_app_if_needed()
+
+		as.frame_time = rl.GetFrameTime()
+
+		clay.SetPointerState(
+			transmute(clay.Vector2)rl.GetMousePosition(),
+			rl.IsMouseButtonDown(.LEFT),
+		)
+		clay.UpdateScrollContainers(
+			false,
+			transmute(clay.Vector2)rl.GetMouseWheelMoveV(),
+			rl.GetFrameTime(),
+		)
+		clay.SetLayoutDimensions({cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()})
+
+		if rl.IsKeyPressed(.D) {
+			clay.SetDebugModeEnabled(!clay.IsDebugModeEnabled())
+		}
+
+		render_commands := applib.loop(&as)
+
 		rl.BeginDrawing()
-		defer rl.EndDrawing()
-		rlimgui.begin()
-		defer rlimgui.end()
-
 		rl.ClearBackground(rl.BLACK)
-
-		update_keys_on_state(&as)
-		applib.update(&as)
-		applib.draw(&as)
-
-		reload_app_if_needed()
+		clay_raylib_render(&render_commands)
+		rl.EndDrawing()
 	}
 
 	applib.cleanup(&as)
+}
+
+clay_error_handler :: proc "c" (err: clay.ErrorData) {
+	context = our_context
+	log.panicf("Clay error: %v", err)
 }
 
 reload_app_if_needed :: proc() {
@@ -79,12 +103,6 @@ reload_app_if_needed :: proc() {
 	}
 }
 
-update_keys_on_state :: proc(state: ^app.State) {
-	for key in rl.KeyboardKey {
-		state.key_pressed[key] = rl.IsKeyPressed(key)
-	}
-}
-
 load_app :: proc() {
 	path := get_app_lib_path(context.allocator)
 	defer delete(path, context.allocator)
@@ -97,11 +115,11 @@ load_app :: proc() {
 	applib.lib_modification_time = info.modification_time
 
 	count, ok := dynlib.initialize_symbols(&applib, path, "", "_lib")
-	if !ok || count != 5 {
+	if !ok || count != 4 {
 		log.panicf("Failed to load all symbols from app library at %q. Loaded: %v", path, count)
 	}
 
-	applib.set_contexts(imgui.GetCurrentContext())
+	applib.set_contexts(applib.clayctx, measure_text)
 }
 
 
@@ -120,4 +138,16 @@ get_app_lib_path :: proc(alloc: runtime.Allocator) -> string {
 			"Failed to construct app library path",
 		) \
 	)
+}
+
+loadFont :: proc(fontId: u16, fontSize: u16, path: cstring) {
+	assign_at(
+		&raylib_fonts,
+		fontId,
+		Raylib_Font {
+			font = rl.LoadFontEx(path, cast(i32)fontSize * 2, nil, 0),
+			fontId = cast(u16)fontId,
+		},
+	)
+	rl.SetTextureFilter(raylib_fonts[fontId].font.texture, rl.TextureFilter.TRILINEAR)
 }
