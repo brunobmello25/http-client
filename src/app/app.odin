@@ -66,6 +66,7 @@ State :: struct {
 	method_dropdown_open: bool,
 	frame_time:           f32,
 	input:                Input,
+	url_input:            TextInput,
 }
 
 MEASURE_TEXT_PROC :: proc "c" (
@@ -85,7 +86,11 @@ init :: proc() -> State {
 
 	collections := _load_collections(collections_dir)
 
-	return State{collections_dir = collections_dir, collections = collections}
+	return State {
+		collections_dir = collections_dir,
+		collections = collections,
+		url_input = init_url_input(),
+	}
 }
 
 @(export)
