@@ -433,24 +433,7 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 			)
 		}
 
-		url_color := text_gray if active_url == "" else text_white
-		url_text := "Enter URL..." if active_url == "" else active_url
-
-		if clay.UI(clay.ID("url-bar"))(
-		{
-			backgroundColor = bg_input,
-			cornerRadius = clay.CornerRadiusAll(4),
-			layout = {
-				layoutDirection = .LeftToRight,
-				// TODO: realmente quero sizing grow pra height aqui?
-				sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
-				padding = {left = 10, right = 10, top = 0, bottom = 0},
-				childAlignment = {y = .Center},
-			},
-		},
-		) {
-			clay.Text(url_text, {textColor = url_color, fontId = FONT_ID_BODY_16, fontSize = 22})
-		}
+		draw_text_input(state.url_input, active_url)
 
 		// run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
 		run_btn_color := bg_blue
