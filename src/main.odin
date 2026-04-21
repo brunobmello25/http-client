@@ -131,7 +131,7 @@ get_app_lib_path :: proc(alloc: runtime.Allocator) -> string {
 	base_path :=
 		os.get_executable_directory(alloc) or_else log.panicf("Failed to get executable directory")
 
-	when ODIN_OS != .Linux {
+	when ODIN_OS != .Linux && ODIN_OS != .Windows {
 		assert(false, "Only Linux is supported for now")
 	}
 
