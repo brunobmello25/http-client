@@ -1,13 +1,33 @@
 # TODO
 
+### Agora
+
+- [x] fechar request com ctrl+w
+- [ ] editar url
+- [ ] mostrar informações do request no menu da esquerda
+	- [ ] header
+	- [ ] body
+	- [ ] params
+
 ### HEADER
 
 - [ ] context menu with new collection option
 
+### Double check
+
+- [ ] como active_tab está se comportando quando não tem tabs selecionadas? deveria ser -1 talvez?
+
 ### Behavior
 
-- [ ] *****fazer o request rodar de fato
-- [ ] ****fechar abas com ctrl+w
+- [ ] ***** fazer o request rodar de fato
+- [ ] ***** se não tem tab ativa, não mostra a barra de url e o botão
+- [x] **** fechar abas com ctrl+w
+- [ ] * Tornar state global no app -> alocar no main, e a cada reload settar o ponteiro do app, como fazemos com context do clay
+
+### REFACTOR GRANDE
+
+- [ ] *****reformular state para ter uma lista de requests flat, e ter uma estrutura de dados auxiliar apenas para renderização da UI
+	- atualmente estamos com active_tab.collections.folders.requests -> muitos níveis de profundidade, complexifica na hora de buscar a request desejada
 
 ### SIDEBAR
 
@@ -45,6 +65,7 @@
 ### LAAAAAAA pro futuro
 
 - [ ] fazer as divisórias das seções serem redimensionáveis
+
 
 
 
