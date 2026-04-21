@@ -5,8 +5,11 @@ import "core:encoding/json"
 import "core:log"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
 import "core:strings"
 import "core:thread"
+
+import rl "vendor:raylib"
 
 import clay "../../lib/clay-odin"
 
@@ -50,6 +53,11 @@ Tab :: struct {
 	req_idx: int,
 }
 
+Input :: struct {
+	key_pressed: map[rl.KeyboardKey]bool,
+	key_down:    map[rl.KeyboardKey]bool,
+}
+
 State :: struct {
 	collections_dir:      string,
 	collections:          [dynamic]Collection,
@@ -57,6 +65,7 @@ State :: struct {
 	active_tab_idx:       int,
 	method_dropdown_open: bool,
 	frame_time:           f32,
+	input:                Input,
 }
 
 MEASURE_TEXT_PROC :: proc "c" (
@@ -136,6 +145,12 @@ cleanup :: proc(state: ^State) {
 loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 	populate_mock_data(state)
 
+	if state.input.key_pressed[.D] {
+		clay.SetDebugModeEnabled(!clay.IsDebugModeEnabled())
+	}
+
+	_handle_close_tab(state)
+
 	when false {
 		spawnrequest: {
 			if clay.GetPointerState().state == .PressedThisFrame &&
@@ -161,6 +176,26 @@ loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 set_contexts :: proc(clayctx: ^clay.Context, measure_text: MEASURE_TEXT_PROC) {
 	clay.SetCurrentContext(clayctx)
 	clay.SetMeasureTextFunction(measure_text, nil)
+}
+
+_handle_close_tab :: proc(state: ^State) {
+	if !state.input.key_down[.LEFT_CONTROL] || !state.input.key_pressed[.W] {
+		return
+	}
+
+	if len(state.tabs) == 0 ||
+	   state.active_tab_idx < 0 ||
+	   state.active_tab_idx >= len(state.tabs) {
+		return
+	}
+
+	if state.active_tab_idx != len(state.tabs) - 1 {
+		slice.swap(state.tabs[:], state.active_tab_idx, len(state.tabs) - 1)
+	}
+
+	state.active_tab_idx = clamp(state.active_tab_idx - 1, 0, len(state.tabs) - 1)
+
+	pop(&state.tabs)
 }
 
 _get_active_tab_request :: proc(state: ^State) -> (^Request, bool) {

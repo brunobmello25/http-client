@@ -65,10 +65,7 @@ main :: proc() {
 		)
 		clay.SetLayoutDimensions({cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()})
 
-		if rl.IsKeyPressed(.D) {
-			clay.SetDebugModeEnabled(!clay.IsDebugModeEnabled())
-		}
-
+		get_inputs(&as)
 		render_commands := applib.loop(&as)
 
 		rl.BeginDrawing()
@@ -78,6 +75,13 @@ main :: proc() {
 	}
 
 	applib.cleanup(&as)
+}
+
+get_inputs :: proc(state: ^app.State) {
+	for key, _ in rl.KeyboardKey {
+		state.input.key_pressed[key] = rl.IsKeyPressed(key)
+		state.input.key_down[key] = rl.IsKeyDown(key)
+	}
 }
 
 clay_error_handler :: proc "c" (err: clay.ErrorData) {
