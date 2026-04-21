@@ -136,21 +136,21 @@ cleanup :: proc(state: ^State) {
 loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 	populate_mock_data(state)
 
-	spawnrequest: {
-		if clay.GetPointerState().state == .PressedThisFrame &&
-		   clay.PointerOver(clay.ID(run_btn_id)) {
-			active_request := _get_active_tab_request(state) or_break spawnrequest
+	when false {
+		spawnrequest: {
+			if clay.GetPointerState().state == .PressedThisFrame &&
+			   clay.PointerOver(clay.ID(run_btn_id)) {
+				active_request := _get_active_tab_request(state) or_break spawnrequest
 
-			t := thread.create(run_request)
-			if t == nil {
-				log.warnf("Failed to create thread for request %q", active_request.name)
-				break spawnrequest
+				t := thread.create(run_request)
+				if t == nil {
+					log.warnf("Failed to create thread for request %q", active_request.name)
+					break spawnrequest
+				}
+
+				t.data = active_request
+				thread.start(t)
 			}
-
-			active_request.loading = true
-
-			t.data = &active_request
-			thread.start(t)
 		}
 	}
 
@@ -163,27 +163,27 @@ set_contexts :: proc(clayctx: ^clay.Context, measure_text: MEASURE_TEXT_PROC) {
 	clay.SetMeasureTextFunction(measure_text, nil)
 }
 
-_get_active_tab_request :: proc(state: ^State) -> (Request, bool) {
+_get_active_tab_request :: proc(state: ^State) -> (^Request, bool) {
 	if state.active_tab_idx >= len(state.tabs) || state.active_tab_idx < 0 {
-		return Request{}, false
+		return nil, false
 	}
 	active_tab := state.tabs[state.active_tab_idx]
 
 	if active_tab.col_idx >= len(state.collections) || active_tab.col_idx < 0 {
-		return Request{}, false
+		return nil, false
 	}
 	active_collection := state.collections[active_tab.col_idx]
 
 
 	if active_tab.fol_idx >= len(active_collection.folders) || active_tab.fol_idx < 0 {
-		return Request{}, false
+		return nil, false
 	}
 	active_folder := active_collection.folders[active_tab.fol_idx]
 
 	if active_tab.req_idx >= len(active_folder.requests) || active_tab.req_idx < 0 {
-		return Request{}, false
+		return nil, false
 	}
-	active_request := active_folder.requests[active_tab.req_idx]
+	active_request := &active_folder.requests[active_tab.req_idx]
 
 	return active_request, true
 }
@@ -244,6 +244,13 @@ _load_collections :: proc(collections_dir: string) -> [dynamic]Collection {
 				unmarshall_err,
 			)
 			continue
+		}
+
+		// reset some runtime fields. TODO: these fields shouldn't even be marshalled. figure out how to ignore them
+		for &folder in collection.folders {
+			for &request in folder.requests {
+				request.loading = false
+			}
 		}
 
 		collections[index] = collection

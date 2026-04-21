@@ -6,7 +6,9 @@ import "core:time"
 run_request :: proc(t: ^thread.Thread) {
 	request := cast(^Request)t.data
 
-	time.sleep(3 * time.Second)
+	// TODO: mutex on request
+	request.loading = true
+	defer request.loading = false
 
-	request.loading = false
+	time.sleep(2 * time.Second)
 }
