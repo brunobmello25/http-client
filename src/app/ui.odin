@@ -1,8 +1,12 @@
 package app
 
+import "core:c"
+import "core:log"
+
 import clay "../../lib/clay-odin"
 
 run_btn_id := "run-btn"
+tabs_bar_id := "tabs-bar"
 
 bg_dark :: clay.Color{10, 10, 10, 255}
 bg_medium :: clay.Color{20, 20, 20, 255}
@@ -131,12 +135,23 @@ draw_sidebar :: proc(state: ^State) {
 			layoutDirection = .TopToBottom,
 			sizing = {width = clay.SizingPercent(.2), height = clay.SizingGrow()},
 		},
-		clip = {vertical = true},
+		clip = {vertical = true, childOffset = clay.GetScrollOffset()},
 		backgroundColor = bg_medium,
 	},
 	) {
 		for _, col_i in state.collections {
 			_draw_collection(state, col_i, clicked)
+		}
+
+		when ODIN_DEBUG {
+			for i in 0 ..< 200 {
+				if clay.UI()({}) {
+					clay.Text(
+						"Banana",
+						{textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22},
+					)
+				}
+			}
 		}
 	}
 }
@@ -299,10 +314,13 @@ draw_main_content :: proc(state: ^State) {
 
 _draw_tabs :: proc(state: ^State, clicked: bool) {
 	// TODO: scroll container here
-	if clay.UI(clay.ID("tabs-bar"))(
+	offset := clay.GetScrollOffset().yx
+	offset.y = -offset.y
+	if clay.UI(clay.ID(tabs_bar_id))(
 	{
 		backgroundColor = bg_medium,
 		border = separator_border,
+		clip = {horizontal = true, childOffset = offset},
 		layout = {
 			layoutDirection = .LeftToRight,
 			sizing = {width = clay.SizingGrow(), height = clay.SizingFit()},
