@@ -307,6 +307,9 @@ _draw_tabs :: proc(state: ^State, clicked: bool) {
 	if scroll_data.scrollPosition != nil {
 		scroll_offset = scroll_data.scrollPosition^
 	}
+	if scroll_offset.x != 0 || scroll_offset.y != 0 {
+		log.debugf("Scroll offset: %f, %f", scroll_offset.x, scroll_offset.y)
+	}
 
 	if clay.UI(clay.ID(tabs_bar_id))(
 	{
