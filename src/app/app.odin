@@ -5,7 +5,11 @@ import "core:encoding/json"
 import "core:log"
 import "core:os"
 import "core:path/filepath"
+import "core:slice"
 import "core:strings"
+import "core:thread"
+
+import rl "vendor:raylib"
 
 import clay "../../lib/clay-odin"
 
@@ -22,10 +26,11 @@ HTTP_Method :: enum {
 }
 
 Request :: struct {
-	id:     string,
-	name:   string,
-	method: HTTP_Method,
-	url:    string,
+	id:      string,
+	name:    string,
+	method:  HTTP_Method,
+	url:     string,
+	loading: bool,
 }
 
 Folder :: struct {
@@ -48,6 +53,11 @@ Tab :: struct {
 	req_idx: int,
 }
 
+Input :: struct {
+	key_pressed: map[rl.KeyboardKey]bool,
+	key_down:    map[rl.KeyboardKey]bool,
+}
+
 State :: struct {
 	collections_dir:      string,
 	collections:          [dynamic]Collection,
@@ -55,6 +65,7 @@ State :: struct {
 	active_tab_idx:       int,
 	method_dropdown_open: bool,
 	frame_time:           f32,
+	input:                Input,
 }
 
 MEASURE_TEXT_PROC :: proc "c" (
@@ -132,114 +143,29 @@ cleanup :: proc(state: ^State) {
 
 @(export)
 loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
-	{ 	// FIXME: remove this
-		if len(state.collections) < 3 {
-			users_reqs := make([dynamic]Request)
-			append(
-				&users_reqs,
-				Request {
-					id = "get-users",
-					name = "List Users",
-					method = .GET,
-					url = "https://api.example.com/users",
-				},
-			)
-			append(
-				&users_reqs,
-				Request {
-					id = "post-user",
-					name = "Create User",
-					method = .POST,
-					url = "https://api.example.com/users",
-				},
-			)
-			append(
-				&users_reqs,
-				Request {
-					id = "del-user",
-					name = "Delete User",
-					method = .DELETE,
-					url = "https://api.example.com/users/:id",
-				},
-			)
+	populate_mock_data(state)
 
-			products_reqs := make([dynamic]Request)
-			append(
-				&products_reqs,
-				Request {
-					id = "get-products",
-					name = "List Products",
-					method = .GET,
-					url = "https://api.example.com/products",
-				},
-			)
-			append(
-				&products_reqs,
-				Request {
-					id = "put-product",
-					name = "Update Product",
-					method = .PUT,
-					url = "https://api.example.com/products/:id",
-				},
-			)
-			append(
-				&products_reqs,
-				Request {
-					id = "patch-product",
-					name = "Patch Product",
-					method = .PATCH,
-					url = "https://api.example.com/products/:id",
-				},
-			)
+	if state.input.key_pressed[.D] {
+		clay.SetDebugModeEnabled(!clay.IsDebugModeEnabled())
+	}
 
-			col1_folders := make([dynamic]Folder)
-			append(&col1_folders, Folder{id = "users", name = "Users", requests = users_reqs})
-			append(
-				&col1_folders,
-				Folder{id = "products", name = "Products", requests = products_reqs},
-			)
+	_handle_close_tab(state)
 
-			auth_reqs := make([dynamic]Request)
-			append(
-				&auth_reqs,
-				Request {
-					id = "login",
-					name = "Login",
-					method = .POST,
-					url = "https://auth.example.com/login",
-				},
-			)
-			append(
-				&auth_reqs,
-				Request {
-					id = "logout",
-					name = "Logout",
-					method = .DELETE,
-					url = "https://auth.example.com/logout",
-				},
-			)
-			append(
-				&auth_reqs,
-				Request {
-					id = "refresh",
-					name = "Refresh Token",
-					method = .POST,
-					url = "https://auth.example.com/token/refresh",
-				},
-			)
+	when false {
+		spawnrequest: {
+			if clay.GetPointerState().state == .PressedThisFrame &&
+			   clay.PointerOver(clay.ID(run_btn_id)) {
+				active_request := _get_active_tab_request(state) or_break spawnrequest
 
-			col2_folders := make([dynamic]Folder)
-			append(&col2_folders, Folder{id = "auth", name = "Auth", requests = auth_reqs})
+				t := thread.create(run_request)
+				if t == nil {
+					log.warnf("Failed to create thread for request %q", active_request.name)
+					break spawnrequest
+				}
 
-			append(
-				&state.collections,
-				Collection{id = "First", name = "My API", folders = col1_folders},
-			)
-			append(
-				&state.collections,
-				Collection{id = "Second", name = "Auth Service", folders = col2_folders},
-			)
-			append(&state.collections, Collection{id = "Third", name = "Empty Collection"})
+				t.data = active_request
+				thread.start(t)
+			}
 		}
 	}
 
@@ -251,6 +177,52 @@ set_contexts :: proc(clayctx: ^clay.Context, measure_text: MEASURE_TEXT_PROC) {
 	clay.SetCurrentContext(clayctx)
 	clay.SetMeasureTextFunction(measure_text, nil)
 }
+
+_handle_close_tab :: proc(state: ^State) {
+	if !state.input.key_down[.LEFT_CONTROL] || !state.input.key_pressed[.W] {
+		return
+	}
+
+	if len(state.tabs) == 0 ||
+	   state.active_tab_idx < 0 ||
+	   state.active_tab_idx >= len(state.tabs) {
+		return
+	}
+
+	if state.active_tab_idx != len(state.tabs) - 1 {
+		slice.swap(state.tabs[:], state.active_tab_idx, len(state.tabs) - 1)
+	}
+
+	state.active_tab_idx = clamp(state.active_tab_idx - 1, 0, len(state.tabs) - 1)
+
+	pop(&state.tabs)
+}
+
+_get_active_tab_request :: proc(state: ^State) -> (^Request, bool) {
+	if state.active_tab_idx >= len(state.tabs) || state.active_tab_idx < 0 {
+		return nil, false
+	}
+	active_tab := state.tabs[state.active_tab_idx]
+
+	if active_tab.col_idx >= len(state.collections) || active_tab.col_idx < 0 {
+		return nil, false
+	}
+	active_collection := state.collections[active_tab.col_idx]
+
+
+	if active_tab.fol_idx >= len(active_collection.folders) || active_tab.fol_idx < 0 {
+		return nil, false
+	}
+	active_folder := active_collection.folders[active_tab.fol_idx]
+
+	if active_tab.req_idx >= len(active_folder.requests) || active_tab.req_idx < 0 {
+		return nil, false
+	}
+	active_request := &active_folder.requests[active_tab.req_idx]
+
+	return active_request, true
+}
+
 
 _ensure_collections_dir :: proc(path: string) {
 	if os.exists(path) {
@@ -307,6 +279,13 @@ _load_collections :: proc(collections_dir: string) -> [dynamic]Collection {
 				unmarshall_err,
 			)
 			continue
+		}
+
+		// reset some runtime fields. TODO: these fields shouldn't even be marshalled. figure out how to ignore them
+		for &folder in collection.folders {
+			for &request in folder.requests {
+				request.loading = false
+			}
 		}
 
 		collections[index] = collection
