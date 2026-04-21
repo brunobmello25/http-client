@@ -441,7 +441,9 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 
 		// run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
 		run_btn_color := bg_blue
-		if is_run_button_hovered && active_req != nil && !active_req.loading {
+		if active_req != nil && active_req.loading {
+			run_btn_color = debug_red
+		} else if is_run_button_hovered && active_req != nil && !active_req.loading {
 			run_btn_color = bg_blue_hover
 		}
 
@@ -452,7 +454,7 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 			layout = {padding = {10, 10, 10, 10}},
 		},
 		) {
-			clay.Text("Fudeu", {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 22})
+			clay.Text("Run", {textColor = text_white, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
 	}
 
