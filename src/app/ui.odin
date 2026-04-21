@@ -2,6 +2,8 @@ package app
 
 import clay "../../lib/clay-odin"
 
+run_btn_id := "run-btn"
+
 bg_dark :: clay.Color{10, 10, 10, 255}
 bg_medium :: clay.Color{20, 20, 20, 255}
 bg_light :: clay.Color{100, 100, 100, 255}
@@ -363,7 +365,6 @@ _draw_tabs :: proc(state: ^State, clicked: bool) {
 
 _draw_request_bar :: proc(state: ^State, clicked: bool) {
 	method_btn_id := clay.ID("method-btn")
-	run_btn_id := "run-btn"
 	is_method_btn_hovered := clay.PointerOver(method_btn_id)
 	is_dropdown_hovered := clay.PointerOver(clay.ID("method-dropdown"))
 	is_run_button_hovered := clay.PointerOver(clay.ID(run_btn_id))
@@ -438,7 +439,12 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 			clay.Text(url_text, {textColor = url_color, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
 
-		run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
+		// run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
+		run_btn_color := bg_blue
+		if is_run_button_hovered && active_req != nil && !active_req.loading {
+			run_btn_color = bg_blue_hover
+		}
+
 		if clay.UI(clay.ID(run_btn_id))(
 		{
 			cornerRadius = clay.CornerRadiusAll(4),
