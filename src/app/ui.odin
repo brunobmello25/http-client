@@ -286,6 +286,8 @@ draw_main_content :: proc(state: ^State) {
 	ptr := clay.GetPointerState()
 	clicked := ptr.state == .PressedThisFrame
 
+	has_tab := len(state.tabs) > 0 && state.active_tab_idx < len(state.tabs)
+
 	if clay.UI(clay.ID("maincontent"))(
 	{
 		backgroundColor = bg_dark,
@@ -296,8 +298,12 @@ draw_main_content :: proc(state: ^State) {
 	},
 	) {
 		_draw_tabs(state, clicked)
-		_draw_request_bar(state, clicked)
-		_draw_content_pane(state)
+		if has_tab {
+			_draw_request_bar(state, clicked)
+			_draw_content_pane(state)
+		} else {
+			_draw_empty_state()
+		}
 	}
 }
 
@@ -510,6 +516,29 @@ _draw_method_dropdown :: proc(
 				state.method_dropdown_open = false
 			}
 		}
+	}
+}
+
+_draw_empty_state :: proc() {
+	if clay.UI(clay.ID("empty-state"))(
+	{
+		backgroundColor = bg_dark,
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+			childAlignment = {x = .Center, y = .Center},
+			childGap = 16,
+		},
+	},
+	) {
+		clay.Text(
+			"No Request Selected",
+			{textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 28},
+		)
+		clay.Text(
+			"Select a request from the sidebar to get started",
+			{textColor = clay.Color{80, 80, 80, 255}, fontId = FONT_ID_BODY_16, fontSize = 18},
+		)
 	}
 }
 
