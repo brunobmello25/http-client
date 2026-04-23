@@ -3,7 +3,7 @@
 ### Agora
 
 - [x] fechar request com ctrl+w
-- [ ] scroll lateral nas tabs
+- [x] scroll lateral nas tabs
 - [ ] editar url
 - [ ] mostrar informações do request no menu da esquerda
 	- [ ] header
