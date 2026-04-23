@@ -1,7 +1,6 @@
 package app
 
 import "core:c"
-import "core:log"
 
 import clay "../../lib/clay-odin"
 
@@ -135,7 +134,7 @@ draw_sidebar :: proc(state: ^State) {
 			layoutDirection = .TopToBottom,
 			sizing = {width = clay.SizingPercent(.2), height = clay.SizingGrow()},
 		},
-		clip = {vertical = true}, // TODO: scroll here
+		clip = {vertical = true, childOffset = clay.GetScrollOffset()},
 		backgroundColor = bg_medium,
 	},
 	) {
@@ -308,20 +307,11 @@ draw_main_content :: proc(state: ^State) {
 }
 
 _draw_tabs :: proc(state: ^State, clicked: bool) {
-	scroll_data := clay.GetScrollContainerData(clay.ID(tabs_bar_id))
-	scroll_offset := [2]c.float{}
-	if scroll_data.scrollPosition != nil {
-		scroll_offset = scroll_data.scrollPosition^
-	}
-	if scroll_offset.x != 0 || scroll_offset.y != 0 {
-		log.debugf("Scroll offset: %f, %f", scroll_offset.x, scroll_offset.y)
-	}
-
 	if clay.UI(clay.ID(tabs_bar_id))(
 	{
 		backgroundColor = bg_medium,
 		border = separator_border,
-		clip = {horizontal = true, childOffset = scroll_offset.yx},
+		clip = {horizontal = true, childOffset = clay.GetScrollOffset()},
 		layout = {
 			layoutDirection = .LeftToRight,
 			sizing = {width = clay.SizingGrow(), height = clay.SizingFit()},
