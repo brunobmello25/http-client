@@ -58,11 +58,11 @@ main :: proc() {
 			transmute(clay.Vector2)rl.GetMousePosition(),
 			rl.IsMouseButtonDown(.LEFT),
 		)
-		clay.UpdateScrollContainers(
-			false,
-			transmute(clay.Vector2)rl.GetMouseWheelMoveV(),
-			rl.GetFrameTime(),
-		)
+		wheel := rl.GetMouseWheelMoveV()
+		if wheel.x == 0 {
+			wheel.x = wheel.y
+		}
+		clay.UpdateScrollContainers(false, transmute(clay.Vector2)wheel, rl.GetFrameTime())
 		clay.SetLayoutDimensions({cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()})
 
 		get_inputs(&as)
