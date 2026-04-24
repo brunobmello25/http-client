@@ -54,8 +54,11 @@ Tab :: struct {
 }
 
 Input :: struct {
-	key_pressed: map[rl.KeyboardKey]bool,
-	key_down:    map[rl.KeyboardKey]bool,
+	key_pressed:          map[rl.KeyboardKey]bool,
+	key_down:             map[rl.KeyboardKey]bool,
+	key_released:         map[rl.KeyboardKey]bool,
+	key_up:               map[rl.KeyboardKey]bool,
+	key_pressed_repeated: map[rl.KeyboardKey]bool,
 }
 
 State :: struct {

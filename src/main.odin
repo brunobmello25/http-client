@@ -32,6 +32,7 @@ main :: proc() {
 
 	rl.SetConfigFlags({.WINDOW_RESIZABLE})
 	rl.InitWindow(800, 600, "HTTP Client")
+	rl.SetTargetFPS(rl.GetMonitorRefreshRate(rl.GetCurrentMonitor()))
 
 	min_memory_size := clay.MinMemorySize()
 	memory := make([^]u8, min_memory_size)
@@ -81,6 +82,9 @@ get_inputs :: proc(state: ^app.State) {
 	for key, _ in rl.KeyboardKey {
 		state.input.key_pressed[key] = rl.IsKeyPressed(key)
 		state.input.key_down[key] = rl.IsKeyDown(key)
+		state.input.key_released[key] = rl.IsKeyReleased(key)
+		state.input.key_up[key] = rl.IsKeyUp(key)
+		state.input.key_pressed_repeated[key] = rl.IsKeyPressedRepeat(key)
 	}
 }
 
