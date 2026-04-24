@@ -24,14 +24,22 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, active_url: strin
 	text := text_input.placeholder if active_url == "" else active_url
 	url_color := text_gray if active_url == "" else text_white
 
-	horizontal_padding := 10
-
 	if clay.PointerOver(clay.ID(text_input.id)) && state.input.mouse_button[.LEFT].pressed {
 		text_input.focused = true
 	} else if text_input.focused && state.input.key_pressed[.ESCAPE] {
 		text_input.focused = false
 	}
 
+	if (state.input.key_pressed[.RIGHT] || state.input.key_pressed_repeated[.RIGHT]) &&
+	   text_input.cursor_pos < len(active_url) {
+		text_input.cursor_pos += 1
+	}
+	if (state.input.key_pressed[.LEFT] || state.input.key_pressed_repeated[.LEFT]) &&
+	   text_input.cursor_pos > 0 {
+		text_input.cursor_pos -= 1
+	}
+
+	horizontal_padding := 10
 
 	if clay.UI(clay.ID(text_input.id))(
 	{
@@ -66,6 +74,11 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, active_url: strin
 				cursor_x_offset += horizontal_padding
 
 				sliced_url := active_url[:text_input.cursor_pos]
+				cursor_x_offset += cast(int)measure_text_width_callback(
+					sliced_url,
+					FONT_ID_BODY_16,
+					22,
+				) // TODO: bunch of 22 hardcoded. generalize these font configuration parameters
 				// ElementDeclaration :: struct {
 				// 	layout:          LayoutConfig,
 				// 	backgroundColor: Color,
