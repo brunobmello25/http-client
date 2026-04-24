@@ -1,4 +1,5 @@
 // VERSION: 0.14
+// commit c3d7a83
 
 /*
     NOTE: In order to use this library you must define
