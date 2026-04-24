@@ -59,6 +59,12 @@ Input :: struct {
 	key_released:         map[rl.KeyboardKey]bool,
 	key_up:               map[rl.KeyboardKey]bool,
 	key_pressed_repeated: map[rl.KeyboardKey]bool,
+	mouse_button:         map[rl.MouseButton]struct {
+		pressed:  bool,
+		down:     bool,
+		released: bool,
+		up:       bool,
+	},
 }
 
 State :: struct {
