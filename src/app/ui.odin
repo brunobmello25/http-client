@@ -429,7 +429,7 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 			)
 		}
 
-		draw_text_input(state.url_input, active_url)
+		draw_text_input(state, &state.url_input, active_url)
 
 		// run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
 		run_btn_color := bg_blue
