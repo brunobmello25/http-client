@@ -1,6 +1,7 @@
 package main
 
 import "base:runtime"
+import "core:c"
 import "core:dynlib"
 import "core:log"
 import "core:os"
@@ -17,7 +18,7 @@ App :: struct {
 	init:                  proc() -> app.State,
 	cleanup:               proc(state: ^app.State),
 	loop:                  proc(state: ^app.State) -> clay.ClayArray(clay.RenderCommand),
-	set_contexts:          proc(clayctx: ^clay.Context, measure_text: app.MEASURE_TEXT_PROC),
+	set_contexts:          proc(clayctx: ^clay.Context, measure_text: app.MEASURE_TEXT_PROC, measure_width: app.MEASURE_TEXT_WIDTH_PROC),
 	lib_modification_time: time.Time,
 	_lib:                  dynlib.Library,
 
@@ -137,7 +138,7 @@ load_app :: proc() {
 		log.panicf("Failed to load all symbols from app library at %q. Loaded: %v", path, count)
 	}
 
-	applib.set_contexts(applib.clayctx, measure_text)
+	applib.set_contexts(applib.clayctx, measure_text, measure_text_width)
 }
 
 
@@ -168,4 +169,20 @@ loadFont :: proc(fontId: u16, fontSize: u16, path: cstring) {
 		},
 	)
 	rl.SetTextureFilter(raylib_fonts[fontId].font.texture, rl.TextureFilter.TRILINEAR)
+}
+
+measure_text_width :: proc(text: string, font_id: u16, font_size: u16) -> f32 {
+	if len(text) == 0 {
+		return 0
+	}
+	slice := clay.StringSlice {
+		length = cast(c.int32_t)len(text),
+		chars = transmute([^]c.char)raw_data(text),
+	}
+	config := clay.TextElementConfig {
+		fontId = font_id,
+		fontSize = font_size,
+	}
+	dims := measure_text_ascii(slice, &config, nil)
+	return dims.width
 }
