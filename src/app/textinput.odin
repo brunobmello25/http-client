@@ -24,7 +24,7 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, active_url: strin
 	text := text_input.placeholder if active_url == "" else active_url
 	url_color := text_gray if active_url == "" else text_white
 
-	horizontal_padding := u16(10)
+	horizontal_padding := 10
 
 	if clay.PointerOver(clay.ID(text_input.id)) && state.input.mouse_button[.LEFT].pressed {
 		text_input.focused = true
@@ -41,7 +41,12 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, active_url: strin
 			layoutDirection = .LeftToRight,
 			// TODO: realmente quero sizing grow pra height aqui?
 			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
-			padding = {left = horizontal_padding, right = horizontal_padding, top = 0, bottom = 0},
+			padding = {
+				left = u16(horizontal_padding),
+				right = u16(horizontal_padding),
+				top = 0,
+				bottom = 0,
+			},
 			childAlignment = {y = .Center},
 		},
 	},
@@ -53,12 +58,14 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, active_url: strin
 				data := clay.GetElementData(clay.ID(text_input.id))
 				min_y := data.boundingBox.y
 				max_y := data.boundingBox.y + data.boundingBox.height
+
 				cursor_height := max_y - min_y
 				cursor_width := 1
 
-				temp_x := data.boundingBox.x
+				cursor_x_offset := 0
+				cursor_x_offset += horizontal_padding
 
-
+				sliced_url := active_url[:text_input.cursor_pos]
 				// ElementDeclaration :: struct {
 				// 	layout:          LayoutConfig,
 				// 	backgroundColor: Color,
@@ -81,7 +88,7 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, active_url: strin
 							height = clay.SizingFixed(cursor_height),
 						},
 					},
-					floating = {attachTo = .Parent, offset = {f32(horizontal_padding), 0}},
+					floating = {attachTo = .Parent, offset = {f32(cursor_x_offset), 0}},
 					backgroundColor = debug_red,
 				},
 				) {
