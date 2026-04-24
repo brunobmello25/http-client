@@ -2,6 +2,7 @@
 
 mkdir -p data
 mkdir -p target
+mkdir -p lib/clay-odin/linux
 
 # IF --build-clay: compile clay
 if [[ "$*" == *"--build-clay"* ]]; then
