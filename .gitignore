@@ -4,3 +4,5 @@ target/*
 data/httpclient*
 data/*.so
 data/*.dll
+lib/clay-odin/linux/clay.a
+lib/clay-odin/linux/clay.o
