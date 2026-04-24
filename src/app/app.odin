@@ -84,6 +84,10 @@ MEASURE_TEXT_PROC :: proc "c" (
 	userData: rawptr,
 ) -> clay.Dimensions
 
+MEASURE_TEXT_WIDTH_PROC :: proc(text: string, font_id: u16, font_size: u16) -> f32
+
+measure_text_width_callback: MEASURE_TEXT_WIDTH_PROC
+
 FONT_ID_BODY_16 :: 0
 
 APP_NAME :: "http-client"
@@ -187,9 +191,14 @@ loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 }
 
 @(export)
-set_contexts :: proc(clayctx: ^clay.Context, measure_text: MEASURE_TEXT_PROC) {
+set_contexts :: proc(
+	clayctx: ^clay.Context,
+	measure_text: MEASURE_TEXT_PROC,
+	measure_width: MEASURE_TEXT_WIDTH_PROC,
+) {
 	clay.SetCurrentContext(clayctx)
 	clay.SetMeasureTextFunction(measure_text, nil)
+	measure_text_width_callback = measure_width // TODO: this should be reverse: measure text should be inside the app, and main should refer to it
 }
 
 _handle_close_tab :: proc(state: ^State) {
