@@ -1,5 +1,7 @@
 package app
 
+import "core:strings"
+
 import clay "../../lib/clay-odin"
 
 TextInput :: struct {
@@ -10,7 +12,11 @@ TextInput :: struct {
 }
 
 init_url_input :: proc() -> TextInput {
-	return TextInput{id = "url_input", placeholder = "Enter URL..."}
+
+	return TextInput {
+		id          = strings.clone("url_input"), // TODO: using strings.cone here because having the string allocated in the program static memory makes all references to it break at the first hot reload occurency.
+		placeholder = "Enter URL...",
+	}
 }
 
 draw_text_input :: proc(input: TextInput, active_url: string) {
@@ -38,7 +44,7 @@ draw_text_input :: proc(input: TextInput, active_url: string) {
 				min_y := data.boundingBox.y
 				max_y := data.boundingBox.y + data.boundingBox.height
 				cursor_height := max_y - min_y
-				cursor_width := 2
+				cursor_width := 1
 
 				temp_x := data.boundingBox.x + 10
 
