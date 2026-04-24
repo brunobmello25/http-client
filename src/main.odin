@@ -33,6 +33,7 @@ main :: proc() {
 	rl.SetConfigFlags({.WINDOW_RESIZABLE})
 	rl.InitWindow(800, 600, "HTTP Client")
 	rl.SetTargetFPS(rl.GetMonitorRefreshRate(rl.GetCurrentMonitor()))
+	rl.SetExitKey(.KEY_NULL)
 
 	min_memory_size := clay.MinMemorySize()
 	memory := make([^]u8, min_memory_size)
@@ -85,6 +86,15 @@ get_inputs :: proc(state: ^app.State) {
 		state.input.key_released[key] = rl.IsKeyReleased(key)
 		state.input.key_up[key] = rl.IsKeyUp(key)
 		state.input.key_pressed_repeated[key] = rl.IsKeyPressedRepeat(key)
+	}
+
+	for button, _ in rl.MouseButton {
+		state.input.mouse_button[button] = {
+			down     = rl.IsMouseButtonDown(button),
+			pressed  = rl.IsMouseButtonPressed(button),
+			released = rl.IsMouseButtonReleased(button),
+			up       = rl.IsMouseButtonUp(button),
+		}
 	}
 }
 
