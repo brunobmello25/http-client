@@ -19,11 +19,21 @@ init_url_input :: proc() -> TextInput {
 	}
 }
 
-draw_text_input :: proc(input: TextInput, active_url: string) {
-	text := input.placeholder if active_url == "" else active_url
+// TODO: this function does both update and draw. rename it for something more "componenty"
+draw_text_input :: proc(state: ^State, text_input: ^TextInput, active_url: string) {
+	text := text_input.placeholder if active_url == "" else active_url
 	url_color := text_gray if active_url == "" else text_white
 
-	if clay.UI(clay.ID(input.id))(
+	horizontal_padding := u16(10)
+
+	if clay.PointerOver(clay.ID(text_input.id)) && state.input.mouse_button[.LEFT].pressed {
+		text_input.focused = true
+	} else if text_input.focused && state.input.key_pressed[.ESCAPE] {
+		text_input.focused = false
+	}
+
+
+	if clay.UI(clay.ID(text_input.id))(
 	{
 		backgroundColor = bg_input,
 		cornerRadius = clay.CornerRadiusAll(4),
@@ -31,7 +41,7 @@ draw_text_input :: proc(input: TextInput, active_url: string) {
 			layoutDirection = .LeftToRight,
 			// TODO: realmente quero sizing grow pra height aqui?
 			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
-			padding = {left = 10, right = 10, top = 0, bottom = 0},
+			padding = {left = horizontal_padding, right = horizontal_padding, top = 0, bottom = 0},
 			childAlignment = {y = .Center},
 		},
 	},
@@ -39,14 +49,14 @@ draw_text_input :: proc(input: TextInput, active_url: string) {
 		clay.Text(text, {textColor = url_color, fontId = FONT_ID_BODY_16, fontSize = 22})
 
 		{ 	// cursor
-			if true {
-				data := clay.GetElementData(clay.ID(input.id))
+			if text_input.focused {
+				data := clay.GetElementData(clay.ID(text_input.id))
 				min_y := data.boundingBox.y
 				max_y := data.boundingBox.y + data.boundingBox.height
 				cursor_height := max_y - min_y
 				cursor_width := 1
 
-				temp_x := data.boundingBox.x + 10
+				temp_x := data.boundingBox.x
 
 
 				// ElementDeclaration :: struct {
@@ -71,7 +81,7 @@ draw_text_input :: proc(input: TextInput, active_url: string) {
 							height = clay.SizingFixed(cursor_height),
 						},
 					},
-					floating = {attachTo = .Parent, offset = {0, 0}},
+					floating = {attachTo = .Parent, offset = {f32(horizontal_padding), 0}},
 					backgroundColor = debug_red,
 				},
 				) {
@@ -80,6 +90,4 @@ draw_text_input :: proc(input: TextInput, active_url: string) {
 			}
 		}
 	}
-
-
 }
