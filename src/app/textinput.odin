@@ -48,6 +48,10 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request
 	}
 
 	if state.input.key_pressed[.BACKSPACE] || state.input.key_pressed_repeated[.BACKSPACE] {
+		request_backspace_url_char(request, text_input.cursor_pos)
+		if text_input.cursor_pos > 0 {
+			text_input.cursor_pos -= 1
+		}
 	}
 
 	for {
