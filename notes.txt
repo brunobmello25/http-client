@@ -4,7 +4,7 @@
 
 - [x] fechar request com ctrl+w
 - [x] scroll lateral nas tabs
-- [ ] editar url
+- [x] editar url
 - [ ] mostrar informações do request no menu da esquerda
 	- [ ] header
 	- [ ] body
@@ -21,7 +21,7 @@
 ### Behavior
 
 - [ ] ***** fazer o request rodar de fato
-- [ ] ***** se não tem tab ativa, não mostra a barra de url e o botão
+- [x] ***** se não tem tab ativa, não mostra a barra de url e o botão
 - [x] **** fechar abas com ctrl+w
 - [ ] * Tornar state global no app -> alocar no main, e a cada reload settar o ponteiro do app, como fazemos com context do clay
 
