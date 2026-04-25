@@ -160,7 +160,7 @@ determine_clicked_cursor_pos :: proc(
 
 	best_dist := max(f32)
 
-	for test_pos in 0 ..< len(current_text) {
+	for test_pos in 0 ..< len(current_text) + 1 {
 		test_text := current_text[:test_pos]
 
 		width := measure_text_width_callback(test_text, FONT_ID_BODY_16, 22)
