@@ -54,7 +54,8 @@ State :: struct {
 	method_dropdown_open: bool,
 	frame_time:           f32,
 	input:                Input,
-	url_input:            TextInput,
+	url_input_focused:    bool,
+	url_input_cursor_pos: int,
 }
 
 MEASURE_TEXT_PROC :: proc "c" (
@@ -78,11 +79,7 @@ init :: proc() -> State {
 
 	collections := _load_collections(collections_dir)
 
-	return State {
-		collections_dir = collections_dir,
-		collections = collections,
-		url_input = text_input_init("url_input", "Enter URL..."),
-	}
+	return State{collections_dir = collections_dir, collections = collections}
 }
 
 @(export)
