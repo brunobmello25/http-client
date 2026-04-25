@@ -81,7 +81,7 @@ init :: proc() -> State {
 	return State {
 		collections_dir = collections_dir,
 		collections = collections,
-		url_input = init_url_input(),
+		url_input = text_input_init("url_input", "Enter URL..."),
 	}
 }
 
@@ -90,48 +90,48 @@ cleanup :: proc(state: ^State) {
 	_ensure_collections_dir(state.collections_dir)
 
 	for collection in state.collections {
-		contents, err := json.marshal(collection, {}, context.allocator)
+		contents, marshal_err := json.marshal(collection, {}, context.allocator)
 		defer delete(contents, context.allocator)
-		if err != nil {
+		if marshal_err != nil {
 			log.warnf(
 				"Failed to marshal collection %q: %v. Skipping save for this collection",
 				collection.name,
-				err,
+				marshal_err,
 			)
 			continue
 		}
 
-		filename, erra := strings.concatenate({collection.id, ".json"}, context.allocator)
+		filename, concat_err := strings.concatenate({collection.id, ".json"}, context.allocator)
 		defer delete(filename, context.allocator)
-		if erra != nil {
+		if concat_err != nil {
 			log.warnf(
 				"Failed to create filename for collection %q: %v. Skipping save for this collection",
 				collection.name,
-				err,
+				marshal_err,
 			)
 			continue
 		}
 
-		collection_path, err2 := filepath.join(
+		collection_path, join_err := filepath.join(
 			{state.collections_dir, filename},
 			context.allocator,
 		)
 		defer delete(collection_path, context.allocator)
-		if err2 != nil {
+		if join_err != nil {
 			log.warnf(
 				"Failed to join path for collection %q: %v. Skipping save for this collection",
 				collection.name,
-				err2,
+				join_err,
 			)
 			continue
 		}
 
-		err3 := os.write_entire_file(collection_path, contents)
-		if err3 != nil {
+		write_err := os.write_entire_file(collection_path, contents)
+		if write_err != nil {
 			log.warnf(
 				"Failed to write collection %q to file: %v. Skipping save for this collection",
 				collection.name,
-				err3,
+				write_err,
 			)
 			continue
 		}
