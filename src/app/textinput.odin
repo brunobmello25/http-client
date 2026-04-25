@@ -19,8 +19,10 @@ init_url_input :: proc() -> TextInput {
 
 // TODO: this function does both update and draw. rename it for something more "componenty"
 draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request) {
-	text := "Enter URL..." if request.url == "" else request.url
-	url_color := text_gray if request.url == "" else text_white
+	request_url := string(request.url_buf[:])
+
+	text := "Enter URL..." if request_url == "" else request_url
+	url_color := text_gray if request_url == "" else text_white
 	is_input_hovered := clay.PointerOver(clay.ID(text_input.id))
 
 	if is_input_hovered && state.input.mouse_button[.LEFT].pressed && !text_input.focused {
@@ -37,7 +39,7 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request
 	}
 
 	if (state.input.key_pressed[.RIGHT] || state.input.key_pressed_repeated[.RIGHT]) &&
-	   text_input.cursor_pos < len(request.url) {
+	   text_input.cursor_pos < len(request_url) {
 		text_input.cursor_pos += 1
 	}
 	if (state.input.key_pressed[.LEFT] || state.input.key_pressed_repeated[.LEFT]) &&
@@ -79,7 +81,7 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request
 				cursor_x_offset := 0
 				cursor_x_offset += horizontal_padding
 
-				url_until_cursor := request.url[:text_input.cursor_pos]
+				url_until_cursor := request_url[:text_input.cursor_pos]
 				cursor_x_offset += cast(int)measure_text_width_callback(
 					url_until_cursor,
 					FONT_ID_BODY_16,

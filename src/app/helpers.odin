@@ -1,6 +1,13 @@
 package app
 
+import "core:slice"
+
 when ODIN_DEBUG {
+	url_buf_from_string :: proc(str: string) -> [dynamic]u8 {
+		buf, err := slice.clone_to_dynamic(transmute([]u8)str)
+		return buf
+	}
+
 	populate_mock_data :: proc(state: ^State) {
 		if len(state.collections) < 3 {
 			users_reqs := make([dynamic]Request)
@@ -10,7 +17,7 @@ when ODIN_DEBUG {
 					id = "get-users",
 					name = "List Users",
 					method = .GET,
-					url = "https://api.example.com/users",
+					url_buf = url_buf_from_string("https://api.example.com/users"),
 				},
 			)
 			append(
@@ -19,7 +26,7 @@ when ODIN_DEBUG {
 					id = "post-user",
 					name = "Create User",
 					method = .POST,
-					url = "https://api.example.com/users",
+					url_buf = url_buf_from_string("https://api.example.com/users"),
 				},
 			)
 			append(
@@ -28,7 +35,7 @@ when ODIN_DEBUG {
 					id = "del-user",
 					name = "Delete User",
 					method = .DELETE,
-					url = "https://api.example.com/users/:id",
+					url_buf = url_buf_from_string("https://api.example.com/users/:id"),
 				},
 			)
 
@@ -39,7 +46,7 @@ when ODIN_DEBUG {
 					id = "get-products",
 					name = "List Products",
 					method = .GET,
-					url = "https://api.example.com/products",
+					url_buf = url_buf_from_string("https://api.example.com/products"),
 				},
 			)
 			append(
@@ -48,7 +55,7 @@ when ODIN_DEBUG {
 					id = "put-product",
 					name = "Update Product",
 					method = .PUT,
-					url = "https://api.example.com/products/:id",
+					url_buf = url_buf_from_string("https://api.example.com/products/:id"),
 				},
 			)
 			append(
@@ -57,7 +64,7 @@ when ODIN_DEBUG {
 					id = "patch-product",
 					name = "Patch Product",
 					method = .PATCH,
-					url = "https://api.example.com/products/:id",
+					url_buf = url_buf_from_string("https://api.example.com/products/:id"),
 				},
 			)
 
@@ -75,7 +82,7 @@ when ODIN_DEBUG {
 					id = "login",
 					name = "Login",
 					method = .POST,
-					url = "https://auth.example.com/login",
+					url_buf = url_buf_from_string("https://auth.example.com/login"),
 				},
 			)
 			append(
@@ -84,7 +91,7 @@ when ODIN_DEBUG {
 					id = "logout",
 					name = "Logout",
 					method = .DELETE,
-					url = "https://auth.example.com/logout",
+					url_buf = url_buf_from_string("https://auth.example.com/logout"),
 				},
 			)
 			append(
@@ -93,7 +100,7 @@ when ODIN_DEBUG {
 					id = "refresh",
 					name = "Refresh Token",
 					method = .POST,
-					url = "https://auth.example.com/token/refresh",
+					url_buf = url_buf_from_string("https://auth.example.com/token/refresh"),
 				},
 			)
 
