@@ -1,7 +1,5 @@
 package app
 
-import "core:c"
-
 import clay "../../lib/clay-odin"
 
 run_btn_id := "run-btn"
@@ -373,19 +371,17 @@ _draw_tabs :: proc(state: ^State, clicked: bool) {
 }
 
 _draw_request_bar :: proc(state: ^State, clicked: bool) {
+	if len(state.tabs) == 0 || state.active_tab_idx >= len(state.tabs) {
+		return
+	}
+
 	method_btn_id := clay.ID("method-btn")
 	is_method_btn_hovered := clay.PointerOver(method_btn_id)
 	is_dropdown_hovered := clay.PointerOver(clay.ID("method-dropdown"))
 	is_run_button_hovered := clay.PointerOver(clay.ID(run_btn_id))
 
-	has_tab := len(state.tabs) > 0 && state.active_tab_idx < len(state.tabs)
-	active_req: ^Request = nil
-	if has_tab {
-		t := state.tabs[state.active_tab_idx]
-		active_req = &state.collections[t.col_idx].folders[t.fol_idx].requests[t.req_idx]
-	}
-	active_method := active_req.method if active_req != nil else HTTP_Method.GET
-	active_url := active_req.url if active_req != nil else ""
+	tab := state.tabs[state.active_tab_idx]
+	active_request := &state.collections[tab.col_idx].folders[tab.fol_idx].requests[tab.req_idx]
 
 	if clicked {
 		if is_method_btn_hovered {
@@ -410,7 +406,7 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 	) {
 		method_btn_bg :=
 			bg_hover if (is_method_btn_hovered || state.method_dropdown_open) else bg_input
-		mcolor := _method_color(active_method)
+		mcolor := _method_color(active_request.method)
 
 		if clay.UI(method_btn_id)(
 		{
@@ -424,18 +420,18 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 		},
 		) {
 			clay.Text(
-				_method_label(active_method),
+				_method_label(active_request.method),
 				{textColor = mcolor, fontId = FONT_ID_BODY_16, fontSize = 22},
 			)
 		}
 
-		draw_text_input(state, &state.url_input, active_url)
+		draw_text_input(state, &state.url_input, active_request)
 
 		// run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
 		run_btn_color := bg_blue
-		if active_req != nil && active_req.loading {
+		if active_request != nil && active_request.loading {
 			run_btn_color = debug_red
-		} else if is_run_button_hovered && active_req != nil && !active_req.loading {
+		} else if is_run_button_hovered && active_request != nil && !active_request.loading {
 			run_btn_color = bg_blue_hover
 		}
 
@@ -450,8 +446,8 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 		}
 	}
 
-	if state.method_dropdown_open && active_req != nil {
-		_draw_method_dropdown(state, active_req, method_btn_id, clicked)
+	if state.method_dropdown_open && active_request != nil {
+		_draw_method_dropdown(state, active_request, method_btn_id, clicked)
 	}
 }
 
