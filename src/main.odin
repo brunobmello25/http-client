@@ -18,7 +18,11 @@ App :: struct {
 	init:                  proc() -> app.State,
 	cleanup:               proc(state: ^app.State),
 	loop:                  proc(state: ^app.State) -> clay.ClayArray(clay.RenderCommand),
-	set_contexts:          proc(clayctx: ^clay.Context, measure_text: app.MEASURE_TEXT_PROC, measure_width: app.MEASURE_TEXT_WIDTH_PROC),
+	set_contexts:          proc(
+		clayctx: ^clay.Context,
+		measure_text: app.MEASURE_TEXT_PROC,
+		measure_width: app.MEASURE_TEXT_WIDTH_PROC,
+	),
 	lib_modification_time: time.Time,
 	_lib:                  dynlib.Library,
 
@@ -96,6 +100,10 @@ get_inputs :: proc(state: ^app.State) {
 			released = rl.IsMouseButtonReleased(button),
 			up       = rl.IsMouseButtonUp(button),
 		}
+	}
+
+	for ch := rl.GetCharPressed(); ch != 0; ch = rl.GetCharPressed() {
+		append(&state.input.chars_pressed, ch)
 	}
 }
 
@@ -177,10 +185,10 @@ measure_text_width :: proc(text: string, font_id: u16, font_size: u16) -> f32 {
 	}
 	slice := clay.StringSlice {
 		length = cast(c.int32_t)len(text),
-		chars = transmute([^]c.char)raw_data(text),
+		chars  = transmute([^]c.char)raw_data(text),
 	}
 	config := clay.TextElementConfig {
-		fontId = font_id,
+		fontId   = font_id,
 		fontSize = font_size,
 	}
 	dims := measure_text_ascii(slice, &config, nil)

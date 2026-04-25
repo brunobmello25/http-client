@@ -43,6 +43,7 @@ Input :: struct {
 		released: bool,
 		up:       bool,
 	},
+	chars_pressed:        [dynamic]rune,
 }
 
 State :: struct {

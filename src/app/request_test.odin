@@ -12,7 +12,7 @@ Insert_Case :: struct {
 
 
 @(test)
-test_insert_url_rune :: proc(t: ^testing.T) {
+test_request_insert_url_char :: proc(t: ^testing.T) {
 	make_url_buf :: proc(s: string) -> [dynamic]u8 {
 		buf, err := slice.clone_to_dynamic(transmute([]u8)s)
 		return buf
@@ -27,6 +27,8 @@ test_insert_url_rune :: proc(t: ^testing.T) {
 		{"abc", 'd', 3, "abcd"},
 		{"hello", '!', 5, "hello!"},
 		{"ab", 'x', 2, "abx"},
+		{"abc", 'd', -1, "abc"},
+		{"abc", 'd', 4, "abc"},
 	}
 
 	for c in cases {
@@ -35,7 +37,7 @@ test_insert_url_rune :: proc(t: ^testing.T) {
 		}
 		defer delete(req.url_buf)
 
-		insert_url_rune(&req, c.char, c.cursor_pos)
+		request_insert_url_char(&req, c.char, c.cursor_pos)
 
 		result := string(req.url_buf[:])
 		testing.expect(t, result == c.expected)
