@@ -1,5 +1,6 @@
 package app
 
+import "core:log"
 import "core:strings"
 
 import clay "../../lib/clay-odin"
@@ -11,7 +12,6 @@ TextInput :: struct {
 }
 
 init_url_input :: proc() -> TextInput {
-
 	return TextInput {
 		id = strings.clone("url_input"), // TODO: using strings.cone here because having the string allocated in the program static memory makes all references to it break at the first hot reload occurency.
 	}
@@ -47,6 +47,22 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request
 		text_input.cursor_pos -= 1
 	}
 
+	if state.input.key_pressed[.BACKSPACE] || state.input.key_pressed_repeated[.BACKSPACE] {
+	}
+
+	for {
+		if len(state.input.chars_pressed) == 0 {
+			break
+		}
+
+		ch := pop(&state.input.chars_pressed)
+
+		if text_input.focused {
+			request_insert_url_char(request, u8(ch), text_input.cursor_pos)
+			text_input.cursor_pos += 1
+		}
+	}
+
 	horizontal_padding := 10
 
 	if clay.UI(clay.ID(text_input.id))(
@@ -78,29 +94,15 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request
 				cursor_height := max_y - min_y
 				cursor_width := 1
 
-				cursor_x_offset := 0
-				cursor_x_offset += horizontal_padding
-
+				cursor_x_offset := horizontal_padding
 				url_until_cursor := request_url[:text_input.cursor_pos]
+
 				cursor_x_offset += cast(int)measure_text_width_callback(
 					url_until_cursor,
 					FONT_ID_BODY_16,
 					22,
 				) // TODO: bunch of 22 hardcoded. generalize these font configuration parameters
-				// ElementDeclaration :: struct {
-				// 	layout:          LayoutConfig,
-				// 	backgroundColor: Color,
-				// 	overlayColor:    Color,
-				// 	cornerRadius:    CornerRadius,
-				// 	aspectRatio:     AspectRatioElementConfig,
-				// 	image:           ImageElementConfig,
-				// 	floating:        FloatingElementConfig,
-				// 	custom:          CustomElementConfig,
-				// 	clip:            ClipElementConfig,
-				// 	border:          BorderElementConfig,
-				// 	transition:      TransitionElementConfig,
-				// 	userData:        rawptr,
-				// }
+
 				if clay.UI()(
 				{
 					layout = {
