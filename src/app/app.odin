@@ -142,7 +142,7 @@ cleanup :: proc(state: ^State) {
 loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 	populate_mock_data(state)
 
-	if state.input.key_pressed[.D] {
+	if state.input.key_pressed[.D] && state.input.key_down[.LEFT_ALT] {
 		clay.SetDebugModeEnabled(!clay.IsDebugModeEnabled())
 	}
 
