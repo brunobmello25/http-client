@@ -391,6 +391,27 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 		}
 	}
 
+	if state.input.key_pressed[.BACKSPACE] || state.input.key_pressed_repeated[.BACKSPACE] {
+		request_backspace_url_char(active_request, state.url_input_cursor_pos)
+		if state.url_input_cursor_pos > 0 {
+			state.url_input_cursor_pos -= 1
+		}
+	}
+
+	for {
+		if len(state.input.chars_pressed) == 0 {
+			break
+		}
+
+		ch := pop(&state.input.chars_pressed)
+
+		if state.url_input_focused {
+			request_insert_url_char(active_request, u8(ch), state.url_input_cursor_pos)
+			state.url_input_cursor_pos += 1
+		}
+	}
+
+
 	if clay.UI(clay.ID("request-bar"))(
 	{
 		backgroundColor = bg_medium,
@@ -426,11 +447,12 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 		}
 
 		text_input_update_and_render(
-			state = state,
+			game_input = state.input,
 			id = "url-input",
-			request = active_request,
 			text = string(active_request.url_buf[:]),
 			placeholder = "Enter URL...",
+			focused = &state.url_input_focused,
+			cursor_pos = &state.url_input_cursor_pos,
 		)
 
 		// run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
