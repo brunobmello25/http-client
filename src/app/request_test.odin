@@ -13,10 +13,6 @@ Insert_Case :: struct {
 
 @(test)
 test_request_insert_url_char :: proc(t: ^testing.T) {
-	make_url_buf :: proc(s: string) -> [dynamic]u8 {
-		buf, err := slice.clone_to_dynamic(transmute([]u8)s)
-		return buf
-	}
 
 	cases := []Insert_Case {
 		{"", 'a', 0, "a"},
@@ -42,4 +38,44 @@ test_request_insert_url_char :: proc(t: ^testing.T) {
 		result := string(req.url_buf[:])
 		testing.expect(t, result == c.expected)
 	}
+}
+
+Backspace_Case :: struct {
+	initial:  string,
+	cursor:   int,
+	expected: string,
+}
+
+@(test)
+test_request_backspace_url_char :: proc(t: ^testing.T) {
+	cases := []Backspace_Case {
+		{"", 0, ""},
+		{"a", 0, "a"},
+		{"a", 1, ""},
+		{"ab", 1, "b"},
+		{"abc", 0, "abc"},
+		{"abc", 3, "ab"},
+		{"hello", 4, "helo"},
+		{"ab", 2, "a"},
+		{"abc", -1, "abc"},
+		{"abc", 4, "abc"},
+	}
+
+	for c in cases {
+		req := Request {
+			url_buf = make_url_buf(c.initial),
+		}
+		defer delete(req.url_buf)
+
+		request_backspace_url_char(&req, c.cursor)
+
+		result := string(req.url_buf[:])
+		testing.expect(t, result == c.expected)
+	}
+}
+
+@(private = "file")
+make_url_buf :: proc(s: string) -> [dynamic]u8 {
+	buf, err := slice.clone_to_dynamic(transmute([]u8)s)
+	return buf
 }
