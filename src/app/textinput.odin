@@ -5,33 +5,39 @@ import "core:strings"
 import clay "../../lib/clay-odin"
 
 TextInput :: struct {
-	id:          string,
-	placeholder: string,
-	cursor_pos:  int,
-	focused:     bool,
+	id:         string,
+	cursor_pos: int,
+	focused:    bool,
 }
 
 init_url_input :: proc() -> TextInput {
 
 	return TextInput {
-		id          = strings.clone("url_input"), // TODO: using strings.cone here because having the string allocated in the program static memory makes all references to it break at the first hot reload occurency.
-		placeholder = "Enter URL...",
+		id = strings.clone("url_input"), // TODO: using strings.cone here because having the string allocated in the program static memory makes all references to it break at the first hot reload occurency.
 	}
 }
 
 // TODO: this function does both update and draw. rename it for something more "componenty"
-draw_text_input :: proc(state: ^State, text_input: ^TextInput, active_url: string) {
-	text := text_input.placeholder if active_url == "" else active_url
-	url_color := text_gray if active_url == "" else text_white
+draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request) {
+	text := "Enter URL..." if request.url == "" else request.url
+	url_color := text_gray if request.url == "" else text_white
+	is_input_hovered := clay.PointerOver(clay.ID(text_input.id))
 
-	if clay.PointerOver(clay.ID(text_input.id)) && state.input.mouse_button[.LEFT].pressed {
+	if is_input_hovered && state.input.mouse_button[.LEFT].pressed && !text_input.focused {
 		text_input.focused = true
-	} else if text_input.focused && state.input.key_pressed[.ESCAPE] {
+		text_input.cursor_pos = 0 // TODO: get cursor position based on click position
+	}
+
+	if !is_input_hovered && state.input.mouse_button[.LEFT].pressed {
+		text_input.focused = false
+	}
+
+	if text_input.focused && state.input.key_pressed[.ESCAPE] {
 		text_input.focused = false
 	}
 
 	if (state.input.key_pressed[.RIGHT] || state.input.key_pressed_repeated[.RIGHT]) &&
-	   text_input.cursor_pos < len(active_url) {
+	   text_input.cursor_pos < len(request.url) {
 		text_input.cursor_pos += 1
 	}
 	if (state.input.key_pressed[.LEFT] || state.input.key_pressed_repeated[.LEFT]) &&
@@ -73,9 +79,9 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, active_url: strin
 				cursor_x_offset := 0
 				cursor_x_offset += horizontal_padding
 
-				sliced_url := active_url[:text_input.cursor_pos]
+				url_until_cursor := request.url[:text_input.cursor_pos]
 				cursor_x_offset += cast(int)measure_text_width_callback(
-					sliced_url,
+					url_until_cursor,
 					FONT_ID_BODY_16,
 					22,
 				) // TODO: bunch of 22 hardcoded. generalize these font configuration parameters
