@@ -25,28 +25,6 @@ HTTP_Method :: enum {
 	OPTIONS,
 }
 
-Request :: struct {
-	id:      string,
-	name:    string,
-	method:  HTTP_Method,
-	url:     string,
-	loading: bool,
-}
-
-Folder :: struct {
-	id:       string,
-	name:     string,
-	requests: [dynamic]Request,
-	expanded: bool,
-}
-
-Collection :: struct {
-	id:       Collection_ID,
-	name:     string,
-	folders:  [dynamic]Folder,
-	expanded: bool,
-}
-
 Tab :: struct {
 	col_idx: int,
 	fol_idx: int,
