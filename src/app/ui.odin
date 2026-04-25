@@ -425,7 +425,13 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 			)
 		}
 
-		text_input_update_and_render(state, &state.url_input, active_request)
+		text_input_update_and_render(
+			state = state,
+			id = "url-input",
+			request = active_request,
+			text = string(active_request.url_buf[:]),
+			placeholder = "Enter URL...",
+		)
 
 		// run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
 		run_btn_color := bg_blue
