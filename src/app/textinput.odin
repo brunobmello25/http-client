@@ -1,33 +1,45 @@
 package app
 
-import "core:log"
 import "core:strings"
 
 import clay "../../lib/clay-odin"
 
 TextInput :: struct {
-	id:         string,
-	cursor_pos: int,
-	focused:    bool,
+	id:          string,
+	cursor_pos:  int,
+	focused:     bool,
+	placeholder: string,
 }
 
-init_url_input :: proc() -> TextInput {
+text_input_init :: proc(id: string, placeholder: string) -> TextInput {
 	return TextInput {
-		id = strings.clone("url_input"), // TODO: using strings.cone here because having the string allocated in the program static memory makes all references to it break at the first hot reload occurency.
+		id          = strings.clone(id), // TODO: using strings.cone here because having the string allocated in the program static memory makes all references to it break at the first hot reload occurency.
+		placeholder = strings.clone("Enter URL..."),
 	}
 }
 
-// TODO: this function does both update and draw. rename it for something more "componenty"
-draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request) {
+text_input_update_and_render :: proc(
+	state: ^State,
+	text_input: ^TextInput,
+	// TODO: this request passed here is pretty bad but works for now
+	request: ^Request,
+) {
 	request_url := string(request.url_buf[:])
 
-	text := "Enter URL..." if request_url == "" else request_url
+	text := text_input.placeholder if request_url == "" else request_url
 	url_color := text_gray if request_url == "" else text_white
 	is_input_hovered := clay.PointerOver(clay.ID(text_input.id))
 
-	if is_input_hovered && state.input.mouse_button[.LEFT].pressed && !text_input.focused {
+	horizontal_padding := 10
+
+	if is_input_hovered && state.input.mouse_button[.LEFT].pressed {
 		text_input.focused = true
-		text_input.cursor_pos = 0 // TODO: get cursor position based on click position
+		text_input.cursor_pos = determine_clicked_cursor_pos(
+			state,
+			text_input,
+			request_url,
+			horizontal_padding,
+		)
 	}
 
 	if !is_input_hovered && state.input.mouse_button[.LEFT].pressed {
@@ -67,7 +79,6 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request
 		}
 	}
 
-	horizontal_padding := 10
 
 	if clay.UI(clay.ID(text_input.id))(
 	{
@@ -124,4 +135,44 @@ draw_text_input :: proc(state: ^State, text_input: ^TextInput, request: ^Request
 			}
 		}
 	}
+}
+
+determine_clicked_cursor_pos :: proc(
+	state: ^State,
+	text_input: ^TextInput,
+	current_text: string,
+	horizontal_padding: int,
+) -> int {
+	best_pos := 0
+
+	el_data := clay.GetElementData(clay.ID(text_input.id))
+	if !el_data.found {
+		return best_pos
+	}
+
+	if !clay.PointerOver(clay.ID(text_input.id)) {
+		return best_pos
+	}
+
+	pointer_data := clay.GetPointerState()
+
+	cursor_rel_x := f32(pointer_data.position.x - el_data.boundingBox.x)
+
+	best_dist := max(f32)
+
+	for test_pos in 0 ..< len(current_text) {
+		test_text := current_text[:test_pos]
+
+		width := measure_text_width_callback(test_text, FONT_ID_BODY_16, 22)
+
+		test_rel_x := width + f32(horizontal_padding) + f32(el_data.boundingBox.x)
+		dist := abs(test_rel_x - pointer_data.position.x)
+
+		if dist < best_dist {
+			best_dist = dist
+			best_pos = test_pos
+		}
+	}
+
+	return best_pos
 }
