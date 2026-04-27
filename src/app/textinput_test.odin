@@ -12,7 +12,7 @@ Insert_Case :: struct {
 
 
 @(test)
-test_request_insert_url_char :: proc(t: ^testing.T) {
+test_text_input_insert_char :: proc(t: ^testing.T) {
 
 	cases := []Insert_Case {
 		{"", 'a', 0, "a"},
@@ -28,14 +28,12 @@ test_request_insert_url_char :: proc(t: ^testing.T) {
 	}
 
 	for c in cases {
-		req := Request {
-			url_buf = make_url_buf(c.initial),
-		}
-		defer delete(req.url_buf)
+		url_buf := make_url_buf(c.initial)
+		defer delete(url_buf)
 
-		request_insert_url_char(&req, c.char, c.cursor_pos)
+		text_input_insert_char(&url_buf, c.char, c.cursor_pos)
 
-		result := string(req.url_buf[:])
+		result := string(url_buf[:])
 		testing.expect(t, result == c.expected)
 	}
 }
@@ -47,7 +45,7 @@ Backspace_Case :: struct {
 }
 
 @(test)
-test_request_backspace_url_char :: proc(t: ^testing.T) {
+test_text_input_backspace_char :: proc(t: ^testing.T) {
 	cases := []Backspace_Case {
 		{"", 0, ""},
 		{"a", 0, "a"},
@@ -67,7 +65,7 @@ test_request_backspace_url_char :: proc(t: ^testing.T) {
 		}
 		defer delete(req.url_buf)
 
-		request_backspace_url_char(&req, c.cursor)
+		text_input_backspace_char(&req.url_buf, c.cursor)
 
 		result := string(req.url_buf[:])
 		testing.expect(t, result == c.expected)
