@@ -25,28 +25,6 @@ HTTP_Method :: enum {
 	OPTIONS,
 }
 
-Request :: struct {
-	id:      string,
-	name:    string,
-	method:  HTTP_Method,
-	loading: bool,
-	url_buf: [dynamic]u8,
-}
-
-Folder :: struct {
-	id:       string,
-	name:     string,
-	requests: [dynamic]Request,
-	expanded: bool,
-}
-
-Collection :: struct {
-	id:       Collection_ID,
-	name:     string,
-	folders:  [dynamic]Folder,
-	expanded: bool,
-}
-
 Tab :: struct {
 	col_idx: int,
 	fol_idx: int,
@@ -54,18 +32,20 @@ Tab :: struct {
 }
 
 Input :: struct {
-	key_pressed:          map[rl.KeyboardKey]bool,
-	key_down:             map[rl.KeyboardKey]bool,
-	key_released:         map[rl.KeyboardKey]bool,
-	key_up:               map[rl.KeyboardKey]bool,
-	key_pressed_repeated: map[rl.KeyboardKey]bool,
-	mouse_button:         map[rl.MouseButton]struct {
+	keyboard:      map[rl.KeyboardKey]struct {
+		pressed:          bool,
+		down:             bool,
+		released:         bool,
+		up:               bool,
+		pressed_repeated: bool,
+	},
+	mouse_button:  map[rl.MouseButton]struct {
 		pressed:  bool,
 		down:     bool,
 		released: bool,
 		up:       bool,
 	},
-	chars_pressed:        [dynamic]rune,
+	chars_pressed: [dynamic]rune,
 }
 
 State :: struct {
@@ -161,7 +141,7 @@ cleanup :: proc(state: ^State) {
 loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 	populate_mock_data(state)
 
-	if state.input.key_pressed[.D] && state.input.key_down[.LEFT_ALT] {
+	if state.input.keyboard[.D].pressed && state.input.keyboard[.LEFT_ALT].down {
 		clay.SetDebugModeEnabled(!clay.IsDebugModeEnabled())
 	}
 
@@ -204,7 +184,7 @@ _handle_spawn_request :: proc(state: ^State) {
 }
 
 _handle_close_tab :: proc(state: ^State) {
-	if !state.input.key_down[.LEFT_CONTROL] || !state.input.key_pressed[.W] {
+	if !state.input.keyboard[.LEFT_CONTROL].down || !state.input.keyboard[.W].pressed {
 		return
 	}
 
