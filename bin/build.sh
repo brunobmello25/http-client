@@ -12,15 +12,15 @@ if [[ "$*" == *"--build-clay"* ]]; then
 fi
 
 # Build app (always runs)
-pushd target
+cd target
 odin build ../src/app -out=./app.so.tmp -build-mode:shared -debug -error-pos-style:unix && mv app.so.tmp app.so
 mv app.so ../data/app.so
-popd
+cd ..
 
 # IF --build-platform: build platform
 if [[ "$*" == *"--build-platform"* ]]; then
-    pushd target
+    cd target
     odin build ../src -out=./httpclient_linux -debug -error-pos-style:unix
     mv httpclient_linux ../data/httpclient_linux
-    popd
+    cd ..
 fi
