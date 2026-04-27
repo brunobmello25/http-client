@@ -2,13 +2,9 @@
 
 ### Agora
 
-- [x] fechar request com ctrl+w
-- [x] scroll lateral nas tabs
-- [x] editar url
-- [ ] mostrar informações do request no menu da esquerda
-	- [ ] header
-	- [ ] body
-	- [ ] params
+- [ ] Melhorias de input e request runner
+	- [ ] mover responsabilidade do backspace e input de novos chars pra dentro do text_input
+	- [ ] comportamento do text_input disabled
 
 ### HEADER
 
@@ -51,6 +47,10 @@
 - [ ] tornar campo de url editável
 - [ ] botão pra rodar o request
 - [ ] exibir response na página de response
+- [ ] mostrar informações do request no menu da esquerda
+	- [ ] header
+	- [ ] body
+	- [ ] params
 
 ### Request content
 

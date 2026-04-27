@@ -144,24 +144,7 @@ loop :: proc(state: ^State) -> clay.ClayArray(clay.RenderCommand) {
 	}
 
 	_handle_close_tab(state)
-
-	when false {
-		spawnrequest: {
-			if clay.GetPointerState().state == .PressedThisFrame &&
-			   clay.PointerOver(clay.ID(run_btn_id)) {
-				active_request := _get_active_tab_request(state) or_break spawnrequest
-
-				t := thread.create(run_request)
-				if t == nil {
-					log.warnf("Failed to create thread for request %q", active_request.name)
-					break spawnrequest
-				}
-
-				t.data = active_request
-				thread.start(t)
-			}
-		}
-	}
+	_handle_spawn_request(state)
 
 	return draw_app(state)
 }
@@ -175,6 +158,27 @@ set_contexts :: proc(
 	clay.SetCurrentContext(clayctx)
 	clay.SetMeasureTextFunction(measure_text, nil)
 	measure_text_width_callback = measure_width // TODO: this should be reverse: measure text should be inside the app, and main should refer to it
+}
+
+_handle_spawn_request :: proc(state: ^State) {
+	if clay.GetPointerState().state != .PressedThisFrame ||
+	   !clay.PointerOver(clay.ID(run_btn_id)) {
+		return
+	}
+
+	active_request, ok := _get_active_tab_request(state)
+	if !ok {
+		return
+	}
+
+	t := thread.create(run_request)
+	if t == nil {
+		log.warnf("Failed to create thread for request %q", active_request.name)
+		return
+	}
+
+	t.data = active_request
+	thread.start(t)
 }
 
 _handle_close_tab :: proc(state: ^State) {
