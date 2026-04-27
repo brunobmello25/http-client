@@ -13,26 +13,8 @@ text_input_update_and_render :: proc(
 	cursor_pos: ^int,
 	disabled: bool = false,
 ) {
-	if game_input.keyboard[.BACKSPACE].pressed ||
-	   game_input.keyboard[.BACKSPACE].pressed_repeated {
-		text_input_backspace_char(text_buf, cursor_pos^)
-		if cursor_pos^ > 0 {
-			cursor_pos^ -= 1
-		}
-	}
 
-	for {
-		if len(game_input.chars_pressed) == 0 {
-			break
-		}
-
-		ch := pop(&game_input.chars_pressed)
-
-		if focused^ {
-			text_input_insert_char(text_buf, u8(ch), cursor_pos^)
-			cursor_pos^ += 1
-		}
-	}
+	text_input_process_input(game_input, focused, cursor_pos, text_buf)
 
 	text := string(text_buf[:])
 
@@ -59,11 +41,11 @@ text_input_update_and_render :: proc(
 
 	if (game_input.keyboard[.RIGHT].pressed || game_input.keyboard[.RIGHT].pressed_repeated) &&
 	   cursor_pos^ < len(text) {
-		cursor_pos^ += 1
+		cursor_pos^ += text_input_determine_hop_distance()
 	}
 	if (game_input.keyboard[.LEFT].pressed || game_input.keyboard[.LEFT].pressed_repeated) &&
 	   cursor_pos^ > 0 {
-		cursor_pos^ -= 1
+		cursor_pos^ -= text_input_determine_hop_distance()
 	}
 
 	if clay.UI(clay.ID(id))(
@@ -121,6 +103,59 @@ text_input_update_and_render :: proc(
 			}
 		}
 	}
+}
+
+text_input_process_input :: proc(
+	input: ^Input,
+	focused: ^bool,
+	cursor_pos: ^int,
+	text_buf: ^[dynamic]u8,
+) {
+	if input.keyboard[.HOME].pressed {
+		cursor_pos^ = 0
+	}
+
+	if input.keyboard[.END].pressed {
+		cursor_pos^ = len(text_buf)
+	}
+
+	if input.keyboard[.BACKSPACE].pressed || input.keyboard[.BACKSPACE].pressed_repeated {
+		text_input_backspace_char(text_buf, cursor_pos^)
+		if cursor_pos^ > 0 {
+			cursor_pos^ -= 1
+		}
+	}
+
+	for {
+		if len(input.chars_pressed) == 0 {
+			break
+		}
+
+		ch := pop(&input.chars_pressed)
+
+		if focused^ {
+			text_input_insert_char(text_buf, u8(ch), cursor_pos^)
+			cursor_pos^ += 1
+		}
+	}
+}
+
+
+text_input_determine_hop_distance :: proc(input: ^Input, text: string, cursor_pos: int, dir: enum {
+		Left,
+		Right,
+	}) -> int {
+	if !input.keyboard[.LEFT_CONTROL].down {
+		return 1
+	}
+
+	count := 1
+
+	if dir == .Left {
+		// while
+	}
+
+	return count
 }
 
 determine_clicked_cursor_pos :: proc(
