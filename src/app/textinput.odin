@@ -5,14 +5,18 @@ import clay "../../lib/clay-odin"
 text_input_update_and_render :: proc(
 	game_input: Input,
 	id: string,
+	// TODO: this input should edit the url directly - handle backspace and character input here. this shouldn't be done outside
 	text: string,
 	placeholder: string,
 	focused: ^bool,
 	cursor_pos: ^int,
+	disabled: bool = false,
 ) {
 	text := placeholder if text == "" else text
 	url_color := text_gray if text == "" else text_white
+	url_color = text_gray if disabled else url_color
 	is_hovered := clay.PointerOver(clay.ID(id))
+	draw_cursor := !disabled
 
 	horizontal_padding := 10
 
@@ -59,7 +63,7 @@ text_input_update_and_render :: proc(
 		clay.Text(text, {textColor = url_color, fontId = FONT_ID_BODY_16, fontSize = 22})
 
 		{ 	// cursor
-			if focused^ {
+			if focused^ && !disabled {
 				data := clay.GetElementData(clay.ID(id))
 				min_y := data.boundingBox.y
 				max_y := data.boundingBox.y + data.boundingBox.height

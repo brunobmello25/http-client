@@ -453,6 +453,7 @@ _draw_request_bar :: proc(state: ^State, clicked: bool) {
 			placeholder = "Enter URL...",
 			focused = &state.url_input_focused,
 			cursor_pos = &state.url_input_cursor_pos,
+			disabled = active_request.loading,
 		)
 
 		// run_btn_color := bg_blue_hover if is_run_button_hovered else bg_blue
