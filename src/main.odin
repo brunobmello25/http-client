@@ -86,11 +86,13 @@ main :: proc() {
 
 get_inputs :: proc(state: ^app.State) {
 	for key, _ in rl.KeyboardKey {
-		state.input.key_pressed[key] = rl.IsKeyPressed(key)
-		state.input.key_down[key] = rl.IsKeyDown(key)
-		state.input.key_released[key] = rl.IsKeyReleased(key)
-		state.input.key_up[key] = rl.IsKeyUp(key)
-		state.input.key_pressed_repeated[key] = rl.IsKeyPressedRepeat(key)
+		state.input.keyboard[key] = {
+			pressed          = rl.IsKeyPressed(key),
+			down             = rl.IsKeyDown(key),
+			released         = rl.IsKeyReleased(key),
+			up               = rl.IsKeyUp(key),
+			pressed_repeated = rl.IsKeyPressedRepeat(key),
+		}
 	}
 
 	for button, _ in rl.MouseButton {
