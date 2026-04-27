@@ -1,20 +1,43 @@
 package app
 
+import "core:log"
+
 import clay "../../lib/clay-odin"
 
 text_input_update_and_render :: proc(
-	game_input: Input,
+	game_input: ^Input,
 	id: string,
-	// TODO: this input should edit the url directly - handle backspace and character input here. this shouldn't be done outside
-	text: string,
+	text_buf: ^[dynamic]u8,
 	placeholder: string,
 	focused: ^bool,
 	cursor_pos: ^int,
 	disabled: bool = false,
 ) {
-	text := placeholder if text == "" else text
-	url_color := text_gray if text == "" else text_white
-	url_color = text_gray if disabled else url_color
+	if game_input.key_pressed[.BACKSPACE] || game_input.key_pressed_repeated[.BACKSPACE] {
+		text_input_backspace_char(text_buf, cursor_pos^)
+		if cursor_pos^ > 0 {
+			cursor_pos^ -= 1
+		}
+	}
+
+	for {
+		if len(game_input.chars_pressed) == 0 {
+			break
+		}
+
+		ch := pop(&game_input.chars_pressed)
+
+		if focused^ {
+			text_input_insert_char(text_buf, u8(ch), cursor_pos^)
+			cursor_pos^ += 1
+		}
+	}
+
+	text := string(text_buf[:])
+
+	text = placeholder if text == "" else text
+	text_color := text_gray if text == "" else text_white
+	text_color = text_gray if disabled else text_color
 	is_hovered := clay.PointerOver(clay.ID(id))
 	draw_cursor := !disabled
 
@@ -60,7 +83,7 @@ text_input_update_and_render :: proc(
 		},
 	},
 	) {
-		clay.Text(text, {textColor = url_color, fontId = FONT_ID_BODY_16, fontSize = 22})
+		clay.Text(text, {textColor = text_color, fontId = FONT_ID_BODY_16, fontSize = 22})
 
 		{ 	// cursor
 			if focused^ && !disabled {
@@ -72,10 +95,10 @@ text_input_update_and_render :: proc(
 				cursor_width := 1
 
 				cursor_x_offset := horizontal_padding
-				url_until_cursor := text[:cursor_pos^]
+				text_until_cursor := text[:cursor_pos^]
 
 				cursor_x_offset += cast(int)measure_text_width_callback(
-					url_until_cursor,
+					text_until_cursor,
 					FONT_ID_BODY_16,
 					22,
 				) // TODO: bunch of 22 hardcoded. generalize these font configuration parameters
@@ -136,4 +159,33 @@ determine_clicked_cursor_pos :: proc(
 	}
 
 	return best_pos
+}
+
+text_input_insert_char :: proc(buf: ^[dynamic]u8, char: u8, cursor_pos: int) {
+	if cursor_pos < 0 || cursor_pos > len(buf) {
+		return
+	}
+
+	last := len(buf)
+	_, err := append(buf, char)
+	if err != nil {
+		log.errorf("Failed to append char to text input buffer: %v", err)
+		return
+	}
+
+	for i := last - 1; i >= cursor_pos; i -= 1 {
+		buf[i + 1] = buf[i]
+	}
+	buf[cursor_pos] = char
+}
+
+text_input_backspace_char :: proc(buf: ^[dynamic]u8, cursor_pos: int) {
+	if cursor_pos <= 0 || cursor_pos > len(buf) {
+		return
+	}
+
+	for i := cursor_pos; i < len(buf); i += 1 {
+		buf[i - 1] = buf[i]
+	}
+	pop(buf)
 }
