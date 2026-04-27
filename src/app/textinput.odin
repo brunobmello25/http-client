@@ -13,7 +13,8 @@ text_input_update_and_render :: proc(
 	cursor_pos: ^int,
 	disabled: bool = false,
 ) {
-	if game_input.key_pressed[.BACKSPACE] || game_input.key_pressed_repeated[.BACKSPACE] {
+	if game_input.keyboard[.BACKSPACE].pressed ||
+	   game_input.keyboard[.BACKSPACE].pressed_repeated {
 		text_input_backspace_char(text_buf, cursor_pos^)
 		if cursor_pos^ > 0 {
 			cursor_pos^ -= 1
@@ -52,15 +53,15 @@ text_input_update_and_render :: proc(
 		focused^ = false
 	}
 
-	if focused^ && game_input.key_pressed[.ESCAPE] {
+	if focused^ && game_input.keyboard[.ESCAPE].pressed {
 		focused^ = false
 	}
 
-	if (game_input.key_pressed[.RIGHT] || game_input.key_pressed_repeated[.RIGHT]) &&
+	if (game_input.keyboard[.RIGHT].pressed || game_input.keyboard[.RIGHT].pressed_repeated) &&
 	   cursor_pos^ < len(text) {
 		cursor_pos^ += 1
 	}
-	if (game_input.key_pressed[.LEFT] || game_input.key_pressed_repeated[.LEFT]) &&
+	if (game_input.keyboard[.LEFT].pressed || game_input.keyboard[.LEFT].pressed_repeated) &&
 	   cursor_pos^ > 0 {
 		cursor_pos^ -= 1
 	}
