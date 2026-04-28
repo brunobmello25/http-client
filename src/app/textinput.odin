@@ -5,6 +5,8 @@ import "core:unicode"
 
 import clay "../../lib/clay-odin"
 
+TextInputStyle :: enum { Full, Cell }
+
 text_input_update_and_render :: proc(
 	game_input: ^Input,
 	id: string,
@@ -13,8 +15,10 @@ text_input_update_and_render :: proc(
 	focused: ^bool,
 	cursor_pos: ^int,
 	disabled: bool = false,
+	style: TextInputStyle = .Full,
 ) {
 	is_hovered := clay.PointerOver(clay.ID(id))
+	is_cell := style == .Cell
 
 	horizontal_padding := 10
 
@@ -35,10 +39,13 @@ text_input_update_and_render :: proc(
 	text_color = text_gray if disabled else text_color
 	draw_cursor := !disabled
 
+	bg_color := bg_input if !is_cell else clay.Color{}
+	cursor_color := text_white
+
 	if clay.UI(clay.ID(id))(
 	{
-		backgroundColor = bg_input,
-		cornerRadius = clay.CornerRadiusAll(4),
+		backgroundColor = bg_color,
+		cornerRadius = clay.CornerRadiusAll(4) if !is_cell else clay.CornerRadius{},
 		layout = {
 			layoutDirection = .LeftToRight,
 			// TODO: realmente quero sizing grow pra height aqui?
@@ -82,7 +89,7 @@ text_input_update_and_render :: proc(
 						},
 					},
 					floating = {attachTo = .Parent, offset = {f32(cursor_x_offset), 0}},
-					backgroundColor = debug_red,
+					backgroundColor = cursor_color,
 				},
 				) {
 
