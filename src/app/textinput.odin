@@ -1,6 +1,7 @@
 package app
 
 import "core:log"
+import "core:unicode"
 
 import clay "../../lib/clay-odin"
 
@@ -28,7 +29,7 @@ text_input_update_and_render :: proc(
 
 	if is_hovered && game_input.mouse_button[.LEFT].pressed {
 		focused^ = true
-		cursor_pos^ = determine_clicked_cursor_pos(id, text, horizontal_padding)
+		cursor_pos^ = text_input_determine_clicked_cursor_pos(id, text, horizontal_padding)
 	}
 
 	if !is_hovered && game_input.mouse_button[.LEFT].pressed {
@@ -41,11 +42,11 @@ text_input_update_and_render :: proc(
 
 	if (game_input.keyboard[.RIGHT].pressed || game_input.keyboard[.RIGHT].pressed_repeated) &&
 	   cursor_pos^ < len(text) {
-		cursor_pos^ += text_input_determine_hop_distance()
+		cursor_pos^ += text_input_determine_hop_distance(game_input, text, cursor_pos^, .Right)
 	}
 	if (game_input.keyboard[.LEFT].pressed || game_input.keyboard[.LEFT].pressed_repeated) &&
 	   cursor_pos^ > 0 {
-		cursor_pos^ -= text_input_determine_hop_distance()
+		cursor_pos^ -= text_input_determine_hop_distance(game_input, text, cursor_pos^, .Left)
 	}
 
 	if clay.UI(clay.ID(id))(
@@ -150,15 +151,33 @@ text_input_determine_hop_distance :: proc(input: ^Input, text: string, cursor_po
 	}
 
 	count := 1
+	test_pos := cursor_pos
 
 	if dir == .Left {
 		// while
+		for (test_pos > 0) && unicode.is_alpha(rune(text[test_pos - 1])) {
+			count += 1
+			test_pos -= 1
+		}
+
+		if cursor_pos - count < 0 {
+			count = cursor_pos
+		}
+	} else if dir == .Right {
+		for test_pos < len(text) - 1 && unicode.is_alpha(rune(text[test_pos + 1])) {
+			count += 1
+			test_pos += 1
+		}
+
+		if cursor_pos + count > len(text) {
+			count = len(text) - cursor_pos
+		}
 	}
 
 	return count
 }
 
-determine_clicked_cursor_pos :: proc(
+text_input_determine_clicked_cursor_pos :: proc(
 	input_id: string,
 	current_text: string,
 	horizontal_padding: int,
