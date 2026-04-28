@@ -20,6 +20,21 @@ when ODIN_DEBUG {
 					url_buf = url_buf_from_string("https://api.example.com/users"),
 				},
 			)
+			post_headers := make([dynamic]Header)
+			append(
+				&post_headers,
+				Header {
+					name_buf = url_buf_from_string("Content-Type"),
+					value_buf = url_buf_from_string("application/json"),
+				},
+			)
+			append(
+				&post_headers,
+				Header {
+					name_buf = url_buf_from_string("Authorization"),
+					value_buf = url_buf_from_string("Bearer token"),
+				},
+			)
 			append(
 				&users_reqs,
 				Request {
@@ -27,6 +42,7 @@ when ODIN_DEBUG {
 					name = "Create User",
 					method = .POST,
 					url_buf = url_buf_from_string("https://api.example.com/users"),
+					headers = post_headers,
 				},
 			)
 			append(

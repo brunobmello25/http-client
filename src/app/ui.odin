@@ -547,19 +547,7 @@ _draw_content_pane :: proc(state: ^State) {
 		},
 	},
 	) {
-		if clay.UI(clay.ID("request-panel"))(
-		{
-			backgroundColor = bg_dark,
-			border = vseparator_border,
-			layout = {
-				layoutDirection = .TopToBottom,
-				sizing = {width = clay.SizingPercent(0.5), height = clay.SizingGrow()},
-				childAlignment = {x = .Center, y = .Center},
-			},
-		},
-		) {
-			clay.Text("Request", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
-		}
+		_draw_request_panel(state)
 
 		if clay.UI(clay.ID("response-panel"))(
 		{
@@ -573,5 +561,425 @@ _draw_content_pane :: proc(state: ^State) {
 		) {
 			clay.Text("Response", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
+	}
+}
+
+_draw_request_panel :: proc(state: ^State) {
+	ptr := clay.GetPointerState()
+	clicked := ptr.state == .PressedThisFrame
+
+	if clay.UI(clay.ID("request-panel"))(
+	{
+		backgroundColor = bg_dark,
+		border = vseparator_border,
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingPercent(0.5), height = clay.SizingGrow()},
+		},
+	},
+	) {
+		_draw_request_panel_tabs(state, clicked)
+
+		if len(state.tabs) == 0 || state.active_tab_idx >= len(state.tabs) {
+			return
+		}
+		tab := state.tabs[state.active_tab_idx]
+		req := &state.collections[tab.col_idx].folders[tab.fol_idx].requests[tab.req_idx]
+
+		switch state.request_panel_tab {
+		case .Headers:
+			_draw_headers_tab(state, req, clicked)
+		case .Params:
+			_draw_params_tab(state, req, clicked)
+		case .Body:
+			_draw_body_tab()
+		}
+	}
+}
+
+_draw_request_panel_tabs :: proc(state: ^State, clicked: bool) {
+	if clay.UI(clay.ID("req-panel-tabs"))(
+	{
+		backgroundColor = bg_medium,
+		border = separator_border,
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(34)},
+			childAlignment = {y = .Bottom},
+			padding = {2, 2, 2, 2},
+		},
+	},
+	) {
+		tabs := [?]struct {
+			tab:   RequestPanelTab,
+			label: string,
+		}{{.Headers, "Headers"}, {.Params, "Params"}, {.Body, "Body"}}
+
+		for tab_info in tabs {
+			is_active := state.request_panel_tab == tab_info.tab
+			tab_id := clay.ID("rp-tab", cast(u32)tab_info.tab)
+			is_hovered := clay.PointerOver(tab_id)
+
+			tab_bg := bg_dark if is_active else (bg_hover if is_hovered else bg_medium)
+			text_color := text_white if is_active else text_gray
+
+			if clay.UI(tab_id)(
+			{
+				backgroundColor = tab_bg,
+				layout = {
+					sizing = {width = clay.SizingFit(), height = clay.SizingGrow()},
+					padding = {left = 14, right = 14, top = 0, bottom = 0},
+					childAlignment = {y = .Center},
+				},
+			},
+			) {
+				clay.Text(
+					tab_info.label,
+					{textColor = text_color, fontId = FONT_ID_BODY_16, fontSize = 22},
+				)
+			}
+
+			if clicked && is_hovered {
+				state.request_panel_tab = tab_info.tab
+			}
+		}
+	}
+}
+
+_draw_table_column_labels :: proc() {
+	if clay.UI(clay.ID("table-cols"))(
+	{
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(22)},
+			padding = {left = 8, right = 8, top = 0, bottom = 0},
+			childGap = 0,
+			childAlignment = {y = .Center},
+		},
+		border = separator_border,
+	},
+	) {
+		if clay.UI()(
+		{layout = {sizing = {width = clay.SizingGrow(), height = clay.SizingFit()}}},
+		) {
+			clay.Text("Name", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
+		}
+		if clay.UI()(
+		{layout = {sizing = {width = clay.SizingGrow(), height = clay.SizingFit()}}},
+		) {
+			clay.Text("Value", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
+		}
+		if clay.UI()(
+		{layout = {sizing = {width = clay.SizingFixed(24), height = clay.SizingFit()}}},
+		) {}
+	}
+}
+
+_draw_headers_tab :: proc(state: ^State, req: ^Request, clicked: bool) {
+	if len(req.headers) == 0 {
+		append(&req.headers, Header{})
+	}
+
+	if clay.UI(clay.ID("headers-tab"))(
+	{
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+		},
+		clip = {vertical = true},
+	},
+	) {
+		_draw_table_column_labels()
+
+		delete_idx := -1
+		for _, idx in req.headers {
+			_draw_header_row(state, req, idx, clicked, &delete_idx)
+		}
+
+		if delete_idx >= 0 {
+			unordered_remove(&req.headers, delete_idx)
+		}
+
+		if len(req.headers) > 0 {
+			last := &req.headers[len(req.headers) - 1]
+			if len(last.name_buf) > 0 || len(last.value_buf) > 0 {
+				append(&req.headers, Header{})
+			}
+		}
+	}
+}
+
+_draw_header_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, delete_idx: ^int) {
+	hdr := &req.headers[idx]
+	row_id := clay.ID("hdr-row", cast(u32)idx)
+
+	if clay.UI(row_id)(
+	{
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(28)},
+			childGap = 0,
+			childAlignment = {y = .Center},
+		},
+	},
+	) {
+		_table_cell_input(
+			state,
+			"hdr-name",
+			cast(u32)idx,
+			&hdr.name_buf,
+			"Header name",
+			&hdr._focused_name,
+			&hdr._cursor_name,
+		)
+
+		_table_cell_input(
+			state,
+			"hdr-val",
+			cast(u32)idx,
+			&hdr.value_buf,
+			"Header value",
+			&hdr._focused_val,
+			&hdr._cursor_val,
+		)
+
+		del_id := clay.ID("hdr-del", cast(u32)idx)
+		is_del_hovered := clay.PointerOver(del_id)
+
+		if clay.UI(del_id)(
+		{
+			layout = {
+				sizing = {width = clay.SizingFixed(24), height = clay.SizingGrow()},
+				childAlignment = {x = .Center, y = .Center},
+			},
+		},
+		) {
+			del_color := bg_hover if is_del_hovered else text_gray
+			clay.Text("X", {textColor = del_color, fontId = FONT_ID_BODY_16, fontSize = 22})
+		}
+
+		if clicked && is_del_hovered {
+			delete_idx^ = idx
+		}
+	}
+}
+
+_draw_params_tab :: proc(state: ^State, req: ^Request, clicked: bool) {
+	if len(req.params) == 0 {
+		append(&req.params, Param{})
+	}
+
+	if clay.UI(clay.ID("params-tab"))(
+	{
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+		},
+		clip = {vertical = true},
+	},
+	) {
+		_draw_table_column_labels()
+
+		delete_idx := -1
+		for _, idx in req.params {
+			_draw_param_row(state, req, idx, clicked, &delete_idx)
+		}
+
+		if delete_idx >= 0 {
+			unordered_remove(&req.params, delete_idx)
+		}
+
+		if len(req.params) > 0 {
+			last := &req.params[len(req.params) - 1]
+			if len(last.name_buf) > 0 || len(last.value_buf) > 0 {
+				append(&req.params, Param{})
+			}
+		}
+	}
+}
+
+_draw_param_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, delete_idx: ^int) {
+	par := &req.params[idx]
+	row_id := clay.ID("par-row", cast(u32)idx)
+
+	if clay.UI(row_id)(
+	{
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(28)},
+			childGap = 0,
+			childAlignment = {y = .Center},
+		},
+	},
+	) {
+		_table_cell_input(
+			state,
+			"par-name",
+			cast(u32)idx,
+			&par.name_buf,
+			"Param name",
+			&par._focused_name,
+			&par._cursor_name,
+		)
+
+		_table_cell_input(
+			state,
+			"par-val",
+			cast(u32)idx,
+			&par.value_buf,
+			"Param value",
+			&par._focused_val,
+			&par._cursor_val,
+		)
+
+		del_id := clay.ID("par-del", cast(u32)idx)
+		is_del_hovered := clay.PointerOver(del_id)
+
+		if clay.UI(del_id)(
+		{
+			layout = {
+				sizing = {width = clay.SizingFixed(24), height = clay.SizingGrow()},
+				childAlignment = {x = .Center, y = .Center},
+			},
+		},
+		) {
+			del_color := bg_hover if is_del_hovered else text_gray
+			clay.Text("X", {textColor = del_color, fontId = FONT_ID_BODY_16, fontSize = 22})
+		}
+
+		if clicked && is_del_hovered {
+			delete_idx^ = idx
+		}
+	}
+}
+
+_draw_body_tab :: proc() {
+	if clay.UI(clay.ID("body-tab"))(
+	{
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+			childAlignment = {x = .Center, y = .Center},
+		},
+	},
+	) {
+		clay.Text(
+			"Body editor coming soon",
+			{textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22},
+		)
+	}
+}
+
+_table_cell_input :: proc(
+	state: ^State,
+	id_prefix: string,
+	idx: u32,
+	buf: ^[dynamic]u8,
+	placeholder: string,
+	focused: ^bool,
+	cursor_pos: ^int,
+) {
+	ptr := clay.GetPointerState()
+	id := clay.ID(id_prefix, idx)
+	is_hovered := clay.PointerOver(id)
+
+	if is_hovered && ptr.state == .PressedThisFrame {
+		focused^ = true
+		cursor_pos^ = len(buf)
+	} else if !is_hovered && ptr.state == .PressedThisFrame {
+		focused^ = false
+	}
+	if focused^ && state.input.keyboard[.ESCAPE].pressed {
+		focused^ = false
+	}
+
+	if focused^ {
+		_cell_input_process(&state.input, cursor_pos, buf)
+	}
+
+	text := string(buf[:])
+	show_placeholder := len(buf) == 0
+	display_text := placeholder if show_placeholder else text
+	text_color := text_gray if show_placeholder else text_white
+
+	if clay.UI(id)(
+	{
+		layout = {
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+			padding = {left = 8, right = 8, top = 0, bottom = 0},
+			childAlignment = {y = .Center},
+		},
+	},
+	) {
+		clay.Text(display_text, {textColor = text_color, fontId = FONT_ID_BODY_16, fontSize = 22})
+
+		if focused^ {
+			el_data := clay.GetElementData(id)
+			if el_data.found {
+				cursor_height := el_data.boundingBox.height
+				text_until_cursor := text[:cursor_pos^]
+				cursor_x_offset :=
+					8 +
+					cast(int)measure_text_width_callback(text_until_cursor, FONT_ID_BODY_16, 22)
+
+				if clay.UI()(
+				{
+					layout = {
+						sizing = {
+							width = clay.SizingFixed(1),
+							height = clay.SizingFixed(cursor_height),
+						},
+					},
+					floating = {attachTo = .Parent, offset = {f32(cursor_x_offset), 0}},
+					backgroundColor = text_white,
+				},
+				) {}
+			}
+		}
+	}
+}
+
+_cell_input_process :: proc(input: ^Input, cursor_pos: ^int, buf: ^[dynamic]u8) {
+	if input.keyboard[.HOME].pressed {
+		cursor_pos^ = 0
+	}
+
+	if input.keyboard[.END].pressed {
+		cursor_pos^ = len(buf)
+	}
+
+	if (input.keyboard[.LEFT].pressed || input.keyboard[.LEFT].pressed_repeated) &&
+	   cursor_pos^ > 0 {
+		cursor_pos^ -= 1
+	}
+
+	if (input.keyboard[.RIGHT].pressed || input.keyboard[.RIGHT].pressed_repeated) &&
+	   cursor_pos^ < len(buf) {
+		cursor_pos^ += 1
+	}
+
+	if input.keyboard[.DELETE].pressed || input.keyboard[.DELETE].pressed_repeated {
+		if cursor_pos^ < len(buf) {
+			for i := cursor_pos^; i < len(buf) - 1; i += 1 {
+				buf[i] = buf[i + 1]
+			}
+			pop(buf)
+		}
+	}
+
+	if input.keyboard[.BACKSPACE].pressed || input.keyboard[.BACKSPACE].pressed_repeated {
+		text_input_backspace_char(buf, cursor_pos^)
+		if cursor_pos^ > 0 {
+			cursor_pos^ -= 1
+		}
+	}
+
+	for {
+		if len(input.chars_pressed) == 0 {
+			break
+		}
+		ch := pop(&input.chars_pressed)
+		text_input_insert_char(buf, u8(ch), cursor_pos^)
+		cursor_pos^ += 1
 	}
 }
