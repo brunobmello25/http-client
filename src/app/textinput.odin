@@ -14,40 +14,26 @@ text_input_update_and_render :: proc(
 	cursor_pos: ^int,
 	disabled: bool = false,
 ) {
+	is_hovered := clay.PointerOver(clay.ID(id))
 
-	text_input_process_input(game_input, focused, cursor_pos, text_buf)
+	horizontal_padding := 10
+
+	text_input_process_input(
+		game_input,
+		id,
+		focused,
+		is_hovered,
+		cursor_pos,
+		horizontal_padding,
+		text_buf,
+	)
 
 	text := string(text_buf[:])
 
 	text = placeholder if text == "" else text
 	text_color := text_gray if text == "" else text_white
 	text_color = text_gray if disabled else text_color
-	is_hovered := clay.PointerOver(clay.ID(id))
 	draw_cursor := !disabled
-
-	horizontal_padding := 10
-
-	if is_hovered && game_input.mouse_button[.LEFT].pressed {
-		focused^ = true
-		cursor_pos^ = text_input_determine_clicked_cursor_pos(id, text, horizontal_padding)
-	}
-
-	if !is_hovered && game_input.mouse_button[.LEFT].pressed {
-		focused^ = false
-	}
-
-	if focused^ && game_input.keyboard[.ESCAPE].pressed {
-		focused^ = false
-	}
-
-	if (game_input.keyboard[.RIGHT].pressed || game_input.keyboard[.RIGHT].pressed_repeated) &&
-	   cursor_pos^ < len(text) {
-		cursor_pos^ += text_input_determine_hop_distance(game_input, text, cursor_pos^, .Right)
-	}
-	if (game_input.keyboard[.LEFT].pressed || game_input.keyboard[.LEFT].pressed_repeated) &&
-	   cursor_pos^ > 0 {
-		cursor_pos^ -= text_input_determine_hop_distance(game_input, text, cursor_pos^, .Left)
-	}
 
 	if clay.UI(clay.ID(id))(
 	{
@@ -108,16 +94,24 @@ text_input_update_and_render :: proc(
 
 text_input_process_input :: proc(
 	input: ^Input,
+	id: string,
 	focused: ^bool,
+	hovered: bool,
 	cursor_pos: ^int,
+	horizontal_padding: int,
 	text_buf: ^[dynamic]u8,
 ) {
-	if input.keyboard[.HOME].pressed {
-		cursor_pos^ = 0
+	if hovered && input.mouse_button[.LEFT].pressed {
+		focused^ = true
+		cursor_pos^ = text_input_determine_clicked_cursor_pos(
+			id,
+			string(text_buf[:]),
+			horizontal_padding,
+		)
 	}
 
-	if input.keyboard[.END].pressed {
-		cursor_pos^ = len(text_buf)
+	if !focused^ {
+		return
 	}
 
 	if input.keyboard[.BACKSPACE].pressed || input.keyboard[.BACKSPACE].pressed_repeated {
@@ -133,12 +127,38 @@ text_input_process_input :: proc(
 		}
 
 		ch := pop(&input.chars_pressed)
-
-		if focused^ {
-			text_input_insert_char(text_buf, u8(ch), cursor_pos^)
-			cursor_pos^ += 1
-		}
+		text_input_insert_char(text_buf, u8(ch), cursor_pos^)
+		cursor_pos^ += 1
 	}
+
+	text := string(text_buf[:])
+
+	if input.keyboard[.HOME].pressed {
+		cursor_pos^ = 0
+	}
+
+	if input.keyboard[.END].pressed {
+		cursor_pos^ = len(text)
+	}
+
+
+	if !hovered && input.mouse_button[.LEFT].pressed {
+		focused^ = false
+	}
+
+	if focused^ && input.keyboard[.ESCAPE].pressed {
+		focused^ = false
+	}
+
+	if (input.keyboard[.RIGHT].pressed || input.keyboard[.RIGHT].pressed_repeated) &&
+	   cursor_pos^ < len(text) {
+		cursor_pos^ += text_input_determine_hop_distance(input, text, cursor_pos^, .Right)
+	}
+	if (input.keyboard[.LEFT].pressed || input.keyboard[.LEFT].pressed_repeated) &&
+	   cursor_pos^ > 0 {
+		cursor_pos^ -= text_input_determine_hop_distance(input, text, cursor_pos^, .Left)
+	}
+
 }
 
 

@@ -54,6 +54,7 @@ State :: struct {
 	tabs:                 [dynamic]Tab,
 	active_tab_idx:       int,
 	method_dropdown_open: bool,
+	request_panel_tab:    RequestPanelTab,
 	frame_time:           f32,
 	input:                Input,
 	url_input_focused:    bool,
