@@ -732,6 +732,7 @@ _draw_header_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, 
 			placeholder = "Header name",
 			focused = &hdr._focused_name,
 			cursor_pos = &hdr._cursor_name,
+			style = .Cell,
 		)
 
 		val_id := fmt.tprintf("hdr-val-%d", idx)
@@ -742,6 +743,7 @@ _draw_header_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, 
 			placeholder = "Header value",
 			focused = &hdr._focused_val,
 			cursor_pos = &hdr._cursor_val,
+			style = .Cell,
 		)
 
 		del_id := clay.ID("hdr-del", cast(u32)idx)
@@ -821,6 +823,7 @@ _draw_param_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, d
 			placeholder = "Param name",
 			focused = &par._focused_name,
 			cursor_pos = &par._cursor_name,
+			style = .Cell,
 		)
 
 		val_id := fmt.tprintf("par-val-%d", idx)
@@ -831,6 +834,7 @@ _draw_param_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, d
 			placeholder = "Param value",
 			focused = &par._focused_val,
 			cursor_pos = &par._cursor_val,
+			style = .Cell,
 		)
 
 		del_id := clay.ID("par-del", cast(u32)idx)
