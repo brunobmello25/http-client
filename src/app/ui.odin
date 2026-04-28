@@ -1,6 +1,7 @@
 package app
 
 import clay "../../lib/clay-odin"
+import "core:fmt"
 
 run_btn_id := "run-btn"
 tabs_bar_id := "tabs-bar"
@@ -723,24 +724,24 @@ _draw_header_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, 
 		},
 	},
 	) {
-		_table_cell_input(
-			state,
-			"hdr-name",
-			cast(u32)idx,
-			&hdr.name_buf,
-			"Header name",
-			&hdr._focused_name,
-			&hdr._cursor_name,
+		name_id := fmt.tprintf("hdr-name-%d", idx)
+		text_input_update_and_render(
+			game_input = &state.input,
+			id = name_id,
+			text_buf = &hdr.name_buf,
+			placeholder = "Header name",
+			focused = &hdr._focused_name,
+			cursor_pos = &hdr._cursor_name,
 		)
 
-		_table_cell_input(
-			state,
-			"hdr-val",
-			cast(u32)idx,
-			&hdr.value_buf,
-			"Header value",
-			&hdr._focused_val,
-			&hdr._cursor_val,
+		val_id := fmt.tprintf("hdr-val-%d", idx)
+		text_input_update_and_render(
+			game_input = &state.input,
+			id = val_id,
+			text_buf = &hdr.value_buf,
+			placeholder = "Header value",
+			focused = &hdr._focused_val,
+			cursor_pos = &hdr._cursor_val,
 		)
 
 		del_id := clay.ID("hdr-del", cast(u32)idx)
@@ -812,24 +813,24 @@ _draw_param_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, d
 		},
 	},
 	) {
-		_table_cell_input(
-			state,
-			"par-name",
-			cast(u32)idx,
-			&par.name_buf,
-			"Param name",
-			&par._focused_name,
-			&par._cursor_name,
+		name_id := fmt.tprintf("par-name-%d", idx)
+		text_input_update_and_render(
+			game_input = &state.input,
+			id = name_id,
+			text_buf = &par.name_buf,
+			placeholder = "Param name",
+			focused = &par._focused_name,
+			cursor_pos = &par._cursor_name,
 		)
 
-		_table_cell_input(
-			state,
-			"par-val",
-			cast(u32)idx,
-			&par.value_buf,
-			"Param value",
-			&par._focused_val,
-			&par._cursor_val,
+		val_id := fmt.tprintf("par-val-%d", idx)
+		text_input_update_and_render(
+			game_input = &state.input,
+			id = val_id,
+			text_buf = &par.value_buf,
+			placeholder = "Param value",
+			focused = &par._focused_val,
+			cursor_pos = &par._cursor_val,
 		)
 
 		del_id := clay.ID("par-del", cast(u32)idx)
@@ -867,119 +868,5 @@ _draw_body_tab :: proc() {
 			"Body editor coming soon",
 			{textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22},
 		)
-	}
-}
-
-_table_cell_input :: proc(
-	state: ^State,
-	id_prefix: string,
-	idx: u32,
-	buf: ^[dynamic]u8,
-	placeholder: string,
-	focused: ^bool,
-	cursor_pos: ^int,
-) {
-	ptr := clay.GetPointerState()
-	id := clay.ID(id_prefix, idx)
-	is_hovered := clay.PointerOver(id)
-
-	if is_hovered && ptr.state == .PressedThisFrame {
-		focused^ = true
-		cursor_pos^ = len(buf)
-	} else if !is_hovered && ptr.state == .PressedThisFrame {
-		focused^ = false
-	}
-	if focused^ && state.input.keyboard[.ESCAPE].pressed {
-		focused^ = false
-	}
-
-	if focused^ {
-		_cell_input_process(&state.input, cursor_pos, buf)
-	}
-
-	text := string(buf[:])
-	show_placeholder := len(buf) == 0
-	display_text := placeholder if show_placeholder else text
-	text_color := text_gray if show_placeholder else text_white
-
-	if clay.UI(id)(
-	{
-		layout = {
-			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
-			padding = {left = 8, right = 8, top = 0, bottom = 0},
-			childAlignment = {y = .Center},
-		},
-	},
-	) {
-		clay.Text(display_text, {textColor = text_color, fontId = FONT_ID_BODY_16, fontSize = 22})
-
-		if focused^ {
-			el_data := clay.GetElementData(id)
-			if el_data.found {
-				cursor_height := el_data.boundingBox.height
-				text_until_cursor := text[:cursor_pos^]
-				cursor_x_offset :=
-					8 +
-					cast(int)measure_text_width_callback(text_until_cursor, FONT_ID_BODY_16, 22)
-
-				if clay.UI()(
-				{
-					layout = {
-						sizing = {
-							width = clay.SizingFixed(1),
-							height = clay.SizingFixed(cursor_height),
-						},
-					},
-					floating = {attachTo = .Parent, offset = {f32(cursor_x_offset), 0}},
-					backgroundColor = text_white,
-				},
-				) {}
-			}
-		}
-	}
-}
-
-_cell_input_process :: proc(input: ^Input, cursor_pos: ^int, buf: ^[dynamic]u8) {
-	if input.keyboard[.HOME].pressed {
-		cursor_pos^ = 0
-	}
-
-	if input.keyboard[.END].pressed {
-		cursor_pos^ = len(buf)
-	}
-
-	if (input.keyboard[.LEFT].pressed || input.keyboard[.LEFT].pressed_repeated) &&
-	   cursor_pos^ > 0 {
-		cursor_pos^ -= 1
-	}
-
-	if (input.keyboard[.RIGHT].pressed || input.keyboard[.RIGHT].pressed_repeated) &&
-	   cursor_pos^ < len(buf) {
-		cursor_pos^ += 1
-	}
-
-	if input.keyboard[.DELETE].pressed || input.keyboard[.DELETE].pressed_repeated {
-		if cursor_pos^ < len(buf) {
-			for i := cursor_pos^; i < len(buf) - 1; i += 1 {
-				buf[i] = buf[i + 1]
-			}
-			pop(buf)
-		}
-	}
-
-	if input.keyboard[.BACKSPACE].pressed || input.keyboard[.BACKSPACE].pressed_repeated {
-		text_input_backspace_char(buf, cursor_pos^)
-		if cursor_pos^ > 0 {
-			cursor_pos^ -= 1
-		}
-	}
-
-	for {
-		if len(input.chars_pressed) == 0 {
-			break
-		}
-		ch := pop(&input.chars_pressed)
-		text_input_insert_char(buf, u8(ch), cursor_pos^)
-		cursor_pos^ += 1
 	}
 }
