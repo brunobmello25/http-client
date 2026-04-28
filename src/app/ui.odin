@@ -146,7 +146,7 @@ _draw_collection :: proc(state: ^State, col_i: int, clicked: bool) {
 	col := &state.collections[col_i]
 	idx := cast(u32)col_i
 
-	hdr_id := clay.ID("col-hdr", idx)
+	hdr_id := clay.ID("col-hdr", idx) // TODO: add an index to collection so that we don't have to use idx here
 	is_hovered := clay.PointerOver(hdr_id)
 	hdr_bg := bg_hover if is_hovered else clay.Color{25, 25, 25, 255}
 
