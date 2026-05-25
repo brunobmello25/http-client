@@ -1,6 +1,7 @@
 package app
 
 import clay "../../lib/clay-odin"
+import "core:fmt"
 
 run_btn_id := "run-btn"
 tabs_bar_id := "tabs-bar"
@@ -547,19 +548,7 @@ _draw_content_pane :: proc(state: ^State) {
 		},
 	},
 	) {
-		if clay.UI(clay.ID("request-panel"))(
-		{
-			backgroundColor = bg_dark,
-			border = vseparator_border,
-			layout = {
-				layoutDirection = .TopToBottom,
-				sizing = {width = clay.SizingPercent(0.5), height = clay.SizingGrow()},
-				childAlignment = {x = .Center, y = .Center},
-			},
-		},
-		) {
-			clay.Text("Request", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
-		}
+		_draw_request_panel(state)
 
 		if clay.UI(clay.ID("response-panel"))(
 		{
@@ -573,5 +562,315 @@ _draw_content_pane :: proc(state: ^State) {
 		) {
 			clay.Text("Response", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
 		}
+	}
+}
+
+_draw_request_panel :: proc(state: ^State) {
+	ptr := clay.GetPointerState()
+	clicked := ptr.state == .PressedThisFrame
+
+	if clay.UI(clay.ID("request-panel"))(
+	{
+		backgroundColor = bg_dark,
+		border = vseparator_border,
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingPercent(0.5), height = clay.SizingGrow()},
+		},
+	},
+	) {
+		_draw_request_panel_tabs(state, clicked)
+
+		if len(state.tabs) == 0 || state.active_tab_idx >= len(state.tabs) {
+			return
+		}
+		tab := state.tabs[state.active_tab_idx]
+		req := &state.collections[tab.col_idx].folders[tab.fol_idx].requests[tab.req_idx]
+
+		switch state.request_panel_tab {
+		case .Headers:
+			_draw_headers_tab(state, req, clicked)
+		case .Params:
+			_draw_params_tab(state, req, clicked)
+		case .Body:
+			_draw_body_tab()
+		}
+	}
+}
+
+_draw_request_panel_tabs :: proc(state: ^State, clicked: bool) {
+	if clay.UI(clay.ID("req-panel-tabs"))(
+	{
+		backgroundColor = bg_medium,
+		border = separator_border,
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(34)},
+			childAlignment = {y = .Bottom},
+			padding = {2, 2, 2, 2},
+		},
+	},
+	) {
+		tabs := [?]struct {
+			tab:   RequestPanelTab,
+			label: string,
+		}{{.Headers, "Headers"}, {.Params, "Params"}, {.Body, "Body"}}
+
+		for tab_info in tabs {
+			is_active := state.request_panel_tab == tab_info.tab
+			tab_id := clay.ID("rp-tab", cast(u32)tab_info.tab)
+			is_hovered := clay.PointerOver(tab_id)
+
+			tab_bg := bg_dark if is_active else (bg_hover if is_hovered else bg_medium)
+			text_color := text_white if is_active else text_gray
+
+			if clay.UI(tab_id)(
+			{
+				backgroundColor = tab_bg,
+				layout = {
+					sizing = {width = clay.SizingFit(), height = clay.SizingGrow()},
+					padding = {left = 14, right = 14, top = 0, bottom = 0},
+					childAlignment = {y = .Center},
+				},
+			},
+			) {
+				clay.Text(
+					tab_info.label,
+					{textColor = text_color, fontId = FONT_ID_BODY_16, fontSize = 22},
+				)
+			}
+
+			if clicked && is_hovered {
+				state.request_panel_tab = tab_info.tab
+			}
+		}
+	}
+}
+
+_draw_table_column_labels :: proc() {
+	if clay.UI(clay.ID("table-cols"))(
+	{
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(22)},
+			padding = {left = 8, right = 8, top = 0, bottom = 0},
+			childGap = 0,
+			childAlignment = {y = .Center},
+		},
+		border = separator_border,
+	},
+	) {
+		if clay.UI()(
+		{layout = {sizing = {width = clay.SizingGrow(), height = clay.SizingFit()}}},
+		) {
+			clay.Text("Name", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
+		}
+		if clay.UI()(
+		{layout = {sizing = {width = clay.SizingGrow(), height = clay.SizingFit()}}},
+		) {
+			clay.Text("Value", {textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22})
+		}
+		if clay.UI()(
+		{layout = {sizing = {width = clay.SizingFixed(24), height = clay.SizingFit()}}},
+		) {}
+	}
+}
+
+_draw_headers_tab :: proc(state: ^State, req: ^Request, clicked: bool) {
+	if len(req.headers) == 0 {
+		append(&req.headers, Header{})
+	}
+
+	if clay.UI(clay.ID("headers-tab"))(
+	{
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+		},
+		clip = {vertical = true},
+	},
+	) {
+		_draw_table_column_labels()
+
+		delete_idx := -1
+		for _, idx in req.headers {
+			_draw_header_row(state, req, idx, clicked, &delete_idx)
+		}
+
+		if delete_idx >= 0 {
+			unordered_remove(&req.headers, delete_idx)
+		}
+
+		if len(req.headers) > 0 {
+			last := &req.headers[len(req.headers) - 1]
+			if len(last.name_buf) > 0 || len(last.value_buf) > 0 {
+				append(&req.headers, Header{})
+			}
+		}
+	}
+}
+
+_draw_header_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, delete_idx: ^int) {
+	hdr := &req.headers[idx]
+	row_id := clay.ID("hdr-row", cast(u32)idx)
+
+	if clay.UI(row_id)(
+	{
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(28)},
+			childGap = 0,
+			childAlignment = {y = .Center},
+		},
+	},
+	) {
+		name_id := fmt.tprintf("hdr-name-%d", idx)
+		text_input_update_and_render(
+			game_input = &state.input,
+			id = name_id,
+			text_buf = &hdr.name_buf,
+			placeholder = "Header name",
+			focused = &hdr._focused_name,
+			cursor_pos = &hdr._cursor_name,
+			style = .Cell,
+		)
+
+		val_id := fmt.tprintf("hdr-val-%d", idx)
+		text_input_update_and_render(
+			game_input = &state.input,
+			id = val_id,
+			text_buf = &hdr.value_buf,
+			placeholder = "Header value",
+			focused = &hdr._focused_val,
+			cursor_pos = &hdr._cursor_val,
+			style = .Cell,
+		)
+
+		del_id := clay.ID("hdr-del", cast(u32)idx)
+		is_del_hovered := clay.PointerOver(del_id)
+
+		if clay.UI(del_id)(
+		{
+			layout = {
+				sizing = {width = clay.SizingFixed(24), height = clay.SizingGrow()},
+				childAlignment = {x = .Center, y = .Center},
+			},
+		},
+		) {
+			del_color := bg_hover if is_del_hovered else text_gray
+			clay.Text("X", {textColor = del_color, fontId = FONT_ID_BODY_16, fontSize = 22})
+		}
+
+		if clicked && is_del_hovered {
+			delete_idx^ = idx
+		}
+	}
+}
+
+_draw_params_tab :: proc(state: ^State, req: ^Request, clicked: bool) {
+	if len(req.params) == 0 {
+		append(&req.params, Param{})
+	}
+
+	if clay.UI(clay.ID("params-tab"))(
+	{
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+		},
+		clip = {vertical = true},
+	},
+	) {
+		_draw_table_column_labels()
+
+		delete_idx := -1
+		for _, idx in req.params {
+			_draw_param_row(state, req, idx, clicked, &delete_idx)
+		}
+
+		if delete_idx >= 0 {
+			unordered_remove(&req.params, delete_idx)
+		}
+
+		if len(req.params) > 0 {
+			last := &req.params[len(req.params) - 1]
+			if len(last.name_buf) > 0 || len(last.value_buf) > 0 {
+				append(&req.params, Param{})
+			}
+		}
+	}
+}
+
+_draw_param_row :: proc(state: ^State, req: ^Request, idx: int, clicked: bool, delete_idx: ^int) {
+	par := &req.params[idx]
+	row_id := clay.ID("par-row", cast(u32)idx)
+
+	if clay.UI(row_id)(
+	{
+		layout = {
+			layoutDirection = .LeftToRight,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingFixed(28)},
+			childGap = 0,
+			childAlignment = {y = .Center},
+		},
+	},
+	) {
+		name_id := fmt.tprintf("par-name-%d", idx)
+		text_input_update_and_render(
+			game_input = &state.input,
+			id = name_id,
+			text_buf = &par.name_buf,
+			placeholder = "Param name",
+			focused = &par._focused_name,
+			cursor_pos = &par._cursor_name,
+			style = .Cell,
+		)
+
+		val_id := fmt.tprintf("par-val-%d", idx)
+		text_input_update_and_render(
+			game_input = &state.input,
+			id = val_id,
+			text_buf = &par.value_buf,
+			placeholder = "Param value",
+			focused = &par._focused_val,
+			cursor_pos = &par._cursor_val,
+			style = .Cell,
+		)
+
+		del_id := clay.ID("par-del", cast(u32)idx)
+		is_del_hovered := clay.PointerOver(del_id)
+
+		if clay.UI(del_id)(
+		{
+			layout = {
+				sizing = {width = clay.SizingFixed(24), height = clay.SizingGrow()},
+				childAlignment = {x = .Center, y = .Center},
+			},
+		},
+		) {
+			del_color := bg_hover if is_del_hovered else text_gray
+			clay.Text("X", {textColor = del_color, fontId = FONT_ID_BODY_16, fontSize = 22})
+		}
+
+		if clicked && is_del_hovered {
+			delete_idx^ = idx
+		}
+	}
+}
+
+_draw_body_tab :: proc() {
+	if clay.UI(clay.ID("body-tab"))(
+	{
+		layout = {
+			layoutDirection = .TopToBottom,
+			sizing = {width = clay.SizingGrow(), height = clay.SizingGrow()},
+			childAlignment = {x = .Center, y = .Center},
+		},
+	},
+	) {
+		clay.Text(
+			"Body editor coming soon",
+			{textColor = text_gray, fontId = FONT_ID_BODY_16, fontSize = 22},
+		)
 	}
 }
