@@ -48,8 +48,13 @@ Input :: struct {
 	chars_pressed: [dynamic]rune,
 }
 
+Options :: struct {
+	preferred_monitor_index: i32,
+}
+
 State :: struct {
 	collections_dir:      string,
+	data_dir:             string,
 	collections:          [dynamic]Collection,
 	tabs:                 [dynamic]Tab,
 	active_tab_idx:       int,
@@ -59,6 +64,7 @@ State :: struct {
 	input:                Input,
 	url_input_focused:    bool,
 	url_input_cursor_pos: int,
+	options:              Options,
 }
 
 MEASURE_TEXT_PROC :: proc "c" (
@@ -77,64 +83,36 @@ APP_NAME :: "http-client"
 
 @(export)
 init :: proc() -> State {
-	collections_dir := _make_collections_dir()
-	_ensure_collections_dir(collections_dir)
+	data_dir := _init_data_dir()
+
+	collections_dir, join_err := filepath.join({data_dir, "collections"}, context.allocator)
+	if join_err != nil {
+		log.panicf("Failed to join path for collections directory: %v", join_err)
+	}
+	_ensure_dir(collections_dir)
 
 	collections := _load_collections(collections_dir)
+	options := _load_options(data_dir)
 
-	return State{collections_dir = collections_dir, collections = collections}
+	return State {
+		data_dir = data_dir,
+		collections_dir = collections_dir,
+		collections = collections,
+		options = options,
+	}
 }
 
 @(export)
 cleanup :: proc(state: ^State) {
-	_ensure_collections_dir(state.collections_dir)
+	_ensure_dir(state.collections_dir)
+	_ensure_dir(state.data_dir)
 
-	for collection in state.collections {
-		contents, marshal_err := json.marshal(collection, {}, context.allocator)
-		defer delete(contents, context.allocator)
-		if marshal_err != nil {
-			log.warnf(
-				"Failed to marshal collection %q: %v. Skipping save for this collection",
-				collection.name,
-				marshal_err,
-			)
-			continue
-		}
+	_store_collections(state.collections, state.collections_dir)
+	_store_options(&state.options, state.data_dir)
 
-		filename, concat_err := strings.concatenate({collection.id, ".json"}, context.allocator)
-		defer delete(filename, context.allocator)
-		if concat_err != nil {
-			log.warnf(
-				"Failed to create filename for collection %q: %v. Skipping save for this collection",
-				collection.name,
-				marshal_err,
-			)
-			continue
-		}
-
-		collection_path, join_err := filepath.join(
-			{state.collections_dir, filename},
-			context.allocator,
-		)
-		defer delete(collection_path, context.allocator)
-		if join_err != nil {
-			log.warnf(
-				"Failed to join path for collection %q: %v. Skipping save for this collection",
-				collection.name,
-				join_err,
-			)
-			continue
-		}
-
-		write_err := os.write_entire_file(collection_path, contents)
-		if write_err != nil {
-			log.warnf(
-				"Failed to write collection %q to file: %v. Skipping save for this collection",
-				collection.name,
-				write_err,
-			)
-			continue
-		}
+	options_path, join_err := filepath.join({state.data_dir, "options"}, context.allocator)
+	if join_err != nil {
+		return
 	}
 }
 
@@ -161,6 +139,71 @@ set_contexts :: proc(
 	clay.SetCurrentContext(clayctx)
 	clay.SetMeasureTextFunction(measure_text, nil)
 	measure_text_width_callback = measure_width // TODO: this should be reverse: measure text should be inside the app, and main should refer to it
+}
+
+_store_options :: proc(options: ^Options, dir: string) {
+	path, join_err := filepath.join({dir, "options"}, context.allocator)
+	if join_err != nil {
+		log.warnf("Failed to join path for options file: %v. Skipping saving options", join_err)
+		return
+	}
+	defer delete(path, context.allocator)
+
+	write_err := os.write_entire_file(
+		path,
+		slice.bytes_from_ptr(options, size_of(type_of(options^))),
+	)
+	if write_err != nil {
+		log.warnf("Failed to write options to file: %v. Skipping saving options", write_err)
+		return
+	}
+}
+
+_store_collections :: proc(collections: [dynamic]Collection, dir: string) {
+	for collection in collections {
+		contents, marshal_err := json.marshal(collection, {}, context.allocator)
+		defer delete(contents, context.allocator)
+		if marshal_err != nil {
+			log.warnf(
+				"Failed to marshal collection %q: %v. Skipping save for this collection",
+				collection.name,
+				marshal_err,
+			)
+			continue
+		}
+
+		filename, concat_err := strings.concatenate({collection.id, ".json"}, context.allocator)
+		defer delete(filename, context.allocator)
+		if concat_err != nil {
+			log.warnf(
+				"Failed to create filename for collection %q: %v. Skipping save for this collection",
+				collection.name,
+				marshal_err,
+			)
+			continue
+		}
+
+		collection_path, join_err := filepath.join({dir, filename}, context.allocator)
+		defer delete(collection_path, context.allocator)
+		if join_err != nil {
+			log.warnf(
+				"Failed to join path for collection %q: %v. Skipping save for this collection",
+				collection.name,
+				join_err,
+			)
+			continue
+		}
+
+		write_err := os.write_entire_file(collection_path, contents)
+		if write_err != nil {
+			log.warnf(
+				"Failed to write collection %q to file: %v. Skipping save for this collection",
+				collection.name,
+				write_err,
+			)
+			continue
+		}
+	}
 }
 
 _handle_spawn_request :: proc(state: ^State) {
@@ -230,32 +273,54 @@ _get_active_tab_request :: proc(state: ^State) -> (^Request, bool) {
 }
 
 
-_ensure_collections_dir :: proc(path: string) {
+_ensure_dir :: proc(path: string) {
 	if os.exists(path) {
 		return
 	}
 
 	err := os.make_directory_all(path)
 	if err != nil {
-		log.panicf("Failed to create collections directory at %q: %v", path, err)
+		log.panicf("Failed to create directory at %q: %v", path, err)
 	}
 }
 
-_make_collections_dir :: proc() -> string {
+_init_data_dir :: proc() -> string {
 	datadir, datadir_err := os.user_data_dir(context.allocator)
 	if datadir_err != nil {
 		log.panicf("Failed to get user data directory: %v", datadir_err)
 	}
 
-	collections_dir, join_err := filepath.join(
-		{datadir, APP_NAME, "collections"},
-		context.allocator,
-	)
+	app_dir, join_err := filepath.join({datadir, APP_NAME}, context.allocator)
 	if join_err != nil {
-		log.panicf("Failed to join path for collections directory: %v", join_err)
+		log.panicf("Failed to join path for app data directory: %v", join_err)
 	}
 
-	return collections_dir
+	_ensure_dir(app_dir)
+
+	return app_dir
+}
+
+_load_options :: proc(data_dir: string) -> Options {
+	path, join_err := filepath.join({data_dir, "options"}, context.allocator)
+	if join_err != nil {
+		return {}
+	}
+	defer delete(path, context.allocator)
+
+	handle, open_err := os.open(path, {.Read})
+	if open_err != nil {
+		return {}
+	}
+	defer os.close(handle)
+
+	contents, read_err := os.read_entire_file(path, context.allocator)
+	if read_err != nil {
+		return {}
+	}
+	defer delete(contents, context.allocator)
+
+	options := (^Options)(raw_data(contents))
+	return options^
 }
 
 _load_collections :: proc(collections_dir: string) -> [dynamic]Collection {
