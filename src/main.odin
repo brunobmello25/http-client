@@ -35,10 +35,6 @@ App :: struct {
 }
 applib := App{}
 
-Config :: struct {
-	preferred_monitor_index: i32,
-}
-
 main :: proc() {
 	context.logger = log.create_console_logger()
 	our_context = context
@@ -47,10 +43,6 @@ main :: proc() {
 	rl.InitWindow(800, 600, "HTTP Client")
 	rl.SetExitKey(.KEY_NULL)
 
-	config := load_config()
-
-	rl.SetWindowMonitor(config.preferred_monitor_index)
-	rl.SetTargetFPS(rl.GetMonitorRefreshRate(rl.GetCurrentMonitor()))
 
 	min_memory_size := clay.MinMemorySize()
 	memory := make([^]u8, min_memory_size)
@@ -66,6 +58,8 @@ main :: proc() {
 
 	load_app()
 	as := applib.init()
+	rl.SetWindowMonitor(as.options.preferred_monitor_index)
+	rl.SetTargetFPS(rl.GetMonitorRefreshRate(rl.GetCurrentMonitor()))
 
 	for !rl.WindowShouldClose() {
 		defer free_all(context.temp_allocator)
@@ -92,60 +86,16 @@ main :: proc() {
 		clay_raylib_render(&render_commands)
 		rl.EndDrawing()
 
-		update_config(&config)
+		handle_monitor_change(&as)
 	}
 
 	applib.cleanup(&as)
-
-	save_config(&config)
 }
 
-update_config :: proc(config: ^Config) {
-	config.preferred_monitor_index = rl.GetCurrentMonitor()
-}
-
-get_config_path :: proc() -> (string, string) {
-	datadir := os.user_data_dir(context.temp_allocator) or_else "./"
-	path :=
-		filepath.join(
-			{datadir, APP_NAME, "config.bin"},
-			context.temp_allocator,
-		) or_else "./config.bin"
-	return path, datadir
-}
-
-save_config :: proc(config: ^Config) {
-	path, dir := get_config_path()
-	os.mkdir_all(dir)
-
-	data := slice.bytes_from_ptr(config, size_of(type_of(config)))
-
-	err := os.write_entire_file(path, data)
-	if err != nil {
-		log.warnf("Failed to save config: %v", err)
+handle_monitor_change :: proc(state: ^app.State) {
+	if rl.GetCurrentMonitor() != state.options.preferred_monitor_index {
+		state.options.preferred_monitor_index = rl.GetCurrentMonitor()
 	}
-}
-
-load_config :: proc() -> Config {
-	path, dir := get_config_path()
-	os.mkdir_all(dir)
-
-	data, read_err := os.read_entire_file(path, context.temp_allocator)
-	if read_err != nil {
-		return {}
-	}
-
-	if len(data) < size_of(Config) {
-		log.warnf(
-			"Config file has invalid size. Expected %v, got %v. Ignoring config",
-			size_of(Config),
-			len(data),
-		)
-		return {}
-	}
-
-	config := mem.reinterpret_copy(Config, raw_data(data))
-	return config
 }
 
 get_inputs :: proc(state: ^app.State) {
