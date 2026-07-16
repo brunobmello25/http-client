@@ -73,7 +73,7 @@ main :: proc() {
 		)
 		wheel := rl.GetMouseWheelMoveV()
 		if wheel.x == 0 {
-			wheel.x = wheel.y
+			wheel.x = wheel.y // TODO: disgusting. someday i'll make this better, but not today
 		}
 		clay.UpdateScrollContainers(false, transmute(clay.Vector2)wheel, rl.GetFrameTime())
 		clay.SetLayoutDimensions({cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()})
