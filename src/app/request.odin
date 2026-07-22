@@ -1,5 +1,6 @@
 package app
 
+import "core:sync/chan"
 import "core:thread"
 import "core:time"
 
@@ -49,6 +50,15 @@ Collection :: struct {
 	name:     string,
 	folders:  [dynamic]Folder,
 	expanded: bool,
+}
+
+Request_Job :: struct {}
+
+Request_Result :: struct {}
+
+WorkerCtx :: struct {
+	jobs:    chan.Chan(Request_Job),
+	results: chan.Chan(Request_Result),
 }
 
 run_request :: proc(t: ^thread.Thread) {
