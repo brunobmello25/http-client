@@ -7,6 +7,7 @@ import "core:os"
 import "core:path/filepath"
 import "core:slice"
 import "core:strings"
+import "core:sync/chan"
 import "core:thread"
 
 import rl "vendor:raylib"
@@ -85,6 +86,7 @@ APP_NAME :: "http-client"
 init :: proc() -> State {
 	data_dir := _init_data_dir()
 
+
 	collections_dir, join_err := filepath.join({data_dir, "collections"}, context.allocator)
 	if join_err != nil {
 		log.panicf("Failed to join path for collections directory: %v", join_err)
@@ -100,6 +102,18 @@ init :: proc() -> State {
 		collections = collections,
 		options = options,
 	}
+}
+
+_init_channels :: proc(state: ^State) {
+	jobs_channel, jobs_err := chan.create_buffered(chan.Chan(Request_Job), 64, context.allocator)
+	assert(jobs_err == nil)
+
+	results_channel, results_err := chan.create_buffered(
+		chan.Chan(Request_Result),
+		64,
+		context.allocator,
+	)
+	assert(results_err == nil)
 }
 
 @(export)

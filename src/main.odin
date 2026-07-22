@@ -73,7 +73,7 @@ main :: proc() {
 		)
 		wheel := rl.GetMouseWheelMoveV()
 		if wheel.x == 0 {
-			wheel.x = wheel.y
+			wheel.x = wheel.y // TODO: disgusting. someday i'll make this better, but not today
 		}
 		clay.UpdateScrollContainers(false, transmute(clay.Vector2)wheel, rl.GetFrameTime())
 		clay.SetLayoutDimensions({cast(f32)rl.GetScreenWidth(), cast(f32)rl.GetScreenHeight()})
@@ -171,7 +171,7 @@ get_app_lib_path :: proc(alloc: runtime.Allocator) -> string {
 		os.get_executable_directory(alloc) or_else log.panicf("Failed to get executable directory")
 
 	when ODIN_OS != .Linux && ODIN_OS != .Windows {
-		assert(false, "Only Linux is supported for now")
+		assert(false, "Only Linux And Windows are supported for now")
 	}
 
 	libname :: "app." + dynlib.LIBRARY_FILE_EXTENSION
