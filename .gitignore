@@ -1,7 +1,5 @@
 imgui.ini
-target/*
-!target/resources
-data/httpclient*
+data/app
 data/*.so
 data/*.dll
 lib/clay-odin/linux/clay.a
