@@ -2,6 +2,7 @@ package main
 
 import clay "../lib/clay-odin"
 import "base:runtime"
+import "core:fmt"
 import "core:math"
 import "core:strings"
 import "core:unicode/utf8"
@@ -96,11 +97,9 @@ measure_text_ascii :: proc "c" (
 	return {width = line_width * scaleFactor + total_spacing, height = f32(config.fontSize)}
 }
 
-clay_raylib_render :: proc(
-	render_commands: ^clay.ClayArray(clay.RenderCommand),
-	allocator := context.temp_allocator,
-) {
-	overlay_colors := make([dynamic]clay.Color, allocator)
+clay_raylib_render :: proc(render_commands: ^clay.ClayArray(clay.RenderCommand)) {
+	overlay_colors := make([dynamic]clay.Color, context.temp_allocator)
+
 	for i in 0 ..< render_commands.length {
 		render_command := clay.RenderCommandArray_Get(render_commands, i)
 		bounds := render_command.boundingBox
@@ -112,9 +111,7 @@ clay_raylib_render :: proc(
 
 			text := string(config.stringContents.chars[:config.stringContents.length])
 
-			// Raylib uses C strings instead of Odin strings, so we need to clone
-			// Assume this will be freed elsewhere since we default to the temp allocator
-			cstr_text := strings.clone_to_cstring(text, allocator)
+			cstr_text := fmt.ctprintf("%s", text)
 
 			font := raylib_fonts[config.fontId].font
 			rl.DrawTextEx(
