@@ -4,3 +4,5 @@ data/*.so
 data/*.dll
 lib/clay-odin/linux/clay.a
 lib/clay-odin/linux/clay.o
+lib/clay-odin/windows/clay.lib
+lib/clay-odin/windows/clay.obj
