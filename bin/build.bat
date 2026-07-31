@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal enabledelayedexpansion
 
 if not exist "data" mkdir data
 if not exist "target" mkdir target
@@ -32,23 +32,48 @@ popd
 exit /b 0
 
 :build_clay
-rem cl/lib are only on PATH inside a Developer Command Prompt. If they're not
-rem here, locate the VS install with vswhere and load the x64 build env.
+rem cl/lib are only on PATH inside a Developer/Native Tools prompt. If they're
+rem not here, find MSVC ourselves and load its x64 build environment.
 where cl >nul 2>nul
-if errorlevel 1 (
-	set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
-	if not exist "%VSWHERE%" (
-		echo [build-clay] Could not find vswhere.exe. Is Visual Studio / Build Tools installed?
-		exit /b 1
+if not errorlevel 1 goto :do_clay
+
+set "PF=%ProgramFiles%"
+set "PFX86=%ProgramFiles(x86)%"
+
+rem Try vswhere first (ships with VS) if it happens to be present.
+set "VCVARS="
+set "VSWHERE=!PFX86!\Microsoft Visual Studio\Installer\vswhere.exe"
+if exist "!VSWHERE!" (
+	for /f "usebackq tokens=*" %%i in (`"!VSWHERE!" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do (
+		if exist "%%i\VC\Auxiliary\Build\vcvars64.bat" set "VCVARS=%%i\VC\Auxiliary\Build\vcvars64.bat"
 	)
-	for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSPATH=%%i"
-	if not defined VSPATH (
-		echo [build-clay] Could not find an MSVC toolchain via vswhere.
-		exit /b 1
-	)
-	call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
 )
 
+rem Fall back to scanning the standard install locations.
+if not defined VCVARS (
+	for %%r in ("!PF!" "!PFX86!") do (
+		for %%v in (2022 2019) do (
+			for %%e in (Community Professional Enterprise BuildTools) do (
+				if not defined VCVARS if exist "%%~r\Microsoft Visual Studio\%%v\%%e\VC\Auxiliary\Build\vcvars64.bat" (
+					set "VCVARS=%%~r\Microsoft Visual Studio\%%v\%%e\VC\Auxiliary\Build\vcvars64.bat"
+				)
+			)
+		)
+	)
+)
+
+if not defined VCVARS (
+	echo [build-clay] Could not find the MSVC toolchain ^(cl.exe^).
+	echo [build-clay] Easiest fix: run this script from the
+	echo [build-clay]   "x64 Native Tools Command Prompt for VS"
+	echo [build-clay] It comes with your Visual Studio / Build Tools install.
+	exit /b 1
+)
+
+echo [build-clay] Loading MSVC env from "!VCVARS!"
+call "!VCVARS!" >nul || exit /b 1
+
+:do_clay
 cl /nologo /c /DCLAY_IMPLEMENTATION /Z7 /Od /Fo:lib\clay-odin\windows\clay.obj lib\clay-odin\clay.c || exit /b 1
 lib /nologo /out:lib\clay-odin\windows\clay.lib lib\clay-odin\windows\clay.obj || exit /b 1
 
