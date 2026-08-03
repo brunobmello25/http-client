@@ -1,10 +1,9 @@
-package main
+package raylib_main
 
-import clay "../lib/clay-odin"
+import clay "../../lib/clay-odin"
 import "base:runtime"
 import "core:fmt"
 import "core:math"
-import "core:strings"
 import "core:unicode/utf8"
 import rl "vendor:raylib"
 

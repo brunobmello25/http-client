@@ -10,8 +10,6 @@ import "core:strings"
 import "core:sync/chan"
 import "core:thread"
 
-import rl "vendor:raylib"
-
 import clay "../../lib/clay-odin"
 
 Collection_ID :: string
@@ -33,14 +31,14 @@ Tab :: struct {
 }
 
 Input :: struct {
-	keyboard:      map[rl.KeyboardKey]struct {
+	keyboard:      map[KeyboardKey]struct {
 		pressed:          bool,
 		down:             bool,
 		released:         bool,
 		up:               bool,
 		pressed_repeated: bool,
 	},
-	mouse_button:  map[rl.MouseButton]struct {
+	mouse_button:  map[MouseButton]struct {
 		pressed:  bool,
 		down:     bool,
 		released: bool,

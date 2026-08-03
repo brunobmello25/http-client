@@ -13,7 +13,7 @@ dap.configurations.odin = {
 		name = "Debug Game (codelldb)",
 		type = "codelldb",
 		request = "launch",
-		program = vim.fn.getcwd() .. "/data/httpclient_linux",
+		program = vim.fn.getcwd() .. "/data/app",
 		cwd = vim.fn.getcwd() .. "/data",
 		stopOnEntry = false,
 	},
