@@ -5,7 +5,7 @@ mkdir -p target
 mkdir -p lib/clay-odin/linux
 
 # PLATFORM is a variable that can be passed as arg and defaults to raylib
-PLATFORM=raylib
+PLATFORM=sdl3
 
 # IF --build-clay: compile clay
 if [[ "$*" == *"--build-clay"* ]]; then
