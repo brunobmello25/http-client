@@ -1,18 +1,16 @@
-package main
+package raylib_main
 
 import "base:runtime"
 import "core:c"
 import "core:dynlib"
 import "core:log"
-import "core:mem"
 import "core:os"
 import "core:path/filepath"
-import "core:slice"
 import "core:time"
 import rl "vendor:raylib"
 
-import clay "../lib/clay-odin"
-import app "./app"
+import clay "../../lib/clay-odin"
+import app "../app"
 
 our_context: runtime.Context
 
@@ -100,7 +98,7 @@ handle_monitor_change :: proc(state: ^app.State) {
 
 get_inputs :: proc(state: ^app.State) {
 	for key, _ in rl.KeyboardKey {
-		state.input.keyboard[key] = {
+		state.input.keyboard[app.KeyboardKey(key)] = {
 			pressed          = rl.IsKeyPressed(key),
 			down             = rl.IsKeyDown(key),
 			released         = rl.IsKeyReleased(key),
@@ -110,7 +108,7 @@ get_inputs :: proc(state: ^app.State) {
 	}
 
 	for button, _ in rl.MouseButton {
-		state.input.mouse_button[button] = {
+		state.input.mouse_button[app.MouseButton(button)] = {
 			down     = rl.IsMouseButtonDown(button),
 			pressed  = rl.IsMouseButtonPressed(button),
 			released = rl.IsMouseButtonReleased(button),

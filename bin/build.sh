@@ -4,6 +4,9 @@ mkdir -p data
 mkdir -p target
 mkdir -p lib/clay-odin/linux
 
+# PLATFORM is a variable that can be passed as arg and defaults to raylib
+PLATFORM=raylib
+
 # IF --build-clay: compile clay
 if [[ "$*" == *"--build-clay"* ]]; then
     gcc -c -DCLAY_IMPLEMENTATION -fPIC -g -O0 -o lib/clay-odin/linux/clay.o lib/clay-odin/clay.c
@@ -20,7 +23,7 @@ cd ..
 # IF --build-platform: build platform
 if [[ "$*" == *"--build-platform"* ]]; then
     cd target
-    odin build ../src -out=./httpclient_linux -debug -error-pos-style:unix
-    mv httpclient_linux ../data/httpclient_linux
+    odin build ../src/"$PLATFORM"_main -out=./app -debug -error-pos-style:unix
+    mv app ../data/app
     cd ..
 fi
