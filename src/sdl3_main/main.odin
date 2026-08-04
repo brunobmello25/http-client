@@ -3,6 +3,9 @@ package sdl3_main
 import "core:log"
 import sdl "vendor:sdl3"
 
+import clay "../../lib/clay-odin"
+import App "../app/"
+
 main :: proc() {
 	context.logger = log.create_console_logger()
 
@@ -28,7 +31,7 @@ main :: proc() {
 		log.fatalf("failed to start text input processing with sdl: %s", sdl.GetError())
 	}
 
-	text_input_buffer := make([dynamic]rune, context.temp_allocator)
+	app_state := App.init()
 
 	running := true
 	for running {
@@ -38,13 +41,30 @@ main :: proc() {
 			case .QUIT:
 				running = false
 				break
-			case .KEY_DOWN:
-				if sdl.isprint(rune(event.key.key)) {
-					append(&text_input_buffer, rune(event.key.key))
-				}
 			}
 		}
 
+		render_commands := App.loop(&app_state)
+
+		sdl.SetRenderDrawColor(renderer, 0, 0, 0, 255)
+		sdl.RenderClear(renderer)
+
+		sdl.RenderPresent(renderer)
+
 		free_all(context.temp_allocator)
+	}
+}
+
+clay_sdl3_render :: proc(render_commands: ^clay.ClayArray(clay.RenderCommand)) {
+	for i in 0 ..< render_commands.length {
+		render_command := clay.RenderCommandArray_Get(render_commands, i)
+		bounds := render_command.boundingBox
+
+		switch render_command.commandType {
+		case .None:
+		case .Rectangle:
+			config := render_command.renderData.rectangle
+			if config.cornerRadius.topLeft > 0 {}
+		}
 	}
 }
