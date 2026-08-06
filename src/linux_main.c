@@ -27,7 +27,8 @@ int main() {
   u64 attributes_mask = CWBackPixel | CWBorderPixel | CWEventMask;
   window_attributes.background_pixel = XWhitePixel(display, screen);
   window_attributes.border_pixel = XBlackPixel(display, screen);
-  window_attributes.event_mask = ButtonPress;
+  window_attributes.event_mask =
+      Button1MotionMask | ButtonPressMask | ButtonReleaseMask | KeyPressMask;
 
   int window = XCreateWindow(
       display, root, WINDOW_X, WINDOW_Y, WINDOW_WIDTH, WINDOW_HEIGHT,
@@ -38,7 +39,8 @@ int main() {
   bool running = true;
   while (running) {
     XEvent event;
-    XNextEvent(display, &event);
+    XNextEvent(display,
+               &event); // TODO: this is blocking. should guard with XPending
 
     switch (event.type) {
     case ButtonPress: {
