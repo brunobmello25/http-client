@@ -29,8 +29,8 @@ internal_fn AppWindow create_window(int x, int y, int width, int height) {
 
   XSetWindowAttributes window_attributes;
   u64 attributes_mask = CWBackPixel | CWBorderPixel | CWEventMask;
-  window_attributes.background_pixel = XWhitePixel(display, screen);
-  window_attributes.border_pixel = XBlackPixel(display, screen);
+  window_attributes.background_pixel = WhitePixel(display, screen);
+  window_attributes.border_pixel = BlackPixel(display, screen);
   window_attributes.event_mask = Button1MotionMask | ButtonPressMask |
                                  ButtonReleaseMask | ButtonReleaseMask |
                                  KeyPressMask;
@@ -67,9 +67,7 @@ internal_fn GC create_gc(Display *display, int screen, int root) {
   value_mask = GCLineStyle | GCLineWidth | GCCapStyle | GCJoinStyle |
                GCFillStyle | GCForeground | GCBackground;
 
-  gc = XCreateGC(display, root, value_mask,
-                 // FIXME: returning pointer to stack variable here.
-                 &xgcv);
+  gc = XCreateGC(display, root, value_mask, &xgcv);
 
   return gc;
 }
