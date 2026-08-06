@@ -31,8 +31,9 @@ internal_fn AppWindow create_window(int x, int y, int width, int height) {
   u64 attributes_mask = CWBackPixel | CWBorderPixel | CWEventMask;
   window_attributes.background_pixel = XWhitePixel(display, screen);
   window_attributes.border_pixel = XBlackPixel(display, screen);
-  window_attributes.event_mask =
-      Button1MotionMask | ButtonPressMask | ButtonReleaseMask | KeyPressMask;
+  window_attributes.event_mask = Button1MotionMask | ButtonPressMask |
+                                 ButtonReleaseMask | ButtonReleaseMask |
+                                 KeyPressMask;
 
   int border = 0;
   int window = XCreateWindow(display, root, x, y, width, height, border,
@@ -49,10 +50,36 @@ internal_fn AppWindow create_window(int x, int y, int width, int height) {
   return result;
 }
 
+internal_fn GC create_gc(Display *display, int screen, int root) {
+  GC gc;
+  XGCValues xgcv;
+  u64 value_mask;
+  int line_width = 4;
+
+  xgcv.line_style = LineSolid;
+  xgcv.line_width = line_width;
+  xgcv.cap_style = CapButt;
+  xgcv.join_style = JoinMiter;
+  xgcv.fill_style = FillSolid;
+  xgcv.foreground = BlackPixel(display, screen);
+  xgcv.background = WhitePixel(display, screen);
+
+  value_mask = GCLineStyle | GCLineWidth | GCCapStyle | GCJoinStyle |
+               GCFillStyle | GCForeground | GCBackground;
+
+  gc = XCreateGC(display, root, value_mask,
+                 // FIXME: returning pointer to stack variable here.
+                 &xgcv);
+
+  return gc;
+}
+
 int main() {
   AppWindow window = create_window(500, 500, 500, 500);
+  GC gc = create_gc(window.display, window.screen, window.root);
 
   bool running = true;
+  Vec2 point_start = {};
   while (running) {
     XEvent event;
     XNextEvent(window.display,
@@ -60,7 +87,16 @@ int main() {
 
     switch (event.type) {
     case ButtonPress: {
-      running = false;
+      if (event.xbutton.button == Button1) {
+        point_start.x = event.xbutton.x;
+        point_start.y = event.xbutton.y;
+      }
+    } break;
+    case ButtonRelease: {
+      if (event.xbutton.button == Button1) {
+        XDrawLine(window.display, window.window, gc, point_start.x,
+                  point_start.y, event.xbutton.x, event.xbutton.y);
+      }
     } break;
     }
   }
