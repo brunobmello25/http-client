@@ -24,9 +24,6 @@ internal_fn AppWindow create_window(int x, int y, int width, int height) {
   int screen = DefaultScreen(display);
   int root = RootWindow(display, screen);
 
-  int border_color = BlackPixel(display, screen);
-  int background_color = WhitePixel(display, screen);
-
   XSetWindowAttributes window_attributes;
   u64 attributes_mask = CWBackPixel | CWBorderPixel | CWEventMask;
   window_attributes.background_pixel = WhitePixel(display, screen);
