@@ -1,6 +1,7 @@
 #ifndef BASE_TYPES_H
 #define BASE_TYPES_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef int8_t i8;

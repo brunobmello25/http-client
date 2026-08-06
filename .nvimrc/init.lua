@@ -8,7 +8,7 @@ vim.keymap.set("n", "<M-M>", function()
 	vim.cmd("Compile ./build.sh --build-platform")
 end, {})
 
-dap.configurations.odin = {
+dap.configurations.c = {
 	{
 		name = "Debug Game (codelldb)",
 		type = "codelldb",
