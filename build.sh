@@ -13,6 +13,8 @@ mkdir -p data
 # compile platform
 pushd data
 gcc ../src/linux_main.c \
-	"${flags[@]}" -o app
+	"${flags[@]}" \
+	-lX11 \
+	-o app
 popd
 
