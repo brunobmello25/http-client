@@ -1,11 +1,11 @@
 local dap = require("dap")
 
 vim.keymap.set("n", "<M-m>", function()
-	vim.cmd("Compile bin/build.sh")
+	vim.cmd("Compile ./build.sh")
 end, {})
 
 vim.keymap.set("n", "<M-M>", function()
-	vim.cmd("Compile bin/build.sh --build-platform")
+	vim.cmd("Compile ./build.sh --build-platform")
 end, {})
 
 dap.configurations.odin = {
