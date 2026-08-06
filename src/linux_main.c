@@ -1,17 +1,21 @@
 #include "base/base.h"
 
-#include <X11/X.h>
 #include <X11/Xlib.h>
 #include <err.h>   // TODO: remove this dependency
 #include <stdio.h> // TODO: remove this dependency
 
-#define WINDOW_X 500
-#define WINDOW_Y 500
-#define WINDOW_WIDTH 500
-#define WINDOW_HEIGHT 500
-#define WINDOW_BORDER 0
+typedef struct {
+  int window;
+  Display *display;
+  int screen;
+  int root;
+} AppWindow;
 
-int main() {
+AppWindow create_window(int x, int y, int width, int height) {
+  // TODO: handle remaining error cases here
+
+  AppWindow result = {};
+
   Display *display = XOpenDisplay(NULL);
   if (display == NULL) {
     err(1, "Can't open display");
@@ -30,16 +34,28 @@ int main() {
   window_attributes.event_mask =
       Button1MotionMask | ButtonPressMask | ButtonReleaseMask | KeyPressMask;
 
-  int window = XCreateWindow(
-      display, root, WINDOW_X, WINDOW_Y, WINDOW_WIDTH, WINDOW_HEIGHT,
-      WINDOW_BORDER, XDefaultDepth(display, screen), InputOutput,
-      DefaultVisual(display, screen), attributes_mask, &window_attributes);
+  int border = 0;
+  int window = XCreateWindow(display, root, x, y, width, height, border,
+                             XDefaultDepth(display, screen), InputOutput,
+                             DefaultVisual(display, screen), attributes_mask,
+                             &window_attributes);
   XMapWindow(display, window);
+
+  result.display = display;
+  result.screen = screen;
+  result.root = root;
+  result.window = window;
+
+  return result;
+}
+
+int main() {
+  AppWindow window = create_window(500, 500, 500, 500);
 
   bool running = true;
   while (running) {
     XEvent event;
-    XNextEvent(display,
+    XNextEvent(window.display,
                &event); // TODO: this is blocking. should guard with XPending
 
     switch (event.type) {
