@@ -11,7 +11,7 @@ typedef struct {
   int root;
 } AppWindow;
 
-AppWindow create_window(int x, int y, int width, int height) {
+internal_fn AppWindow create_window(int x, int y, int width, int height) {
   // TODO: handle remaining error cases here
 
   AppWindow result = {};
