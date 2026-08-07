@@ -3,9 +3,12 @@
 
 #include "types.h"
 
-typedef struct {
-  f32 x;
-  f32 y;
+typedef union {
+  struct {
+    f32 x;
+    f32 y;
+  };
+  f32 e[2];
 } Vec2;
 
 #endif
