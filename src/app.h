@@ -4,9 +4,9 @@
 #include "base/base.h"
 
 typedef struct {
-  void *pixels;
-  i32 width;
-  i32 height;
+	void *pixels;
+	i32 width;
+	i32 height;
 } AppBackbuffer;
 
 #endif
