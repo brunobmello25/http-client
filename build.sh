@@ -1,20 +1,32 @@
 #!/bin/bash
 
 # read compile flags from compile_flags.txt to be in sync with LSP
-flags=()
+shared_flags=()
 while IFS= read -r line; do
 	[[ -z ${line// } || $line == \#* ]] && continue
-	flags+=("$line")
+	shared_flags+=("$line")
 done < compile_flags.txt
+
+# check if --build-platform was passed
+[[ " $@ " =~ " --build-platform " ]] && BUILD_PLATFORM=true || BUILD_PLATFORM=false
 
 ## setup entrypoint folder if not exists
 mkdir -p data
+pushd data
+
+gcc $(realpath ../src/app.c) \
+	"${shared_flags[@]}" \
+	-fPIC -shared \
+	-o app.so.tmp
+mv app.so.tmp app.so
 
 # compile platform
-pushd data
-gcc $(realpath ../src/linux_main.c) \
-	"${flags[@]}" \
-	-lX11 \
-	-o app
+if [ "$BUILD_PLATFORM" = true ]; then
+	gcc $(realpath ../src/linux_main.c) \
+		"${shared_flags[@]}" \
+		-lX11 \
+		-o app
+fi
+
 popd
 

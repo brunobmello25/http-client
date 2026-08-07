@@ -9,4 +9,7 @@ typedef struct {
 	i32 height;
 } AppBackbuffer;
 
+#define APP_UPDATE_AND_RENDER_FN(name) void name(AppBackbuffer *backbuffer)
+typedef APP_UPDATE_AND_RENDER_FN(AppUpdateAndRenderFn);
+
 #endif
