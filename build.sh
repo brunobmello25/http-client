@@ -12,7 +12,7 @@ mkdir -p data
 
 # compile platform
 pushd data
-gcc ../src/linux_main.c \
+gcc $(realpath ../src/linux_main.c) \
 	"${flags[@]}" \
 	-lX11 \
 	-o app
