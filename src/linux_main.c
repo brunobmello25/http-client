@@ -5,9 +5,12 @@
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 
-#include <err.h>	// TODO: remove this dependency
-#include <stdio.h>	// TODO: remove this dependency
-#include <stdlib.h> // TODO: remove this dependency
+#ifdef BUILD_INTERNAL
+#include <dlfcn.h>	  // TODO: remove this dependency
+#include <err.h>	  // TODO: remove this dependency
+#include <stdlib.h>	  // TODO: remove this dependency
+#include <sys/stat.h> // TODO: remove this dependency
+#endif
 
 typedef struct {
 	void *memory;
@@ -26,6 +29,45 @@ typedef struct {
 	Visual *visual;
 	int depth;
 } PlatformWindow;
+
+typedef struct {
+	AppUpdateAndRenderFn *update_and_render;
+	void *handle;
+	time_t modtime;
+} AppCode;
+
+internal_fn void reload_app(AppCode *app_code) {
+	char *filename = "./app.so";
+
+	struct stat file_stat;
+	if (stat(filename, &file_stat) != 0) {
+		err(1, "Failed to stat app.so\n");
+	}
+
+	if (app_code->modtime == file_stat.st_mtime) {
+		return;
+	}
+
+	app_code->modtime = file_stat.st_mtime;
+
+	if (app_code->handle) {
+		dlclose(app_code->handle);
+		app_code->update_and_render = NULL;
+	}
+
+	app_code->handle = dlopen(filename, RTLD_LAZY);
+	if (!app_code->handle) {
+		err(1, "Failed to load app.so: %s\n", dlerror());
+	}
+
+	app_code->update_and_render = (AppUpdateAndRenderFn *)dlsym(
+		app_code->handle, "app_update_and_render");
+
+	char *error = dlerror();
+	if (error != NULL) {
+		err(1, "Failed to load symbol: %s\n", error);
+	}
+}
 
 internal_fn PlatformWindow create_window(int x, int y, int width, int height) {
 	// TODO: handle remaining error cases here
@@ -75,7 +117,6 @@ internal_fn PlatformWindow create_window(int x, int y, int width, int height) {
 
 internal_fn void resize_backbuffer(PlatformWindow *window,
 								   PlatformBackbuffer *backbuffer) {
-	printf("resize\n");
 	if (backbuffer->memory) {
 		free(backbuffer->memory);
 	}
@@ -131,9 +172,11 @@ int main() {
 	GC gc = create_gc(window.display, window.screen, window.root);
 	PlatformBackbuffer backbuffer = {};
 	resize_backbuffer(&window, &backbuffer);
+	AppCode app = {};
 
 	bool running = true;
 	while (running) {
+		reload_app(&app);
 		while (XPending(window.display)) {
 			XEvent event;
 			XNextEvent(window.display, &event);
@@ -170,7 +213,12 @@ int main() {
 		app_backbuffer.pixels = backbuffer.memory;
 		app_backbuffer.width = backbuffer.width;
 		app_backbuffer.height = backbuffer.height;
+#ifdef BUILD_INTERNAL
+		if (app.update_and_render)
+			app.update_and_render(&app_backbuffer);
+#else
 		app_update_and_render(&app_backbuffer);
+#endif
 		blit_backbuffer(&window, gc, &backbuffer);
 	}
 

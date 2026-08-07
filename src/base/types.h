@@ -1,8 +1,9 @@
 #ifndef BASE_TYPES_H
 #define BASE_TYPES_H
 
-#include <stdbool.h>
-#include <stdint.h>
+#include <stdbool.h> // TODO: remove this dependency
+#include <stddef.h>	 // TODO: remove this dependency
+#include <stdint.h>	 // TODO: remove this dependency
 
 typedef int8_t i8;
 typedef int16_t i16;
@@ -16,6 +17,8 @@ typedef uint64_t u64;
 
 typedef float f32;
 typedef double f64;
+
+typedef size_t usize;
 
 #define internal_fn static
 
