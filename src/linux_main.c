@@ -5,178 +5,178 @@
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 
-#include <err.h>    // TODO: remove this dependency
-#include <stdio.h>  // TODO: remove this dependency
+#include <err.h>	// TODO: remove this dependency
+#include <stdio.h>	// TODO: remove this dependency
 #include <stdlib.h> // TODO: remove this dependency
 
 typedef struct {
-  void *memory;
-  i32 width;
-  i32 height;
+	void *memory;
+	i32 width;
+	i32 height;
 } PlatformBackbuffer;
 
 typedef struct {
-  Window window;
-  Display *display;
-  int screen;
-  int root;
-  Atom wm_delete_window;
-  int width;
-  int height;
-  Visual *visual;
-  int depth;
+	Window window;
+	Display *display;
+	int screen;
+	int root;
+	Atom wm_delete_window;
+	int width;
+	int height;
+	Visual *visual;
+	int depth;
 } PlatformWindow;
 
 internal_fn PlatformWindow create_window(int x, int y, int width, int height) {
-  // TODO: handle remaining error cases here
+	// TODO: handle remaining error cases here
 
-  PlatformWindow result = {};
+	PlatformWindow result = {};
 
-  Display *display = XOpenDisplay(NULL);
-  if (display == NULL) {
-    err(1, "Can't open display");
-  }
+	Display *display = XOpenDisplay(NULL);
+	if (display == NULL) {
+		err(1, "Can't open display");
+	}
 
-  int screen = DefaultScreen(display);
-  int root = RootWindow(display, screen);
+	int screen = DefaultScreen(display);
+	int root = RootWindow(display, screen);
 
-  XSetWindowAttributes window_attributes;
-  u64 attributes_mask = CWBackPixel | CWBorderPixel | CWEventMask;
-  window_attributes.background_pixel = WhitePixel(display, screen);
-  window_attributes.border_pixel = BlackPixel(display, screen);
-  window_attributes.event_mask = Button1MotionMask | ButtonPressMask |
-                                 ButtonReleaseMask | ButtonReleaseMask |
-                                 KeyPressMask | StructureNotifyMask;
+	XSetWindowAttributes window_attributes;
+	u64 attributes_mask = CWBackPixel | CWBorderPixel | CWEventMask;
+	window_attributes.background_pixel = WhitePixel(display, screen);
+	window_attributes.border_pixel = BlackPixel(display, screen);
+	window_attributes.event_mask = Button1MotionMask | ButtonPressMask |
+								   ButtonReleaseMask | ButtonReleaseMask |
+								   KeyPressMask | StructureNotifyMask;
 
-  int border = 0;
-  Visual *visual = DefaultVisual(display, screen);
-  int depth = XDefaultDepth(display, screen);
-  int window =
-      XCreateWindow(display, root, x, y, width, height, border, depth,
-                    InputOutput, visual, attributes_mask, &window_attributes);
-  XMapWindow(display, window);
+	int border = 0;
+	Visual *visual = DefaultVisual(display, screen);
+	int depth = XDefaultDepth(display, screen);
+	int window =
+		XCreateWindow(display, root, x, y, width, height, border, depth,
+					  InputOutput, visual, attributes_mask, &window_attributes);
+	XMapWindow(display, window);
 
-  Atom wm_delete_window = XInternAtom(display, "WM_DELETE_WINDOW", false);
+	Atom wm_delete_window = XInternAtom(display, "WM_DELETE_WINDOW", false);
 
-  XSetWMProtocols(display, window, &wm_delete_window, 1);
+	XSetWMProtocols(display, window, &wm_delete_window, 1);
 
-  result.display = display;
-  result.screen = screen;
-  result.root = root;
-  result.window = window;
-  result.wm_delete_window = wm_delete_window;
-  result.width = width;
-  result.height = height;
-  result.visual = visual;
-  result.depth = depth;
+	result.display = display;
+	result.screen = screen;
+	result.root = root;
+	result.window = window;
+	result.wm_delete_window = wm_delete_window;
+	result.width = width;
+	result.height = height;
+	result.visual = visual;
+	result.depth = depth;
 
-  return result;
+	return result;
 }
 
 internal_fn void resize_backbuffer(PlatformWindow *window,
-                                   PlatformBackbuffer *backbuffer) {
-  printf("resize\n");
-  if (backbuffer->memory) {
-    free(backbuffer->memory);
-  }
+								   PlatformBackbuffer *backbuffer) {
+	printf("resize\n");
+	if (backbuffer->memory) {
+		free(backbuffer->memory);
+	}
 
-  backbuffer->width = window->width;
-  backbuffer->height = window->height;
-  backbuffer->memory =
-      malloc(backbuffer->width * backbuffer->height * sizeof(u32));
+	backbuffer->width = window->width;
+	backbuffer->height = window->height;
+	backbuffer->memory =
+		malloc(backbuffer->width * backbuffer->height * sizeof(u32));
 }
 
 internal_fn GC create_gc(Display *display, int screen, int root) {
-  GC gc;
-  XGCValues xgcv;
-  u64 value_mask;
-  int line_width = 4;
+	GC gc;
+	XGCValues xgcv;
+	u64 value_mask;
+	int line_width = 4;
 
-  xgcv.line_style = LineSolid;
-  xgcv.line_width = line_width;
-  xgcv.cap_style = CapButt;
-  xgcv.join_style = JoinMiter;
-  xgcv.fill_style = FillSolid;
-  xgcv.foreground = BlackPixel(display, screen);
-  xgcv.background = WhitePixel(display, screen);
+	xgcv.line_style = LineSolid;
+	xgcv.line_width = line_width;
+	xgcv.cap_style = CapButt;
+	xgcv.join_style = JoinMiter;
+	xgcv.fill_style = FillSolid;
+	xgcv.foreground = BlackPixel(display, screen);
+	xgcv.background = WhitePixel(display, screen);
 
-  value_mask = GCLineStyle | GCLineWidth | GCCapStyle | GCJoinStyle |
-               GCFillStyle | GCForeground | GCBackground;
+	value_mask = GCLineStyle | GCLineWidth | GCCapStyle | GCJoinStyle |
+				 GCFillStyle | GCForeground | GCBackground;
 
-  gc = XCreateGC(display, root, value_mask, &xgcv);
+	gc = XCreateGC(display, root, value_mask, &xgcv);
 
-  return gc;
+	return gc;
 }
 
 void blit_backbuffer(PlatformWindow *window, GC gc,
-                     PlatformBackbuffer *backbuffer) {
-  XImage img = {};
-  img.width = backbuffer->width;
-  img.height = backbuffer->height;
-  img.format = ZPixmap;
-  img.depth = window->depth;
-  img.bits_per_pixel = sizeof(u32) * 8;
-  img.red_mask = window->visual->red_mask;
-  img.green_mask = window->visual->green_mask;
-  img.blue_mask = window->visual->blue_mask;
-  img.data = (char *)backbuffer->memory;
-  img.bytes_per_line = backbuffer->width * sizeof(u32);
+					 PlatformBackbuffer *backbuffer) {
+	XImage img = {};
+	img.width = backbuffer->width;
+	img.height = backbuffer->height;
+	img.format = ZPixmap;
+	img.depth = window->depth;
+	img.bits_per_pixel = sizeof(u32) * 8;
+	img.red_mask = window->visual->red_mask;
+	img.green_mask = window->visual->green_mask;
+	img.blue_mask = window->visual->blue_mask;
+	img.data = (char *)backbuffer->memory;
+	img.bytes_per_line = backbuffer->width * sizeof(u32);
 
-  XPutImage(window->display, window->window, gc, &img, 0, 0, 0, 0, img.width,
-            img.height);
+	XPutImage(window->display, window->window, gc, &img, 0, 0, 0, 0, img.width,
+			  img.height);
 }
 
 int main() {
-  PlatformWindow window = create_window(500, 500, 500, 500);
-  GC gc = create_gc(window.display, window.screen, window.root);
-  PlatformBackbuffer backbuffer = {};
-  resize_backbuffer(&window, &backbuffer);
+	PlatformWindow window = create_window(500, 500, 500, 500);
+	GC gc = create_gc(window.display, window.screen, window.root);
+	PlatformBackbuffer backbuffer = {};
+	resize_backbuffer(&window, &backbuffer);
 
-  bool running = true;
-  while (running) {
-    while (XPending(window.display)) {
-      XEvent event;
-      XNextEvent(window.display, &event);
+	bool running = true;
+	while (running) {
+		while (XPending(window.display)) {
+			XEvent event;
+			XNextEvent(window.display, &event);
 
-      switch (event.type) {
-      case ButtonPress: {
-      } break;
-      case ButtonRelease: {
-      } break;
-      case KeyPress: {
-        KeySym sym = XLookupKeysym(&event.xkey, 0);
-        if (sym == XK_Escape) {
-          running = false;
-        }
-      } break;
-      case ConfigureNotify: {
-        XConfigureEvent xce = event.xconfigure;
+			switch (event.type) {
+			case ButtonPress: {
+			} break;
+			case ButtonRelease: {
+			} break;
+			case KeyPress: {
+				KeySym sym = XLookupKeysym(&event.xkey, 0);
+				if (sym == XK_Escape) {
+					running = false;
+				}
+			} break;
+			case ConfigureNotify: {
+				XConfigureEvent xce = event.xconfigure;
 
-        if (xce.width != window.width || xce.height != window.height) {
-          window.width = xce.width;
-          window.height = xce.height;
-          resize_backbuffer(&window, &backbuffer);
-        }
-      } break;
-      case ClientMessage: {
-        if ((Atom)event.xclient.data.l[0] == window.wm_delete_window) {
-          running = false;
-        }
-      } break;
-      }
-    }
+				if (xce.width != window.width || xce.height != window.height) {
+					window.width = xce.width;
+					window.height = xce.height;
+					resize_backbuffer(&window, &backbuffer);
+				}
+			} break;
+			case ClientMessage: {
+				if ((Atom)event.xclient.data.l[0] == window.wm_delete_window) {
+					running = false;
+				}
+			} break;
+			}
+		}
 
-    AppBackbuffer app_backbuffer = {};
-    app_backbuffer.pixels = backbuffer.memory;
-    app_backbuffer.width = backbuffer.width;
-    app_backbuffer.height = backbuffer.height;
-    app_update_and_render(&app_backbuffer);
-    blit_backbuffer(&window, gc, &backbuffer);
-  }
+		AppBackbuffer app_backbuffer = {};
+		app_backbuffer.pixels = backbuffer.memory;
+		app_backbuffer.width = backbuffer.width;
+		app_backbuffer.height = backbuffer.height;
+		app_update_and_render(&app_backbuffer);
+		blit_backbuffer(&window, gc, &backbuffer);
+	}
 
-  XFreeGC(window.display, gc);
-  XDestroyWindow(window.display, window.window);
-  XCloseDisplay(window.display);
+	XFreeGC(window.display, gc);
+	XDestroyWindow(window.display, window.window);
+	XCloseDisplay(window.display);
 
-  return 0;
+	return 0;
 }
