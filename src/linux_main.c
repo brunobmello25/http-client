@@ -1,5 +1,3 @@
-#include "base/base_core.h"
-
 #include "app.c"
 
 #include <X11/Xlib.h>
@@ -166,12 +164,9 @@ int main() {
 			}
 		}
 
-		AppBackbuffer app_backbuffer = {};
-		app_backbuffer.pixels = backbuffer.memory;
-		app_backbuffer.width = backbuffer.width;
-		app_backbuffer.height = backbuffer.height;
-		app_update_and_render(&app_backbuffer);
-		blit_backbuffer(&window, gc, &backbuffer);
+		R_Rect2DInst rects[256];
+		app_update_and_render(rects, ArrayCount(rects), window.width,
+							  window.height);
 	}
 
 	XFreeGC(window.display, gc);
