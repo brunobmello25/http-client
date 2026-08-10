@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef int8_t i8;
 typedef int16_t i16;
@@ -76,5 +77,28 @@ union Rng2F32 {
 #define internal_fn static
 
 #define ArrayCount(arr) (sizeof(arr) / sizeof(arr[0]))
+
+#define AlignPow2(x, b) (((x) + (b) - 1) & ~((b) - 1))
+#define AlignOf(T) __alignof(T)
+
+#define Min(a, b) (a <= b ? a : b)
+#define Max(a, b) (a >= b ? a : b)
+
+#define KB(X) ((u64)1024 * (u64)X)
+#define MB(X) ((u64)1024 * (u64)KB(X))
+#define GB(X) ((u64)1024 * (u64)MB(X))
+#define TB(X) ((u64)1024 * (u64)TB(X))
+
+// TODO: should probably ditch this dependency on libc
+#define MemorySet(dst, value, size) memset((dst), (value), (size))
+#define MemoryZero(dst, size) memset((dst), 0, (size))
+#define MemoryCopy(dst, src, size) memcpy((dst), (src), (size))
+
+#define MemoryZeroStruct(ptr) MemoryZero((ptr), sizeof(*(ptr)))
+#define MemoryZeroArray(arr) MemoryZero((arr), sizeof(arr))
+#define MemoryCopyStruct(dst, src)                                             \
+	do {                                                                       \
+		MemoryCopy((dst), (src), sizeof(*(dst)));                              \
+	} while (0)
 
 #endif
