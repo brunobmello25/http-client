@@ -1,12 +1,9 @@
 #ifndef APP_H
 #define APP_H
 
-#include "base/base_core.h"
+#include "renderer/renderer.h"
 
-typedef struct {
-	void *pixels;
-	i32 width;
-	i32 height;
-} AppBackbuffer;
+u32 app_update_and_render(R_Rect2DInst *rects, u32 max_rects, i32 width,
+						  i32 height);
 
 #endif

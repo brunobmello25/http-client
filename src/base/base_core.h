@@ -44,6 +44,12 @@ union Vec4F32 {
 		f32 z;
 		f32 w;
 	};
+	struct {
+		f32 r;
+		f32 g;
+		f32 b;
+		f32 a;
+	};
 	f32 elements[4];
 	f32 e[4];
 };
@@ -68,5 +74,7 @@ union Rng2F32 {
 };
 
 #define internal_fn static
+
+#define ArrayCount(arr) (sizeof(arr) / sizeof(arr[0]))
 
 #endif
