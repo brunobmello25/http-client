@@ -1,7 +1,12 @@
+# Entender
+
+- Como estruturar o entrypoint da platform layer
+- Opaque Handles
+
 # Vídeos de Referência
 
-- https://www.youtube.com/watch?v=PQEgqjQs9G0
+- X11: https://www.youtube.com/watch?v=PQEgqjQs9G0
 
 # dúvidas
 
-- por que criar um root window e um main window e não um window só?
+- X11: por que criar um root window e um main window e não um window só?
