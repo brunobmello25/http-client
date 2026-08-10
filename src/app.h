@@ -3,7 +3,8 @@
 
 #include "renderer/renderer.h"
 
-i32 app_update_and_render(R_Rect2DInst *rects, i32 max_rects, i32 width,
-						  i32 height);
+#define APP_UPDATE_AND_RENDER_FN(name)                                         \
+	i32 name(R_Rect2DInst *rects, i32 max_rects, i32 width, i32 height)
+typedef APP_UPDATE_AND_RENDER_FN(AppUpdateAndRenderFn);
 
 #endif

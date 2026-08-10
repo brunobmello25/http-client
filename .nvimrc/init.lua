@@ -8,7 +8,7 @@ vim.keymap.set("n", "<M-M>", function()
 	vim.cmd("Compile ./build.sh --build-platform")
 end, {})
 
-dap.configurations.c = {
+local cconfig = {
 	{
 		name = "Debug Game (codelldb)",
 		type = "codelldb",
@@ -18,3 +18,6 @@ dap.configurations.c = {
 		stopOnEntry = false,
 	},
 }
+
+dap.configurations.c = cconfig
+dap.configurations.cpp = cconfig

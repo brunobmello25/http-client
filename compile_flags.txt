@@ -1,2 +1,3 @@
 -g
 -Wall
+-DBUILD_INTERNAL
