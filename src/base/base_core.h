@@ -89,7 +89,7 @@ union Rng2F32 {
 #define KB(X) ((u64)1024 * (u64)X)
 #define MB(X) ((u64)1024 * (u64)KB(X))
 #define GB(X) ((u64)1024 * (u64)MB(X))
-#define TB(X) ((u64)1024 * (u64)TB(X))
+#define TB(X) ((u64)1024 * (u64)GB(X))
 
 // TODO: should probably ditch this dependency on libc
 #define MemorySet(dst, value, size) memset((dst), (value), (size))
