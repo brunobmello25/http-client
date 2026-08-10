@@ -1,8 +1,8 @@
 #include "app.h"
 
-u32 app_update_and_render(R_Rect2DInst *rects, u32 max_rects, i32 width,
+i32 app_update_and_render(R_Rect2DInst *rects, i32 max_rects, i32 width,
 						  i32 height) {
-	u32 count = 0;
+	i32 count = 0;
 
 	// Rect 0: full-screen background (the renderer clears, but let's color it)
 	if (count < max_rects) {
