@@ -1,0 +1,380 @@
+# CONTEXT.md — HTTP Client: Renderer & UI Work
+
+> Session handoff file. Everything we discussed about structuring the renderer, the UI
+> layer, the arena, and the future software→hardware rendering path. Read this to resume
+> where we left off. Last updated: 2026-08-10.
+
+---
+
+## 1. Goal
+
+A personal HTTP client app (C, Linux, X11) built to learn well-structured low-level
+graphics code, modeled **closely on Ryan Fleury's "Digital Grove" (root_basic)**
+architecture. The whole `root_basic/` tree is vendored into this repo as reference.
+
+Current pipeline vision:
+- software renderer **now** (SDF-ish rounded + "fuzzy" rects),
+- use it to define the **OS/platform abstraction** later,
+- eventually a **hardware (GPU) backend** behind the *same* render API.
+
+Commit history so far: `formatting`, `vec2 union`, `drawing software rendered backbuffer`.
+
+---
+
+## 2. How we work
+
+- **Plan mode**: the assistant guides and teaches; the user types the code; the assistant
+  reviews after each step by reading files. Don't write code unless told.
+- **Build**: `build.sh` compiles a **single TU** — `gcc src/linux_main.c -g -Wall -lX11`
+  (into `data/app`). Every `.c` file is `#include`'d into `linux_main.c`, Ryan-style
+  (like `root_basic/code/g0/g0_main.c` includes everything). Keep that pattern.
+- `compile_flags.txt` = `-g -Wall` (synced with the LSP via clangd).
+- Claude-use conventions (from ~/.claude/CLAUDE.md): always add a `Co-Authored-By`
+  trailer on commits/PRs; never `git commit --amend` (PRs get squashed); Linear team = `ISP`.
+
+---
+
+## 3. The architecture — how Ryan defines rendering + UI (layers)
+
+Ryan does **NOT** use an enum-of-commands / display-list model. It is three layered
+pieces of *typed data*, plus a backend:
+
+1. **`ui/`** (`root_basic/code/ui/ui_core.h`, `ui_draw.c`) — widget tree, hit-testing,
+   hot/active state machine. **Never touches rendering directly.** `UI_Draw()` walks boxes
+   depth-first and *emits* draw calls via the draw layer.
+2. **`draw/`** (`root_basic/code/draw/draw.h`, `draw.c`) — the `D_` immediate-mode layer:
+   `D_Rect2D`, `D_StyledRuns2D`, `D_Push*/D_Pop*/D_Top*` stacks for clip, transform,
+   transparency, blend. Each call pushes a **typed instance struct** (`R_Rect2DInst*`)
+   into an arena-backed "bucket". A bucket = pass list of typed batches grouped by render
+   state (texture, sampler, transform, clip, blend).
+3. **`render/`** (`root_basic/code/render/render_core.h`) — the contract: typed instance
+   structs, `R_Batch`/`R_BatchList` (homogeneous arrays), `R_Pass`/`R_PassList`,
+   `R_Handle`, `R_Tex2D*`, and the backend API below.
+
+**The backend API (identical for software & GPU):**
+```c
+r_function void R_Init(CmdLine *cmdline);
+r_function R_Handle R_WindowEquip(OS_Handle window);   // renderer CREATES its own framebuffer
+r_function void R_WindowUnequip(OS_Handle window, R_Handle window_eqp);
+r_function R_Handle R_Tex2DAlloc(...);
+r_function void R_BeginFrame(void);
+r_function void R_EndFrame(void);
+r_function void R_WindowStart(R_Handle window_eqp, Vec2S64 resolution);
+r_function void R_WindowSubmit(R_Handle window_eqp, R_PassList *passes);
+r_function void R_WindowFinish(R_Handle window_eqp);
+```
+(`render_core.h:318-333`.) The repo ships one raw backend, d3d11 (`render/d3d11/`).
+**We are writing the software backend** — same header, different `.c`.
+
+**Frame loop** (Ryan's shape, from `root_basic/code/samples/samples_ui_main.c:228-336`):
+```
+R_BeginFrame → D_BeginFrame → UI_BeginFrame
+  per window:
+    R_WindowStart
+    D_BucketMake + D_BucketScope { UI_BeginBuild(window, events, dt) … UI_EndBuild; UI_Draw(); }
+    D_Submit(window_r, bucket)
+    R_WindowFinish
+UI_EndFrame → D_EndFrame → R_EndFrame
+```
+
+**Key references to keep:** `R_Rect2DInst` (`render_core.h:75-86`), `D_Rect2D` params
+(`draw.h:265`), `R_BatchListPush` growable-batch trick (`render_core.c:86-124`),
+`R_D3D11_WindowEquip` per-window struct (`render_d3d11.h:196-225`), handle encode/decode
+(`render_d3d11.c:89-101`), swapchain equip/start/finish (`render_d3d11.c:585-646, 782-803, 1610-1619`).
+
+---
+
+## 4. Vocabulary & lessons learned
+
+- **radii** = plural of radius. A rect has 4 corners; Ryan stores `corner_radii[Corner_COUNT]`
+  (one per corner) so each can differ. One shared number = all corners equally round.
+- **dst_rect vs src_rect**: dst = destination = where on screen; src = source = a sub-rect
+  of a texture, only used when sampling images/text. We dropped src (no textures yet).
+- **Opaque handles**: an ID you can't interpret; only the impl decodes it. Ryan's `R_Handle`
+  is **256-bit** (`union { u64 u64[4]; u32 u32[8]; }`) — NOT 128-bit as once said. It's big
+  so any backend (window/texture/buffer) can pack pointer + type tag + ids into one token,
+  and the public type never needs to grow. We only use slot `u64[0]` as a casted pointer.
+- **`OS_Handle`** = `struct { u64 u64[1]; }` (8 bytes — "just a pointer"). Opaque means
+  *semantically* opaque: the layout lives in the header (callers need `sizeof`), but the
+  meaning is private.
+- **"Equip"** = Ryan's verb for "attach the renderer to this OS window once, get a token".
+  `R_WindowEquip(OS_Handle) → R_Handle`. Unequip releases. Renderer owns its buffers; OS
+  owns the window.
+- **Who owns pixels?** The **renderer**. d3d11: swapchain created by the renderer at equip,
+  presents itself (`swapchain->Present`). Software: renderer allocates its own pixel buffer,
+  presents via the OS (`OS_PresentPixels` = X11 `XPutImage`). The OS layer only loans the
+  renderer (a) window identity and (b) virtual memory. Never pass `void *pixels` through
+  `renderer.h` — that leaks the software impl into the contract.
+- **`OS_PresentPixels`** is OK: "put a CPU pixel buffer on this window" is an honest OS
+  capability; a GPU backend simply uses the swapchain instead. OS may expose several
+  presentation primitives. What must stay backend-agnostic is `renderer.h`.
+- **C gotcha `f()` vs `f(void)`**: in every C standard through C17, `()` means "any
+  arguments" (old-style declaration); only C23 treats it as no-args. C++ treats `()` as
+  no-args. Use `(void)`. We target gcc default (C17).
+- **`AlignPow2(x, b)`**: rounds `x` UP to the next multiple of a power-of-two `b`:
+  `((x)+(b)-1) & ~((b)-1)`. Used to align arena `pos`/sizes.
+- **Mem wrappers** (`base_core.h`): thin wrappers over `<string.h>` — `MemorySet/Zero/Copy`,
+  `MemoryZeroStruct/Array`, `MemoryCopyStruct`. Why: one place to instrument (ASan/asserts),
+  typed variants, keeps raw libc off the layers. `// TODO: ditch libc dependency` exists.
+- **`do { } while (0)` macro idiom**: makes a multi-statement macro a single statement so it
+  survives `if/else` without dangling-else bugs; empty bodies become valid statements.
+- **`current` in `Arena`** self-refers (`Arena *current`) because with chaining the arena is
+  a linked list of blocks and `current` = "which block I'm bumping into now". `ArenaAlloc`
+  sets `current = arena`; an overflow push allocates a new block and repoints it. In our
+  minimal single-block version it stays self-referential (kept for chaining-compat).
+- **Arenas are not a raw `void *` block**: the same allocation begins with the `Arena` header
+  struct, then the free bump region. `ArenaPush` returns `base + pos` and advances `pos`.
+  Ryan reserves 128 bytes of header (`ARENA_HEADER_SIZE`, `base_arena.h:10,45`) + a
+  `StaticAssert`; we use `sizeof(Arena)` (note the TODO).
+- **C11 anonymous structs** are used in `Vec4F32` (both `{x,y,z,w}` and `{r,g,b,a}` views)
+  — valid under gcc default.
+
+---
+
+## 5. Current file state (as of last read)
+
+```
+src/
+  base/base_core.h            # DONE: types, Corner, Vec2F32, Vec4F32, Rng2F32, array/memory
+                              #   wrappers, AlignPow2, AlignOf, Min/Max, KB/MB/GB/TB
+  base/base_arena.h           # WIP DRAFT — BROKEN, see issues in §7, no .c yet
+  linux_main.c                # WIP MID-MIGRATION — old X11 platform + new rects path (see §7)
+  os/os_core.h                # DONE (locked)
+  renderer/renderer.h         # DONE (locked)
+  renderer/software_renderer.h# mostly empty (just #includes renderer.h)
+  renderer/software_renderer.c# STUB bodies {} — need real implementation (§8)
+  app.h / app.c               # DONE: builds rect list, returns count (3 test rects)
+```
+
+### Locked interfaces
+
+`src/os/os_core.h` — the OS boundary (the only things renderer may borrow from OS):
+```c
+typedef struct OS_Handle OS_Handle;
+struct OS_Handle { u64 u64[1]; };
+
+OS_Handle OS_HandleFromPointer(void *p);
+void *OS_Reserve(u64 bytes);           // give the renderer virtual memory (calloc for now)
+void   OS_Commit(void *ptr, u64 bytes);// make reserved pages real (no-op with calloc)
+void   OS_PresentPixels(OS_Handle window, void *pixels, i32 width, i32 height);
+```
+
+`src/renderer/renderer.h` — the contract (no pixels, no backbuffer):
+```c
+typedef union R_Handle R_Handle;
+union R_Handle { u64 u64[4]; };
+
+typedef struct R_Rect2DInst R_Rect2DInst;
+struct R_Rect2DInst {
+    Rng2F32  dst_rect;
+    Vec4F32  colors[Corner_COUNT];     // one per corner (gradient later; all equal now)
+    f32      corner_radii[Corner_COUNT];
+    f32      softness;                 // the "fuzzy edge" amount
+    f32      border_thickness;         // >0 → draw outline instead of fill
+};
+
+R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height);
+void     R_WindowUnequip(OS_Handle window, R_Handle equip);
+void     R_BeginFrame(void);
+void     R_EndFrame(void);
+void     R_WindowStart(R_Handle equip, i32 width, i32 height);   // resolution change / resize
+void     R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count);
+void     R_WindowFinish(R_Handle equip);
+```
+
+`src/app.h` / `app.c` — app describes rects, never touches pixels:
+```c
+i32 app_update_and_render(R_Rect2DInst *rects, i32 max_rects, i32 width, i32 height);
+```
+Current scene (`app.c`): rect 0 = full-screen dark background; rect 1 = big rounded fuzzy
+orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
+(border_thickness 4, corner 10). Each rect sets all 4 corner colors equal and guards on
+`count < max_rects`.
+
+---
+
+## 6. Decisions locked
+
+1. **Follow Ryan's `ui → draw → render` layering.** No render-command enum; typed instance
+   structs in typed batches/buckets.
+2. **Software renderer first**, then later a **GPU backend behind the same `renderer.h`**.
+3. **Equip-style render API** — renderer owns its framebuffer; contract stays backend-agnostic.
+4. **Pixels owned by the renderer** (Ryan-real). OS loans only window identity + memory;
+   present is backend-internal (software: `OS_PresentPixels`).
+5. **One state struct, no loose statics** — future-proof for multi-window (per-window
+   equip structs + handles) and multithreading (device global + mutex, per-thread
+   `_Thread_local` contexts, Ryan's `per_thread D_TCTX *d_thread_ctx` pattern, `draw.c:9-194`).
+6. **Arena: minimal single-block for now** (no chaining/paging yet) — porting decision, see §8.
+7. **`app_update_and_render` keeps `(rects, max_rects, w, h)`** (option "A"): caller hands a
+   fixed-capacity array pulled from the arena per frame (e.g. 256). Growable-batch trick
+   (`R_BatchListPush`) comes later with the draw layer.
+8. **NO auto-clear in the renderer.** `R_WindowFinish` only draws what's submitted. The
+   full-screen background rect is explicit (rect 0). Rationale: if we cleared, a broken/missing
+   UI element would be indistinguishable from the clear backdrop. Every pixel on screen is
+   accountable to a rect we pushed.
+
+---
+
+## 7. Current WIP problems to fix before continuing
+
+### `src/base/base_arena.h` — draft, broken
+Current draft:
+```c
+typedef struct Arena Arena;
+struct Arena {};                        // empty!
+
+Arena ArenaAlloc(u32 reserve, u32 commit);     // returns by VALUE — should be Arena*
+void  ArenaRelease(Arena *arena);
+void  ArenaPush(Arena *a, u32 size, u32 align);// returns void — should be void*
+void  ArenaPushNonZero(Arena *a, u32 size, u32 align);
+void  ArenaPos(Arena *a, u32 size, u32 align); // bogus params — ArenaPos takes NO args
+void  ArenaPopTo(Arena *a, u32 place);
+```
+Problems: empty struct; `ArenaAlloc` by value; `ArenaPush` returns nothing (must return the
+pushed pointer); `ArenaPos` has nonsense params; `ArenaClear`, `PushArray`, `Temp`/`TempEnd`,
+`ArenaPushZero`, sizes as `u32` (should be `u64`). There is **no `base_arena.c`** yet, and the
+arena is not yet backed by `OS_Reserve`/`OS_Commit`.
+
+### `src/linux_main.c` — mid-migration
+- `#include "app.c"` at top; frame loop now builds `R_Rect2DInst rects[256]` and calls
+  `app_update_and_render(...)` but **never calls `R_WindowSubmit`/`R_WindowFinish`, never
+  blits**, and ignores the returned count. Nothing is shown.
+- Old `PlatformBackbuffer`, `malloc`-backed `resize_backbuffer`, `blit_backbuffer` still
+  present but the blit is no longer called from the loop (dead vestiges of the old
+  gradient path).
+- OS functions (`OS_HandleFromPointer`, `OS_Reserve`, `OS_Commit`, `OS_PresentPixels`) are
+  **not implemented yet**.
+- `GB/TB` macros in `base_core.h:89-90` are wrong (`GB` uses `MB(X)` correctly, but `TB`
+  references itself via `TB(X)` — the `#define TB(X) ((u64)1024 * (u64)TB(X))` is
+  self-referential/undefined; also `KB`/`MB`/`GB`/`TB` shadow libc `KB` etc. — verify or fix).
+- `PlatformWindow` has no `GC gc` field yet (needed by `OS_PresentPixels`).
+
+---
+
+## 8. Locked plan — next work
+
+### Step A. Finish the arena (minimal, Ryan-shaped)
+
+1. **`base_core.h` already has** `AlignPow2`, `AlignOf`, memory wrappers — done. Fix the
+   `TB` macro self-reference and the `KB/MB/GB/TB` naming/shadowing if desired.
+2. **`src/base/base_arena.h`** — corrected API:
+   ```c
+   typedef struct Arena Arena;
+   struct Arena {
+       Arena *current;   // self-ref; future: chain head ("which block am I in")
+       u64 pos;          // current bump offset
+       u64 cmt;          // committed offset (future paging)
+       u64 res;          // total reserved size
+   };
+
+   Arena *ArenaAlloc(u64 reserve_size, u64 commit_size);
+   void   ArenaRelease(Arena *a);
+   void  *ArenaPush(Arena *a, u64 size, u64 align);        // returns bumped pointer
+   void  *ArenaPushZero(Arena *a, u64 size, u64 align);
+   u64    ArenaPos(Arena *a);
+   void   ArenaPopTo(Arena *a, u64 pos);
+   void   ArenaClear(Arena *a);                            // = reset pos to sizeof(Arena)
+
+   typedef struct { Arena *arena; u64 pos; } Temp;
+   Temp   TempBegin(Arena *a);
+   void   TempEnd(Temp t);
+
+   #define PushArray(a, T, c) (T *)ArenaPushZero((a), sizeof(T)*(c), AlignOf(T))
+   ```
+   `// TODO(chain)` and `// TODO(paging)` noted.
+3. **`src/base/base_arena.c`** (~70 lines):
+   - `ArenaAlloc`: `OS_Reserve(reserve_size)` aligned + `OS_Commit(base, commit_size)`;
+     fill header `{ current = itself, pos = sizeof(Arena), cmt, res }`.
+   - `ArenaPush`: `pos = AlignPow2(a->pos, align); result = (u8*)a + pos; a->pos = pos + size;`
+     (no commit branch, no chain yet).
+   - `ArenaClear` = `ArenaPopTo(a, sizeof(Arena))`. `ArenaRelease` = no-op until
+     `// TODO(OS_Release)`.
+   - Imports `os_core.h` (arena is backed by OS memory, exactly like Ryan
+     `base_arena.c:35-37`). With the `calloc`-based `OS_Reserve`, "commit" is a no-op, but the
+     code path is identical to Ryan's, so when `OS_Reserve` becomes real mmap reserve/commit,
+     the arena doesn't change.
+
+4. Note: arena's real payoff in this codebase = per-frame scratch: clear wholesale each
+   frame, no per-item frees; later hosts the D_ layer buckets + UI temp data.
+
+### Step B. Real `software_renderer.c` bodies
+
+- Per-window equipment struct `R_SoftwareWindow { OS_Handle window; void *pixels; i32 width, height; R_Rect2DInst *rects; i32 rect_count; }`.
+- State kept in one `// TODO`-clean struct — no loose statics.
+- `R_WindowEquip`: allocate the equip struct AND the `w*h*4` pixel buffer via
+  `OS_Reserve`/`OS_Commit`; `handle.u64[0] = (u64)eqp`; return handle.
+- `R_WindowStart`: on size change, re-allocate buffer (`// TODO: leaks old until OS_Release`).
+- `R_WindowSubmit`: store `rects` + `rect_count` on the equip.
+- `R_WindowFinish` — the actual renderer: **no clear**; for each rect, for each pixel in the
+  clamped bbox: rounded corners via the 4 `corner_radii`; fuzzy edge via `softness` fade;
+  `border_thickness > 0` → outline only; blend over buffer as `u32` in `0xAARRGGBB`
+  (matches X11 masks); corner colors treated equal for now (`colors[0]`,
+  `// TODO(gradient)`). Then `OS_PresentPixels(window, pixels, w, h)`.
+- `R_BeginFrame`/`R_EndFrame`/`R_WindowUnequip`: `// TODO` no-ops for now.
+
+### Step C. Finish `linux_main.c` (OS impls + wiring)
+
+- Implement `OS_HandleFromPointer` (stuff pointer into `u64[0]`), `OS_Reserve`
+  (`// TODO(arena): real mmap reserve/commit` — use `calloc` for now), `OS_Commit` (no-op),
+  `OS_PresentPixels` (= old `blit_backbuffer` building an `XImage` from the renderer's pixels).
+- Delete `PlatformBackbuffer` + malloc path; add `GC gc` to `PlatformWindow`.
+- Per-frame: `ArenaClear(frame_arena)`, `rects = PushArray(frame_arena, R_Rect2DInst, 256)`,
+  `count = app_update_and_render(...)`, then
+  `R_BeginFrame → R_WindowSubmit(eqp, rects, count) → R_WindowFinish(eqp) → R_EndFrame`.
+- All `.c` files `#include`d into `linux_main.c` (single TU); `build.sh` unchanged.
+- **Definition of done for this phase:** the window shows the rounded, fuzzy orange panel
+  and the outlined box (rescaling on resize works).
+
+### Step D. Then (future sessions, in order)
+
+1. **`draw/` layer** (`D_` commands writing typed instances into an arena bucket +
+   clip/transform/transparency stacks) — this is where `D_Rect2D`'s boilerplate in `app.c`
+   gets replaced by one macro call.
+2. **Growable-batch trick** (`R_BatchListPush`, `render_core.c:86-124`) so arrays grow in an
+   arena instead of fixed caps.
+3. **`ui/` layer port** — `ui_draw.c` in `root_basic` is already written against `D_*`;
+   wire it once the draw layer exists.
+4. **Hardware backend** behind the same `renderer.h` — swap implementation, keep contract.
+5. **OS/platform abstraction** — eventually ditch the raw `linux_main.c` approach for a real
+   `os/` layer (window, events, input, memory, presentation), mirroring
+   `root_basic/code/os/`. This is exactly what the software renderer's needs
+   (`OS_Reserve/Commit`, `OS_Handle`, `OS_PresentPixels`) were designed to force.
+6. **Arena upgrades when `OS_Reserve` becomes real mmap reserve/commit:** activate the lazy
+   page-commit branch (`current->cmt < pos_pst`, `base_arena.c:129-139`), arena chaining
+   (`base_arena.c:104-127`), `OS_Release`/`ArenaRelease`, and eventually
+   `_Thread_local` per-thread scratch arenas (`ThreadCtx.scratch_arenas`, `base_thread_ctx.c`)
+   + `ScratchBegin/End` vs persistent arena conflicts.
+
+---
+
+## 9. Collected TODOs from the session
+
+- `// TODO(arena)`: rects come from `PushArray(frame_arena, …)` per frame (was a stack array).
+- `// TODO(chain)`: single-block arena → linked-block chaining.
+- `// TODO(paging)`: commit-tracking branch in `ArenaPush` (real once `OS_Reserve` is mmap).
+- `// TODO(OS_Release)`: arena/pixel-buffer release — needs a real OS release of memory.
+- `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
+- `// TODO: ditch libc` (`<err.h>`, `<stdio.h>`, `<stdlib.h>`, `<string.h>` deps in base/linux).
+- Fix `TB`/`KB/MB/GB` macros in `base_core.h` (self-referential `TB`, name shadowing).
+- `notes.txt` (project root): X11 entrypoint / opaque-handles question, X11 root-window-vs-one
+  window question, reference video on X11.
+
+---
+
+## 10. Q&A archive (short answers we landed on)
+
+- **Does Ryan define rendering like my enum-command list?** No. Typed instances + batches +
+  passes; backend-agnostic `R_*` API.
+- **How does UI use the renderer?** UI → `D_` draw commands → typed `R_*Inst` in arena
+  buckets → backend rasterizes (CPU today, GPU later).
+- **`R_Handle` why `u64[4]` not `u64[2]`?** 256-bit token, one slot used (pointer); sized so a
+  future backend's window/texture/buffer ids fit and the public type never changes. (`OS_Handle`
+  is `u64[1]` because OS truly needs only a pointer.)
+- **Does `void *pixels` lock us to software?** Yes — that's why it's banned from `renderer.h`;
+  renderer owns its framebuffer; present is backend-internal.
+- **Do statics break multithreading?** Yes. Ryan: per-window heap structs + handle; one shared
+  device global guarded by a mutex; per-thread state in `_Thread_local` contexts.
+- **How to allocate rects without malloc?** Arenas (one region wiped per frame). Started now.
+- **`AlignPow2`?** Round up to a power-of-two multiple, for alignment.
+- **Is the arena just a `void*` block?** No — the `Arena` header lives at the front of the
+  same allocation, followed by the bump region.
