@@ -1,7 +1,7 @@
 #ifndef APP_H
 #define APP_H
 
-#include "base/base.h"
+#include "base/base_core.h"
 
 typedef struct {
 	void *pixels;
