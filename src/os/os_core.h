@@ -1,0 +1,16 @@
+#ifndef OS_CORE_H
+#define OS_CORE_H
+
+#include "../base/base_core.h"
+
+typedef struct OS_Handle OS_Handle;
+struct OS_Handle {
+	u64 u64[1];
+};
+
+OS_Handle OS_HandleFromPointer(void *p);
+void *OS_Reserve(u64 bytes);
+void OS_Commit(void *ptr, u64 bytes);
+void OS_PresentPixels(OS_Handle window, void *pixels, i32 width, i32 height);
+
+#endif
