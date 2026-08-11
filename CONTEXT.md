@@ -150,10 +150,10 @@ src/
   linux_main.c                # WIP MID-MIGRATION — old X11 platform + new rects path (see §7)
   os/os_core.h                # DONE (locked; now also declares OS_Release)
   renderer/renderer.h         # DONE (locked; LEAN: includes only base_core.h + os_core.h,
-                              #   NO arena include — see Step B note)
+                              #   NO arena include — the impl .c self-includes it, Step B)
   renderer/software_renderer.h# mostly empty (just #includes renderer.h)
-  renderer/software_renderer.c# PARTIAL (§8 Step B): equip/unequip done; start buggy;
-                              #   submit/finish stubs — compile broken (missing arena include)
+  renderer/software_renderer.c# PARTIAL (§8 Step B): equip/unequip/start/submit DONE;
+                              #   finish = skeleton only (loop + present; pixel loop pending)
   app.h / app.c               # DONE: builds rect list, returns count (3 test rects)
 ```
 
@@ -310,40 +310,51 @@ function — re-add when upgrading (Step D).
    frame (pos-reset, no memset — which is why pushes zero), no per-item frees; later hosts
    the D_ layer buckets + UI temp data.
 
-### Step B. Real `software_renderer.c` bodies — **PARTIAL (2026-08-11)**
+### Step B. Real `software_renderer.c` bodies — **ALMOST DONE (2026-08-11)**
 
 DONE:
 - Per-window struct `R_SoftwareWindow { OS_Handle window; Arena *arena; u32 *pixels;
-  i32 width, height; R_Rect2DInst *rects; i32 rect_count; }`. The struct carries its OWN
-  arena (it's an interior pointer — `ArenaRelease` needs the block base, so we keep it).
-  Pixel buffer stays `OS_Reserve`d, NOT arena-backed.
+  i32 width, height; R_Rect2DInst *rects; i32 rect_count; }`. Carries its OWN arena
+  (interior pointer — `ArenaRelease` needs the block base). Pixel buffer stays
+  `OS_Reserve`d, NOT arena-backed.
 - `R_WindowEquip`: equip struct = `ArenaAlloc(sizeof(R_SoftwareWindow), …)` + `PushStruct`
   (user decision: arena, not `OS_Reserve`); pixel buffer = `OS_Reserve`/`OS_Commit` with
-  `(u64)width * (u64)height * sizeof(u32)` — cast each operand BEFORE multiplying, else
-  `i32` overflow (fixed); `handle.u64[0] = (u64)eqp`; return handle.
+  `(u64)width * (u64)height * sizeof(u32)` — cast each operand BEFORE multiplying (i32
+  overflow); `handle.u64[0] = (u64)eqp`.
 - `R_WindowUnequip`: `OS_Release(eqp->pixels, …)` + `ArenaRelease(eqp->arena)` — real, no
-  leaks. (Unused `window` param is fine, see §4 `-Wall` note.)
-- Helper `internal_fn R_SoftwareWindowFromHandle(R_Handle)` decodes the pointer.
+  leaks. (Unused `window` param fine, §4.)
+- `R_WindowStart`: release old → reserve/commit new → `Assert(pixels != NULL)` → store
+  `pixels/width/height` — use-after-free fixed. Nit left: releases OLD before reserving
+  NEW; reserve-first is the safer habit (cosmetic, skip).
+- `R_WindowSubmit`: stores `rects` + `rect_count` — borrowed pointer, valid only until the
+  caller's next `ArenaClear`; Finish must consume it in the same frame (the contract).
+- `R_WindowFinish`: SKELETON only — decode, `for` over rects, `OS_PresentPixels` at the
+  end. Compiles with one expected warning: unused `rect` (vanishes when the pixel loop
+  lands).
+- Self-include layering LOCKED: `software_renderer.c:3` = `#include
+  "../base/base_arena.h"`; `renderer.h` stays lean (only base_core.h + os_core.h).
 
-STILL OPEN:
-- **Compile is BROKEN**: `software_renderer.c` includes only `renderer.h`, which no longer
-  pulls the arena (user removed it — correct!). Fix: self-include
-  `#include "../base/base_arena.h"` in the `.c` (our unity/LSP convention, §2).
-- **Layering lesson (locked)**: `renderer.h` (the contract) must NOT include
-  `base_arena.h` — the public API references no arenas. Keep contract headers lean;
-  implementation `.c` files pull their own deps.
-- **`R_WindowStart` bug**: releases the old buffer, reserves a new one, but never stores it
-  → `pixels/width/height` stay stale = use-after-free on resize. Also: reserve the NEW
-  buffer BEFORE releasing the old (if reserve fails, the window still has a buffer).
-- `R_WindowSubmit`: store `rects` + `rect_count` on the equip. Rects are BORROWED from the
-  caller's frame arena — valid only until the next `ArenaClear`, so `R_WindowFinish` must
-  consume them in the same frame (that's the contract).
-- `R_WindowFinish` — the actual renderer: **no clear**; for each rect, for each pixel in the
-  clamped bbox: rounded corners via the 4 `corner_radii`; fuzzy edge via `softness` fade;
-  `border_thickness > 0` → outline only; blend over buffer as `u32` in `0xAARRGGBB`
-  (matches X11 masks); corner colors treated equal for now (`colors[0]`,
-  `// TODO(gradient)`). Then `OS_PresentPixels(window, pixels, w, h)`.
-- `R_BeginFrame`/`R_EndFrame`: `// TODO` no-ops for now.
+REMAINING — the per-pixel rasterizer (the plan, next session):
+1. Per rect, compute integer pixel bounds from `dst_rect`, clamped to `[0, width)` ×
+   `[0, height)`; skip rect if empty (off-screen guard).
+2. Per pixel: `p = (x + 0.5, y + 0.5) - rect_center` (pixel CENTER — integers cover
+   [x, x+1)). Half-extents `b`, radius `r`: `q = abs(p) - b + r`, then the SDF:
+   `d = length(max(q, 0)) + min(max(q.x, q.y), 0) - r` (Inigo Quilez `sdRoundBox`).
+   d < 0 = inside; |d| = pixel-distance to the edge.
+3. Coverage from `softness` (orange panel = 2 px): `cover = clamp(0.5 - d/softness, 0, 1)`
+   — d=0 → 0.5 (translucent edge), d=-1 → 1 solid, outside → 0. If `softness <= 0`:
+   hard edge, `d < 0 ? 1 : 0`.
+4. Border ring (`border_thickness > 0`, outlined box = 4): second SDF for a rect shrunk
+   by `border_thickness` (half-extents AND radius minus it); final =
+   `cover_outer - cover_inner` (fuzzy outside, hard inside).
+5. Blend src-over, buffer is opaque: `out = src * src_a + dst * (1 - src_a)` per channel,
+   `src_a = cover * colors[0].a`. Pack `0xAARRGGBB` u32 with 0xFF alpha (X11 masks).
+   `colors[0]` only, `// TODO(gradient)`.
+6. `R_BeginFrame`/`R_EndFrame`: `// TODO` no-ops for now.
+
+Tools available: `Min`/`Max` in `base_core.h`; all math stays f32 until the final u32
+pack. Rasterizer DONE = then Step C (`linux_main.c` OS impls + wiring; definition of
+done: orange panel + outlined box render, survives resize).
 
 ### Step C. Finish `linux_main.c` (OS impls + wiring)
 
@@ -388,12 +399,12 @@ STILL OPEN:
 - `// TODO(paging)`: commit-tracking branch in `ArenaPush` (marker dropped, see above).
 - `// TODO(OS_Release)`: **DONE in `os_core.h` + `base_arena.c`** — `linux_main.c` still
   needs to implement it (`free(ptr)`, munmap-ready signature).
-- `// TODO(renderer)`: `software_renderer.c` self-include `base_arena.h` (compile broken —
-  renderer.h no longer pulls the arena, correct layering).
-- `// TODO(renderer)`: `R_WindowStart` — store the new buffer (`pixels/width/height`) and
-  reserve BEFORE releasing the old (resize currently = use-after-free).
-- `// TODO(reserve)`: `Assert(pixels != NULL)` after `OS_Reserve` (NULL = failure, calloc
-  semantics; fatal — no graceful path).
+- `// TODO(renderer)`: **DONE** — `software_renderer.c` self-includes `base_arena.h`
+  (line 3); renderer.h stays lean; compiles clean.
+- `// TODO(renderer)`: **DONE** — `R_WindowStart` stores the new buffer; `Assert` added.
+- `// TODO(rasterizer)`: `R_WindowFinish` per-pixel SDF loop — full plan in §8 Step B.
+- `// TODO(reserve)`: `R_WindowEquip` lacks `Assert(pixels != NULL)` (add to match
+  `R_WindowStart`); NULL = failure, calloc semantics — fatal, no graceful path.
 - `// TODO(mmap)`: `OS_Reserve`/`OS_Commit`/`OS_Release` become real mmap reserve/commit/
   munmap instead of calloc/free.
 - `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
