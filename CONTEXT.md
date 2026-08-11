@@ -136,13 +136,14 @@ UI_EndFrame → D_EndFrame → R_EndFrame
 ```
 src/
   base/base_core.h            # DONE: types, Corner, Vec2F32, Vec4F32, Rng2F32, array/memory
-                              #   wrappers, AlignPow2, AlignOf, Min/Max, KB/MB/GB/TB
-  base/base_arena.h           # WIP DRAFT — BROKEN, see issues in §7, no .c yet
+                              #   wrappers, AlignPow2, AlignOf, Min/Max, KB/MB/GB/TB (TB fixed)
+  base/base_arena.h           # DONE: Arena + Temp, arena API (deviation: zero-by-default push, §6.9)
+  base/base_arena.c           # DONE: ~50 lines, backed by OS_Reserve/Commit/Release (§8 Step A)
   linux_main.c                # WIP MID-MIGRATION — old X11 platform + new rects path (see §7)
-  os/os_core.h                # DONE (locked)
+  os/os_core.h                # DONE (locked; now also declares OS_Release)
   renderer/renderer.h         # DONE (locked)
   renderer/software_renderer.h# mostly empty (just #includes renderer.h)
-  renderer/software_renderer.c# STUB bodies {} — need real implementation (§8)
+  renderer/software_renderer.c# STUB bodies {} — need real implementation (§8 Step B)
   app.h / app.c               # DONE: builds rect list, returns count (3 test rects)
 ```
 
@@ -156,6 +157,7 @@ struct OS_Handle { u64 u64[1]; };
 OS_Handle OS_HandleFromPointer(void *p);
 void *OS_Reserve(u64 bytes);           // give the renderer virtual memory (calloc for now)
 void   OS_Commit(void *ptr, u64 bytes);// make reserved pages real (no-op with calloc)
+void   OS_Release(void *ptr, u64 bytes);// free(ptr) today; // TODO(mmap): munmap(ptr, bytes)
 void   OS_PresentPixels(OS_Handle window, void *pixels, i32 width, i32 height);
 ```
 
@@ -212,28 +214,23 @@ orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
    full-screen background rect is explicit (rect 0). Rationale: if we cleared, a broken/missing
    UI element would be indistinguishable from the clear backdrop. Every pixel on screen is
    accountable to a rect we pushed.
+9. **`ArenaPush` ZEROES by default** (deviation from Ryan). `ArenaPushNonZero` is the raw
+   bump. Why: `ArenaClear` is a pos-reset, not a memset, so zeroing on push is what makes
+   per-frame scratch deterministic — and in dev builds, zeroed memory is easier to debug
+   than stale garbage. Cost: every push pays a memset (fine now). **Revisit when porting
+   `draw.c`**: Ryan's `ArenaPush` means "raw" and hot batch loops expect it — flip semantics
+   then (fast path `PushArrayNoZero`, zeroing opt-in) or keep and translate carefully.
 
 ---
 
 ## 7. Current WIP problems to fix before continuing
 
-### `src/base/base_arena.h` — draft, broken
-Current draft:
-```c
-typedef struct Arena Arena;
-struct Arena {};                        // empty!
-
-Arena ArenaAlloc(u32 reserve, u32 commit);     // returns by VALUE — should be Arena*
-void  ArenaRelease(Arena *arena);
-void  ArenaPush(Arena *a, u32 size, u32 align);// returns void — should be void*
-void  ArenaPushNonZero(Arena *a, u32 size, u32 align);
-void  ArenaPos(Arena *a, u32 size, u32 align); // bogus params — ArenaPos takes NO args
-void  ArenaPopTo(Arena *a, u32 place);
-```
-Problems: empty struct; `ArenaAlloc` by value; `ArenaPush` returns nothing (must return the
-pushed pointer); `ArenaPos` has nonsense params; `ArenaClear`, `PushArray`, `Temp`/`TempEnd`,
-`ArenaPushZero`, sizes as `u32` (should be `u64`). There is **no `base_arena.c`** yet, and the
-arena is not yet backed by `OS_Reserve`/`OS_Commit`.
+### Arena — DONE (see §8 Step A for the final API + deviations)
+`base_arena.h` / `base_arena.c` are complete and compile clean with `-Wall`
+(verified via `gcc -g -Wall -fsyntax-only src/base/base_arena.c`). Remaining
+cosmetics: field typo `commited` → `committed` (not yet fixed), and the
+`// TODO(chain)` / `// TODO(paging)` markers were dropped from the bump
+function — re-add when upgrading (Step D).
 
 ### `src/linux_main.c` — mid-migration
 - `#include "app.c"` at top; frame loop now builds `R_Rect2DInst rects[256]` and calls
@@ -242,60 +239,62 @@ arena is not yet backed by `OS_Reserve`/`OS_Commit`.
 - Old `PlatformBackbuffer`, `malloc`-backed `resize_backbuffer`, `blit_backbuffer` still
   present but the blit is no longer called from the loop (dead vestiges of the old
   gradient path).
-- OS functions (`OS_HandleFromPointer`, `OS_Reserve`, `OS_Commit`, `OS_PresentPixels`) are
-  **not implemented yet**.
-- `GB/TB` macros in `base_core.h:89-90` are wrong (`GB` uses `MB(X)` correctly, but `TB`
-  references itself via `TB(X)` — the `#define TB(X) ((u64)1024 * (u64)TB(X))` is
-  self-referential/undefined; also `KB`/`MB`/`GB`/`TB` shadow libc `KB` etc. — verify or fix).
+- OS functions are **not implemented yet**: `OS_HandleFromPointer`, `OS_Reserve`
+  (calloc), `OS_Commit` (no-op), **`OS_Release` (`free`)** — newly added to
+  `os_core.h`, required by `ArenaRelease` — and `OS_PresentPixels`.
 - `PlatformWindow` has no `GC gc` field yet (needed by `OS_PresentPixels`).
 
 ---
 
 ## 8. Locked plan — next work
 
-### Step A. Finish the arena (minimal, Ryan-shaped)
+### Step A. Finish the arena (minimal, Ryan-shaped) — **DONE**
 
-1. **`base_core.h` already has** `AlignPow2`, `AlignOf`, memory wrappers — done. Fix the
-   `TB` macro self-reference and the `KB/MB/GB/TB` naming/shadowing if desired.
-2. **`src/base/base_arena.h`** — corrected API:
+1. `base_core.h` `TB` macro fixed: `#define TB(X) ((u64)1024 * (u64)GB(X))`.
+   Names kept (`KB/MB/GB/TB`); shadowing not a live problem.
+2. **`src/base/base_arena.h`** — final API (with deviations, §6.9):
    ```c
    typedef struct Arena Arena;
    struct Arena {
        Arena *current;   // self-ref; future: chain head ("which block am I in")
-       u64 pos;          // current bump offset
-       u64 cmt;          // committed offset (future paging)
-       u64 res;          // total reserved size
+       u64 offset;       // current bump offset          (was: pos)
+       u64 commited;     // committed offset             (typo; should be "committed")
+       u64 reserved;     // total reserved size
    };
 
    Arena *ArenaAlloc(u64 reserve_size, u64 commit_size);
-   void   ArenaRelease(Arena *a);
-   void  *ArenaPush(Arena *a, u64 size, u64 align);        // returns bumped pointer
-   void  *ArenaPushZero(Arena *a, u64 size, u64 align);
-   u64    ArenaPos(Arena *a);
-   void   ArenaPopTo(Arena *a, u64 pos);
-   void   ArenaClear(Arena *a);                            // = reset pos to sizeof(Arena)
+   void   ArenaRelease(Arena *arena);
+   void  *ArenaPush(Arena *arena, u64 size, u64 align);        // ZEROES by default
+   void  *ArenaPushNonZero(Arena *arena, u64 size, u64 align); // raw bump (Ryan's ArenaPush)
+   u64    ArenaOffset(Arena *arena);                           // (was: ArenaPos)
+   void   ArenaPopTo(Arena *arena, u64 offset);
+   void   ArenaClear(Arena *arena);                            // = reset offset to sizeof(Arena)
 
-   typedef struct { Arena *arena; u64 pos; } Temp;
-   Temp   TempBegin(Arena *a);
-   void   TempEnd(Temp t);
+   typedef struct { Arena *arena; u64 original_offset; } Temp;
+   Temp   TempBegin(Arena *arena);
+   void   TempEnd(Temp temp);                                  // by value, Ryan-style
 
-   #define PushArray(a, T, c) (T *)ArenaPushZero((a), sizeof(T)*(c), AlignOf(T))
+   #define PushArray(a, T, c) (T *)ArenaPush((a), sizeof(T) * (c), AlignOf(T))
    ```
-   `// TODO(chain)` and `// TODO(paging)` noted.
-3. **`src/base/base_arena.c`** (~70 lines):
-   - `ArenaAlloc`: `OS_Reserve(reserve_size)` aligned + `OS_Commit(base, commit_size)`;
-     fill header `{ current = itself, pos = sizeof(Arena), cmt, res }`.
-   - `ArenaPush`: `pos = AlignPow2(a->pos, align); result = (u8*)a + pos; a->pos = pos + size;`
-     (no commit branch, no chain yet).
-   - `ArenaClear` = `ArenaPopTo(a, sizeof(Arena))`. `ArenaRelease` = no-op until
-     `// TODO(OS_Release)`.
+   Caller contract: `commit_size <= reserve_size` (unchecked, by convention).
+3. **`src/base/base_arena.c`** (~50 lines):
+   - `ArenaAlloc`: `OS_Reserve` + `OS_Commit`, header filled
+     `{ current = itself, offset = sizeof(Arena), commited, reserved }`.
+   - `ArenaPushNonZero`: `offset = AlignPow2(arena->offset, align); result = (u8*)arena + offset;
+     arena->offset = offset + size;` (no commit branch, no chain — marker comments dropped,
+     re-add in Step D).
+   - `ArenaPush` = `ArenaPushNonZero` + `MemoryZero` (user decision, see §6.9).
+   - `ArenaClear` = `ArenaPopTo(a, sizeof(Arena))` (clamped at `sizeof(Arena)`).
+   - `ArenaRelease` is **REAL**: `OS_Release((void *)arena, arena->reserved)` — the
+     `OS_Release` primitive was added to `os_core.h` for this (munmap-ready signature).
    - Imports `os_core.h` (arena is backed by OS memory, exactly like Ryan
      `base_arena.c:35-37`). With the `calloc`-based `OS_Reserve`, "commit" is a no-op, but the
      code path is identical to Ryan's, so when `OS_Reserve` becomes real mmap reserve/commit,
      the arena doesn't change.
 
 4. Note: arena's real payoff in this codebase = per-frame scratch: clear wholesale each
-   frame, no per-item frees; later hosts the D_ layer buckets + UI temp data.
+   frame (pos-reset, no memset — which is why pushes zero), no per-item frees; later hosts
+   the D_ layer buckets + UI temp data.
 
 ### Step B. Real `software_renderer.c` bodies
 
@@ -350,12 +349,16 @@ arena is not yet backed by `OS_Reserve`/`OS_Commit`.
 ## 9. Collected TODOs from the session
 
 - `// TODO(arena)`: rects come from `PushArray(frame_arena, …)` per frame (was a stack array).
-- `// TODO(chain)`: single-block arena → linked-block chaining.
-- `// TODO(paging)`: commit-tracking branch in `ArenaPush` (real once `OS_Reserve` is mmap).
-- `// TODO(OS_Release)`: arena/pixel-buffer release — needs a real OS release of memory.
+- `// TODO(chain)`: single-block arena → linked-block chaining (marker dropped from
+  `ArenaPushNonZero`; re-add when upgrading).
+- `// TODO(paging)`: commit-tracking branch in `ArenaPush` (marker dropped, see above).
+- `// TODO(OS_Release)`: **DONE in `os_core.h` + `base_arena.c`** — `linux_main.c` still
+  needs to implement it (`free(ptr)`, munmap-ready signature).
+- `// TODO(mmap)`: `OS_Reserve`/`OS_Commit`/`OS_Release` become real mmap reserve/commit/
+  munmap instead of calloc/free.
 - `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
 - `// TODO: ditch libc` (`<err.h>`, `<stdio.h>`, `<stdlib.h>`, `<string.h>` deps in base/linux).
-- Fix `TB`/`KB/MB/GB` macros in `base_core.h` (self-referential `TB`, name shadowing).
+- Cosmetic: field typo `commited` → `committed` in `struct Arena`.
 - `notes.txt` (project root): X11 entrypoint / opaque-handles question, X11 root-window-vs-one
   window question, reference video on X11.
 
