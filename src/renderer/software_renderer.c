@@ -1,5 +1,7 @@
 #include "renderer.h"
 
+#include "../base/base_arena.h"
+
 typedef struct R_SoftwareWindow R_SoftwareWindow;
 struct R_SoftwareWindow {
 	OS_Handle window;
@@ -68,6 +70,11 @@ void R_WindowStart(R_Handle equip, i32 width, i32 height) {
 	sw_window->height = height;
 }
 
-void R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count) {}
+void R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count) {
+	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
+
+	sw_window->rects = rects;
+	sw_window->rect_count = rect_count;
+}
 
 void R_WindowFinish(R_Handle equip) {}
