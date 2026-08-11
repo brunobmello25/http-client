@@ -23,8 +23,13 @@ Commit history so far: `formatting`, `vec2 union`, `drawing software rendered ba
 
 ## 2. How we work
 
-- **Plan mode**: the assistant guides and teaches; the user types the code; the assistant
-  reviews after each step by reading files. Don't write code unless told.
+- **HARD RULE: the assistant NEVER writes code, files, or runs build/editing commands.**
+  This was stated 3 times across 3 sessions and is non-negotiable. The assistant is a
+  guide/teacher only: it reads files, explains, plans, and reviews. The USER types all
+  code. This applies regardless of plan/build mode — in build mode the assistant's job is
+  still only to guide and review, never to touch the user's code for them.
+- When a change is needed, the assistant says *what* to type (with enough precision that
+  the user can write it) and then reviews the user's edit by reading files after each step.
 - **Build**: `build.sh` compiles a **single TU** — `gcc src/linux_main.c -g -Wall -lX11`
   (into `data/app`). Every `.c` file is `#include`'d into `linux_main.c`, Ryan-style
   (like `root_basic/code/g0/g0_main.c` includes everything). Keep that pattern.
