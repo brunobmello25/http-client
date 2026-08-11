@@ -2,7 +2,8 @@
 
 > Session handoff file. Everything we discussed about structuring the renderer, the UI
 > layer, the arena, and the future software→hardware rendering path. Read this to resume
-> where we left off. Last updated: 2026-08-11.
+> where we left off. Last updated: 2026-08-11 — **Step B (rasterizer) is DONE; Step C
+> (`linux_main.c` OS impls + wiring) is next.**
 
 ---
 
@@ -17,7 +18,10 @@ Current pipeline vision:
 - use it to define the **OS/platform abstraction** later,
 - eventually a **hardware (GPU) backend** behind the *same* render API.
 
-Commit history so far: `formatting`, `vec2 union`, `drawing software rendered backbuffer`.
+Commit history so far: `formatting`, `vec2 union`, `drawing software rendered backbuffer`,
+`wip software renderer`, `begin rasterizer`, `add assert`, `window basic stuff done`,
+`wip: rasterizer`, `vec2 operations`, `wrapping up rasterizer`, `rasterizer done i think`
+(latest, f0e16bb).
 
 ---
 
@@ -30,9 +34,11 @@ Commit history so far: `formatting`, `vec2 union`, `drawing software rendered ba
   still only to guide and review, never to touch the user's code for them.
 - When a change is needed, the assistant says *what* to type (with enough precision that
   the user can write it) and then reviews the user's edit by reading files after each step.
-- **Build**: `build.sh` compiles a **single TU** — `gcc src/linux_main.c -g -Wall -lX11`
-  (into `data/app`). Every `.c` file is `#include`'d into `linux_main.c`, Ryan-style
-  (like `root_basic/code/g0/g0_main.c` includes everything). Keep that pattern.
+- **Build**: `build.sh` compiles a **single TU** — `gcc src/linux_main.c -g -Wall -lX11 -lm`
+  (into `data/app`; `-lm` added at Step C — `base_math.c`'s `sqrtf`/`fabsf` and the
+  rasterizer's `floorf`/`ceilf` need libm). Every `.c` file is `#include`'d into
+  `linux_main.c`, Ryan-style (like `root_basic/code/g0/g0_main.c` includes everything).
+  Keep that pattern.
 - `compile_flags.txt` = `-g -Wall` (synced with the LSP via clangd).
 - Claude-use conventions (from ~/.claude/CLAUDE.md): always add a `Co-Authored-By`
   trailer on commits/PRs; never `git commit --amend` (PRs get squashed); Linear team = `ISP`.
@@ -113,6 +119,10 @@ UI_EndFrame → D_EndFrame → R_EndFrame
 - **`OS_PresentPixels`** is OK: "put a CPU pixel buffer on this window" is an honest OS
   capability; a GPU backend simply uses the swapchain instead. OS may expose several
   presentation primitives. What must stay backend-agnostic is `renderer.h`.
+- **Pixel pack/unpack is impl-private**: `Vec4F32FromPacked`/`PackedFromVec4F32` are
+  `internal_fn`s in `software_renderer.c`, NOT in `renderer.h` — the `0xAARRGGBB` layout is
+  a software detail; a GPU backend never unpacks a u32. The buffer is opaque (pack alpha
+  always 0xFF; decode sets `.a = 1.0f`); coverage is baked into RGB by the blend.
 - **C gotcha `f()` vs `f(void)`**: in every C standard through C17, `()` means "any
   arguments" (old-style declaration); only C23 treats it as no-args. C++ treats `()` as
   no-args. Use `(void)`. We target gcc default (C17).
@@ -151,22 +161,24 @@ src/
   base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignPow2/AlignOf,
                               #   Min/Max, Clamp (new 2026-08-11), KB/MB/GB/TB. NO vec types anymore
                               #   — they MOVED to base_math.h.
-  base/base_math.h            # NEW 2026-08-11: Vec2F32/Vec4F32/Rng2F32 DEFINED HERE now, plus
-                              #   helpers V2F32, Vec2F32Add, Vec2F32AddF32, Vec2F32Sub,
-                              #   Vec2F32SubF32, Vec2F32Abs, Vec2F32Length
-  base/base_math.c            # NEW 2026-08-11: one-liner impls of the above (V2F32 = (Vec2F32){{x,y}})
+  base/base_math.h            # DONE: Vec2F32/Vec4F32/Rng2F32 DEFINED HERE, plus helpers
+                              #   V2F32/V4F32, Vec2F32Add/AddF32/Sub/SubF32/Abs/Length,
+                              #   Vec4F32Add/Scale (Vec4 helpers added 2026-08-11 for the blend)
+  base/base_math.c            # DONE: one-liner impls of the above
   base/base_arena.h           # DONE: Arena + Temp, arena API (deviation: zero-by-default push, §6.9)
   base/base_arena.c           # DONE: ~50 lines, backed by OS_Reserve/Commit/Release (§8 Step A)
-  linux_main.c                # WIP MID-MIGRATION — old X11 platform + new rects path (see §7).
+  linux_main.c                # UNTOUCHED since last session — still mid-migration (see §7).
                               #   NOTE build.sh compiles app.c → app.so (hot-reload) SEPARATELY;
                               #   linux_main.c gets base_math.c/base_arena.c/software_renderer.c
-                              #   only when Step C wires them in.
+                              #   included when Step C wires them in.
   os/os_core.h                # DONE (locked; declares OS_Handle, Reserve/Commit/Release, PresentPixels)
   renderer/renderer.h         # DONE (locked; LEAN — includes base_core.h + base_math.h + os_core.h,
-                              #   NO arena include — the impl .c self-includes it, Step B)
+                              #   NO arena include — the impl .c self-includes it)
   renderer/software_renderer.h# mostly empty (just #includes renderer.h)
-  renderer/software_renderer.c# ALMOST DONE (§8 Step B): equip/unequip/start/submit DONE + the
-                              #   rasterizer is ~90% typed (see §8 Step B for exact remaining work)
+  renderer/software_renderer.c# DONE (§8 Step B): equip/unequip/start/submit/finish full. Rasterizer
+                              #   complete: SDF rounded rects + softness + border rings + src-over
+                              #   blend + 0xAARRGGBB pack. Impl-private Vec4F32FromPacked/
+                              #   PackedFromVec4F32 live here, NOT in renderer.h.
   app.h / app.c               # DONE: builds rect list, returns count (3 test rects)
 ```
 
@@ -248,14 +260,7 @@ orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
 
 ## 7. Current WIP problems to fix before continuing
 
-### Arena — DONE (see §8 Step A for the final API + deviations)
-`base_arena.h` / `base_arena.c` are complete and compile clean with `-Wall`
-(verified via `gcc -g -Wall -fsyntax-only src/base/base_arena.c`). Remaining
-cosmetics: field typo `commited` → `committed` (not yet fixed), and the
-`// TODO(chain)` / `// TODO(paging)` markers were dropped from the bump
-function — re-add when upgrading (Step D).
-
-### `src/linux_main.c` — mid-migration
+### `src/linux_main.c` — mid-migration (all of this is Step C)
 - `#include "app.c"` at top; frame loop now builds `R_Rect2DInst rects[256]` and calls
   `app_update_and_render(...)` but **never calls `R_WindowSubmit`/`R_WindowFinish`, never
   blits**, and ignores the returned count. Nothing is shown.
@@ -323,7 +328,7 @@ function — re-add when upgrading (Step D).
    frame (pos-reset, no memset — which is why pushes zero), no per-item frees; later hosts
    the D_ layer buckets + UI temp data.
 
-### Step B. Real `software_renderer.c` bodies — **ALMOST DONE (2026-08-11)**
+### Step B. Real `software_renderer.c` bodies — **DONE (2026-08-11)**
 
 DONE:
 - Per-window struct `R_SoftwareWindow { OS_Handle window; Arena *arena; u32 *pixels;
@@ -333,60 +338,76 @@ DONE:
 - `R_WindowEquip`: equip struct = `ArenaAlloc(sizeof(R_SoftwareWindow), …)` + `PushStruct`
   (user decision: arena, not `OS_Reserve`); pixel buffer = `OS_Reserve`/`OS_Commit` with
   `(u64)width * (u64)height * sizeof(u32)` — cast each operand BEFORE multiplying (i32
-  overflow); `handle.u64[0] = (u64)eqp`.
+  overflow); `handle.u64[0] = (u64)eqp`. NOTE: still lacks `Assert(pixels != NULL)`
+  (`// TODO(reserve)` in §9).
 - `R_WindowUnequip`: `OS_Release(eqp->pixels, …)` + `ArenaRelease(eqp->arena)` — real, no
   leaks. (Unused `window` param fine, §4.)
 - `R_WindowStart`: release old → reserve/commit new → `Assert(pixels != NULL)` → store
-  `pixels/width/height` — use-after-free fixed. Nit left: releases OLD before reserving
-  NEW; reserve-first is the safer habit (cosmetic, skip).
+  `pixels/width/height` — use-after-free fixed. User's own comment in code (lines 66-68):
+  releases OLD before reserving NEW; reserve-first is the safer habit (cosmetic,
+  `// TODO(reserve-first)` in §9).
 - `R_WindowSubmit`: stores `rects` + `rect_count` — borrowed pointer, valid only until the
   caller's next `ArenaClear`; Finish must consume it in the same frame (the contract).
-- `R_WindowFinish`: SKELETON only — decode, `for` over rects, `OS_PresentPixels` at the
-  end. Compiles with one expected warning: unused `rect` (vanishes when the pixel loop
-  lands).
 - Self-include layering LOCKED: `software_renderer.c:3` = `#include
   "../base/base_arena.h"`; `renderer.h` stays lean (only base_core.h + os_core.h).
 
-RASTERIZER (2026-08-11) — steps 1–4 typed, blend/pack + border inner still missing:
-1. Per-rect consts DONE (typed in `R_WindowFinish`): `RectCenter`/`RectHalfExtent` (from
-   `Min`/`Max`, `V2F32`), `color = rect->colors[0]`, `radius = rect->corner_radii[Corner_TL]`
-   (all 4 equal today, `// TODO(gradient)`), `softness`, `border_thickness`.
-2. Pixel bounds DONE: integer `dst_rect` clamped to `[0, width)` × `[0, height)`; skip
-   rect if empty (off-screen guard).
-3. Per pixel DONE: `p = (x + 0.5, y + 0.5) - center` (pixel CENTER — integers cover
-   [x, x+1)). Then `q = abs(p) - half + radius` and the SDF:
+RASTERIZER — COMPLETE (all 7 steps of the plan, in `R_WindowFinish`):
+1. Per-rect consts: `half`/`center` from `dst_rect` min/max (V2F32), `color = colors[0]`,
+   `radius = corner_radii[0]` (all 4 equal today, `// TODO(gradient)`), `softness`,
+   `border_thickness`.
+2. Pixel bounds: integer `dst_rect` clamped to `[0, width)` × `[0, height)`; skip rect if
+   empty (off-screen guard).
+3. Per pixel: `p = (x + 0.5, y + 0.5) - center` (pixel CENTER). Then
+   `q = abs(p) - half + radius` and the SDF:
    `d = length(max(q, 0)) + min(max(q.x, q.y), 0) - radius` (Inigo Quilez `sdRoundBox`).
-   d < 0 = inside; |d| = pixel-distance to the edge. Uses the new `base_math.h`
-   helpers (`Vec2F32Sub/AddF32/Abs/Length`, `V2F32`).
-4. Coverage DONE: `cover = Clamp(0.5f - d / softness, 0.0f, 1.0f)` (softness = 2 on the
-   orange panel — d=0 → 0.5 translucent edge, d=-1 → 1 solid). If `softness <= 0`:
-   hard edge, `d < 0 ? 1 : 0`. Uses `Clamp` (added to `base_core.h` for this).
+   d < 0 = inside; |d| = pixel-distance to the edge.
+4. Coverage: `cover = Clamp(0.5f - d / softness, 0.0f, 1.0f)` (softness = 2 on the orange
+   panel — d=0 → 0.5 translucent edge, d=-1 → 1 solid). If `softness <= 0`: hard edge,
+   `d < 0 ? 1 : 0`.
+5. Border ring (`border_thickness > 0`, outlined box = 4): `inner_half = half -
+   border_thickness`, `inner_radius = Max(radius - border_thickness, 0)`, then the SAME
+   SDF with `q_inner = abs(p) - inner_half + inner_radius` → `d_inner`, and
+   `cover_inner = (d_inner < 0) ? 1.0f : 0.0f` (HARD edge — fuzzy outside, hard inside),
+   `cover -= cover_inner`.
+6. Blend & pack: buffer is opaque, so src-over per channel
+   `out = color * src_a + dst * (1 - src_a)` with `src_a = cover * color.a`, done with the
+   new Vec4 helpers (`Vec4F32Add`/`Vec4F32Scale` — added to `base_math.h`/`.c` for this).
+   Impl-private `Vec4F32FromPacked`/`PackedFromVec4F32` at the top of the file: pack
+   `0xAARRGGBB` u32 with 0xFF alpha, decode sets `.a = 1.0f`, both Clamp before the final
+   u32 cast. Write via a `u32 *pixel` pointer per pixel.
+7. `R_BeginFrame`/`R_EndFrame`: empty `{}` no-ops (TODO later).
 
-REMAINING in `R_WindowFinish` (resume here):
-5. Border ring (`border_thickness > 0`, outlined box = 4): the two inner consts
-   (`inner_half = half - border_thickness`, `inner_radius = Max(radius - border_thickness, 0)`)
-   are already typed — finish it: compute `q_inner = abs(p) - inner_half + inner_radius`,
-   `d_inner` via the same SDF, `cover_inner` with a HARD edge (`d_inner < 0 ? 1.0f : 0.0f`),
-   then `cover -= cover_inner` (fuzzy outside, hard inside).
-6. Blend & pack MISSING: buffer is opaque, so `out = src * src_a + dst * (1 - src_a)` per
-   channel with `src_a = cover * color.a`. Pack `0xAARRGGBB` u32 with 0xFF alpha (X11
-   masks) and write `sw_window->pixels[y * width + x]`. `// TODO(gradient)`.
-7. `R_BeginFrame`/`R_EndFrame`: `// TODO` no-ops for now.
+Review catches from this session (worth remembering):
+- `&` binds LOOSER than `>>` in C: `packed & 0x00FF0000 >> 16` = `packed & 0xFF`. Must
+  parenthesize: `(packed >> 16) & 0xFF`.
+- Don't forget the `/ 255.0f` on decode AND the missing write-back AND clamping before
+  `(u32)` casts — all three were found by review, not by the compiler.
+- Trailing plan comment + `// TODO: terminar essa bosta` deleted. User left a study TODO
+  in the loop (lines 135-137: "estudar melhor essa etapa de rasterization") — see §9.
 
-Tools available: `Min`/`Max` in `base_core.h`; all math stays f32 until the final u32
-pack. Rasterizer DONE = then Step C (`linux_main.c` OS impls + wiring; definition of
-done: orange panel + outlined box render, survives resize).
+Status: complete on disk, but NOT yet compile-verified this session — run
+`gcc -g -Wall -fsyntax-only src/renderer/software_renderer.c` (and base_math.c) as the
+first Step C sanity check (needs `-lm` for the link; syntax-only doesn't link).
 
-### Step C. Finish `linux_main.c` (OS impls + wiring)
+### Step C. Finish `linux_main.c` (OS impls + wiring) — **NEXT**
 
 - Implement `OS_HandleFromPointer` (stuff pointer into `u64[0]`), `OS_Reserve`
-  (`// TODO(arena): real mmap reserve/commit` — use `calloc` for now), `OS_Commit` (no-op),
-  `OS_PresentPixels` (= old `blit_backbuffer` building an `XImage` from the renderer's pixels).
-- Delete `PlatformBackbuffer` + malloc path; add `GC gc` to `PlatformWindow`.
+  (`// TODO(mmap): real mmap reserve/commit` — use `calloc(1, bytes)` for now),
+  `OS_Commit` (no-op), `OS_Release` (`free(ptr)`, munmap-ready signature),
+  `OS_PresentPixels` (= old `blit_backbuffer` body building an `XImage` from the
+  renderer's pixels; decode `(PlatformWindow *)window.u64[0]`).
+- Delete `PlatformBackbuffer` + `resize_backbuffer` + `blit_backbuffer` + their locals in
+  `main`; add `GC gc` to `PlatformWindow`, created inside `create_window`.
+- **`build.sh` needs `-lm`** added to the platform gcc line (line 27) — libm for
+  `sqrtf`/`fabsf`/`floorf`/`ceilf`, or the Step C link fails.
+- Includes at top of `linux_main.c` after `app.c`: `base/base_math.c`,
+  `base/base_arena.c`, `renderer/software_renderer.c` (single TU).
 - Per-frame: `ArenaClear(frame_arena)`, `rects = PushArray(frame_arena, R_Rect2DInst, 256)`,
-  `count = app_update_and_render(...)`, then
+  `count = app_update_and_render(...)` (keep the BUILD_INTERNAL hot-reload branch), then
   `R_BeginFrame → R_WindowSubmit(eqp, rects, count) → R_WindowFinish(eqp) → R_EndFrame`.
-- All `.c` files `#include`d into `linux_main.c` (single TU); `build.sh` unchanged.
+  Equip once at start: `R_WindowEquip(OS_HandleFromPointer(&window), width, height)`.
+- `ConfigureNotify`: replace `resize_backbuffer` with
+  `R_WindowStart(eqp, xce.width, xce.height)`.
 - **Definition of done for this phase:** the window shows the rounded, fuzzy orange panel
   and the outlined box (rescaling on resize works).
 
@@ -423,12 +444,19 @@ done: orange panel + outlined box render, survives resize).
 - `// TODO(renderer)`: **DONE** — `software_renderer.c` self-includes `base_arena.h`
   (line 3); renderer.h stays lean; compiles clean.
 - `// TODO(renderer)`: **DONE** — `R_WindowStart` stores the new buffer; `Assert` added.
-- `// TODO(rasterizer)`: `R_WindowFinish` per-pixel SDF loop — full plan in §8 Step B.
+- `// TODO(rasterizer)`: **DONE** — `R_WindowFinish` per-pixel SDF loop complete (Steps 1-7
+  in §8 Step B); still needs a `-fsyntax-only` compile check.
 - `// TODO(reserve)`: `R_WindowEquip` lacks `Assert(pixels != NULL)` (add to match
   `R_WindowStart`); NULL = failure, calloc semantics — fatal, no graceful path.
+- `// TODO(reserve-first)`: `R_WindowStart` releases OLD pixels before reserving NEW
+  (user's own comment, lines 66-68); reserve-first is the safer habit.
 - `// TODO(mmap)`: `OS_Reserve`/`OS_Commit`/`OS_Release` become real mmap reserve/commit/
   munmap instead of calloc/free.
 - `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
+- `// TODO(build)`: `build.sh` platform line needs `-lm` (libm for `sqrtf`/`fabsf`/
+  `floorf`/`ceilf`) — required at Step C.
+- `// TODO(study)`: user's note in the rasterizer loop (software_renderer.c:135-137,
+  "estudar melhor essa etapa de rasterization") — revisit the sdRoundBox math.
 - `// TODO: ditch libc` (`<err.h>`, `<stdio.h>`, `<stdlib.h>`, `<string.h>` deps in base/linux).
 - Cosmetic: field typo `commited` → `committed` in `struct Arena`.
 - `notes.txt` (project root): X11 entrypoint / opaque-handles question, X11 root-window-vs-one
