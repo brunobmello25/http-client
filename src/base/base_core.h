@@ -29,53 +29,6 @@ typedef enum Corner {
 	Corner_COUNT,
 } Corner;
 
-typedef union Vec2F32 Vec2F32;
-union Vec2F32 {
-	struct {
-		f32 x;
-		f32 y;
-	};
-	f32 elements[2];
-	f32 e[2];
-};
-
-typedef union Vec4F32 Vec4F32;
-union Vec4F32 {
-	struct {
-		f32 x;
-		f32 y;
-		f32 z;
-		f32 w;
-	};
-	struct {
-		f32 r;
-		f32 g;
-		f32 b;
-		f32 a;
-	};
-	f32 elements[4];
-	f32 e[4];
-};
-
-typedef union Rng2F32 Rng2F32;
-union Rng2F32 {
-	struct {
-		Vec2F32 min;
-		Vec2F32 max;
-	};
-	struct {
-		Vec2F32 p0;
-		Vec2F32 p1;
-	};
-	struct {
-		f32 x0;
-		f32 y0;
-		f32 x1;
-		f32 y1;
-	};
-	Vec2F32 v[2];
-};
-
 #define internal_fn static
 
 #if BUILD_INTERNAL

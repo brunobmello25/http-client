@@ -109,6 +109,23 @@ void R_WindowFinish(R_Handle equip) {
 
 		for (i32 y = y0; y < y1; y++) {
 			for (i32 x = x0; x < x1; x++) {
+				// p adds half to be at the center of the pixel, and subtract
+				// `center` to be relative to the rect center
+				Vec2F32 p = {};
+				p.x = x + 0.5 - center.x;
+				p.y = y + 0.5 - center.y;
+
+				// q measures how far we went past the rect center
+				Vec2F32 q = {};
+				q.x = fabsf(p.x) - half.x + radius;
+				q.y = fabsf(p.y) - half.y + radius;
+
+				f32 qx_pos = Max(q.x, 0);
+				f32 qy_pos = Max(q.y, 0);
+				f32 term1 = sqrtf(qx_pos * qx_pos +
+								  qy_pos * qy_pos); // outside distance
+				f32 term2 = Min(Max(q.x, q.y), 0);	// inside distance
+				f32 d = term1 + term2 - radius;
 			}
 		}
 	}
@@ -116,3 +133,53 @@ void R_WindowFinish(R_Handle equip) {
 	OS_PresentPixels(sw_window->window, sw_window->pixels, sw_window->width,
 					 sw_window->height);
 }
+
+/*
+R_WindowFinish(equip):
+	sw = decode(equip)
+
+	for each rect in sw.rects:
+		# 1. CACHE per-rect constants (only vary per rect, not per pixel)
+		center  = (rect.min + rect.max) / 2     # rect's midpoint, screen space
+		half    = (rect.max - rect.min) / 2     # half-extents = size/2,
+positionless radius  = rect.corner_radii[0]          # corner radius (all 4
+equal for now) softness = rect.softness                # fuzzy-edge width in px
+
+		# 2. BOUNDS — which pixels could this rect touch? (cheap reject)
+		x0 = max(0, floor(rect.min.x));  x1 = min(win.width,  ceil(rect.max.x))
+		y0 = max(0, floor(rect.min.y));  y1 = min(win.height, ceil(rect.max.y))
+		if x1 <= x0 or y1 <= y0: continue          # fully off-screen → skip
+
+		# 3. PER-PIXEL — the expensive part
+		for y in [y0, y1):
+			for x in [x0, x1):
+				# a. put the pixel into the rect's local space (rect centered at
+origin) p = (x + 0.5, y + 0.5) - center
+
+				# b. signed distance to the rounded box (sdRoundBox)
+				q = abs(p) - half + radius
+				d = length(max(q, 0)) + min(max(q.x, q.y), 0) - radius
+				#     d < 0 inside   d == 0 on surface   d > 0 outside
+
+				# c. distance → coverage 0..1
+				if softness > 0:
+					cover = clamp(0.5 - d / softness, 0, 1)   # fuzzy gradient
+				else:
+					cover = (d < 0) ? 1 : 0                   # hard edge
+
+				# d. border ring = outer fill minus inner fill
+				if rect.border_thickness > 0:
+					inner_half   = half   - border_thickness
+					inner_radius = max(radius - border_thickness, 0)
+					q_inner = abs(p) - inner_half + inner_radius
+					d_inner = ...same SDF with q_inner... - inner_radius
+					cover -= (d_inner < 0) ? 1 : 0            # carve out the
+middle
+
+				# e. blend into the buffer (src-over), pack 0xAARRGGBB
+				src_a = cover * color.a
+				out_rgb = src.rgb * src_a + dst.rgb * (1 - src_a)
+				pixels[y * width + x] = pack(0xFF, out_rgb)
+
+	OS_PresentPixels(sw.window, sw.pixels, sw.width, sw.height)
+*/

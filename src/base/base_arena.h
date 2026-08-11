@@ -24,6 +24,7 @@ struct Temp {
 	Arena *arena;
 	u64 original_offset;
 };
+
 Temp TempBegin(Arena *arena);
 void TempEnd(Temp temp);
 

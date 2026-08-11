@@ -2,6 +2,7 @@
 #define RENDERER_H
 
 #include "../base/base_core.h"
+#include "../base/base_math.h"
 #include "../os/os_core.h"
 
 typedef union R_Handle R_Handle;
