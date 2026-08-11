@@ -2,7 +2,7 @@
 
 > Session handoff file. Everything we discussed about structuring the renderer, the UI
 > layer, the arena, and the future software→hardware rendering path. Read this to resume
-> where we left off. Last updated: 2026-08-10.
+> where we left off. Last updated: 2026-08-11.
 
 ---
 
@@ -125,7 +125,15 @@ UI_EndFrame → D_EndFrame → R_EndFrame
 - **Arenas are not a raw `void *` block**: the same allocation begins with the `Arena` header
   struct, then the free bump region. `ArenaPush` returns `base + pos` and advances `pos`.
   Ryan reserves 128 bytes of header (`ARENA_HEADER_SIZE`, `base_arena.h:10,45`) + a
-  `StaticAssert`; we use `sizeof(Arena)` (note the TODO).
+  `StaticAssert`; we use `sizeof(Arena)` — and `ArenaAlloc` adds it to your size internally
+  (fixed 2026-08-11), so callers stay ignorant of the header.
+- **`internal_fn`** = `#define internal_fn static` (`base_core.h:79`) — Ryan's spelling for
+  file-local helpers. `Assert(expr)` (`base_core.h:82-89`) = debug-only crash (gated on
+  `BUILD_INTERNAL`), a no-op in release builds.
+- **`OS_Reserve` returns `NULL` on failure** (calloc semantics today; same contract when it
+  becomes real mmap). Check `Assert(pixels != NULL)` — OOM is a fatal event, no graceful
+  recovery path. Note: `-Wall` does NOT flag unused function *parameters* (only unused
+  locals/statics) — an unused `OS_Handle window` param in `R_WindowUnequip` is fine.
 - **C11 anonymous structs** are used in `Vec4F32` (both `{x,y,z,w}` and `{r,g,b,a}` views)
   — valid under gcc default.
 
@@ -141,9 +149,11 @@ src/
   base/base_arena.c           # DONE: ~50 lines, backed by OS_Reserve/Commit/Release (§8 Step A)
   linux_main.c                # WIP MID-MIGRATION — old X11 platform + new rects path (see §7)
   os/os_core.h                # DONE (locked; now also declares OS_Release)
-  renderer/renderer.h         # DONE (locked)
+  renderer/renderer.h         # DONE (locked; LEAN: includes only base_core.h + os_core.h,
+                              #   NO arena include — see Step B note)
   renderer/software_renderer.h# mostly empty (just #includes renderer.h)
-  renderer/software_renderer.c# STUB bodies {} — need real implementation (§8 Step B)
+  renderer/software_renderer.c# PARTIAL (§8 Step B): equip/unequip done; start buggy;
+                              #   submit/finish stubs — compile broken (missing arena include)
   app.h / app.c               # DONE: builds rect list, returns count (3 test rects)
 ```
 
@@ -277,9 +287,13 @@ function — re-add when upgrading (Step D).
    #define PushArray(a, T, c) (T *)ArenaPush((a), sizeof(T) * (c), AlignOf(T))
    ```
    Caller contract: `commit_size <= reserve_size` (unchecked, by convention).
-3. **`src/base/base_arena.c`** (~50 lines):
-   - `ArenaAlloc`: `OS_Reserve` + `OS_Commit`, header filled
-     `{ current = itself, offset = sizeof(Arena), commited, reserved }`.
+3. **`src/base/base_arena.c`** (~55 lines):
+   - `ArenaAlloc`: FIXED 2026-08-11 — sizes are adjusted FIRST:
+     `reserve_size = AlignPow2(sizeof(Arena) + reserve_size, AlignOf(Arena))` (same for
+     `commit_size`), then `OS_Reserve` + `OS_Commit`, header filled
+     `{ current = itself, offset = sizeof(Arena), commited, reserved }`. Without the
+     `sizeof(Arena) +`, the header eats into the payload (`AlignPow2(40, 8)` = 40, but
+     32-byte header + 40-byte struct = 72 > 40). Callers now pass *payload* sizes.
    - `ArenaPushNonZero`: `offset = AlignPow2(arena->offset, align); result = (u8*)arena + offset;
      arena->offset = offset + size;` (no commit branch, no chain — marker comments dropped,
      re-add in Step D).
@@ -296,20 +310,40 @@ function — re-add when upgrading (Step D).
    frame (pos-reset, no memset — which is why pushes zero), no per-item frees; later hosts
    the D_ layer buckets + UI temp data.
 
-### Step B. Real `software_renderer.c` bodies
+### Step B. Real `software_renderer.c` bodies — **PARTIAL (2026-08-11)**
 
-- Per-window equipment struct `R_SoftwareWindow { OS_Handle window; void *pixels; i32 width, height; R_Rect2DInst *rects; i32 rect_count; }`.
-- State kept in one `// TODO`-clean struct — no loose statics.
-- `R_WindowEquip`: allocate the equip struct AND the `w*h*4` pixel buffer via
-  `OS_Reserve`/`OS_Commit`; `handle.u64[0] = (u64)eqp`; return handle.
-- `R_WindowStart`: on size change, re-allocate buffer (`// TODO: leaks old until OS_Release`).
-- `R_WindowSubmit`: store `rects` + `rect_count` on the equip.
+DONE:
+- Per-window struct `R_SoftwareWindow { OS_Handle window; Arena *arena; u32 *pixels;
+  i32 width, height; R_Rect2DInst *rects; i32 rect_count; }`. The struct carries its OWN
+  arena (it's an interior pointer — `ArenaRelease` needs the block base, so we keep it).
+  Pixel buffer stays `OS_Reserve`d, NOT arena-backed.
+- `R_WindowEquip`: equip struct = `ArenaAlloc(sizeof(R_SoftwareWindow), …)` + `PushStruct`
+  (user decision: arena, not `OS_Reserve`); pixel buffer = `OS_Reserve`/`OS_Commit` with
+  `(u64)width * (u64)height * sizeof(u32)` — cast each operand BEFORE multiplying, else
+  `i32` overflow (fixed); `handle.u64[0] = (u64)eqp`; return handle.
+- `R_WindowUnequip`: `OS_Release(eqp->pixels, …)` + `ArenaRelease(eqp->arena)` — real, no
+  leaks. (Unused `window` param is fine, see §4 `-Wall` note.)
+- Helper `internal_fn R_SoftwareWindowFromHandle(R_Handle)` decodes the pointer.
+
+STILL OPEN:
+- **Compile is BROKEN**: `software_renderer.c` includes only `renderer.h`, which no longer
+  pulls the arena (user removed it — correct!). Fix: self-include
+  `#include "../base/base_arena.h"` in the `.c` (our unity/LSP convention, §2).
+- **Layering lesson (locked)**: `renderer.h` (the contract) must NOT include
+  `base_arena.h` — the public API references no arenas. Keep contract headers lean;
+  implementation `.c` files pull their own deps.
+- **`R_WindowStart` bug**: releases the old buffer, reserves a new one, but never stores it
+  → `pixels/width/height` stay stale = use-after-free on resize. Also: reserve the NEW
+  buffer BEFORE releasing the old (if reserve fails, the window still has a buffer).
+- `R_WindowSubmit`: store `rects` + `rect_count` on the equip. Rects are BORROWED from the
+  caller's frame arena — valid only until the next `ArenaClear`, so `R_WindowFinish` must
+  consume them in the same frame (that's the contract).
 - `R_WindowFinish` — the actual renderer: **no clear**; for each rect, for each pixel in the
   clamped bbox: rounded corners via the 4 `corner_radii`; fuzzy edge via `softness` fade;
   `border_thickness > 0` → outline only; blend over buffer as `u32` in `0xAARRGGBB`
   (matches X11 masks); corner colors treated equal for now (`colors[0]`,
   `// TODO(gradient)`). Then `OS_PresentPixels(window, pixels, w, h)`.
-- `R_BeginFrame`/`R_EndFrame`/`R_WindowUnequip`: `// TODO` no-ops for now.
+- `R_BeginFrame`/`R_EndFrame`: `// TODO` no-ops for now.
 
 ### Step C. Finish `linux_main.c` (OS impls + wiring)
 
@@ -354,6 +388,12 @@ function — re-add when upgrading (Step D).
 - `// TODO(paging)`: commit-tracking branch in `ArenaPush` (marker dropped, see above).
 - `// TODO(OS_Release)`: **DONE in `os_core.h` + `base_arena.c`** — `linux_main.c` still
   needs to implement it (`free(ptr)`, munmap-ready signature).
+- `// TODO(renderer)`: `software_renderer.c` self-include `base_arena.h` (compile broken —
+  renderer.h no longer pulls the arena, correct layering).
+- `// TODO(renderer)`: `R_WindowStart` — store the new buffer (`pixels/width/height`) and
+  reserve BEFORE releasing the old (resize currently = use-after-free).
+- `// TODO(reserve)`: `Assert(pixels != NULL)` after `OS_Reserve` (NULL = failure, calloc
+  semantics; fatal — no graceful path).
 - `// TODO(mmap)`: `OS_Reserve`/`OS_Commit`/`OS_Release` become real mmap reserve/commit/
   munmap instead of calloc/free.
 - `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
