@@ -4,6 +4,10 @@
 #include "base_core.h"
 
 Arena *ArenaAlloc(u64 reserve_size, u64 commit_size) {
+	// reserve size should consider size of arena struct
+	reserve_size = AlignPow2(sizeof(Arena) + reserve_size, AlignOf(Arena));
+	commit_size = AlignPow2(sizeof(Arena) + commit_size, AlignOf(Arena));
+
 	void *base = OS_Reserve(reserve_size);
 	OS_Commit(base, commit_size);
 

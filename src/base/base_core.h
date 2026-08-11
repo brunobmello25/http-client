@@ -78,6 +78,17 @@ union Rng2F32 {
 
 #define internal_fn static
 
+#if BUILD_INTERNAL
+#define Assert(expr)                                                           \
+	do {                                                                       \
+		if (!(expr)) {                                                         \
+			*(volatile int *)0 = 0;                                            \
+		}                                                                      \
+	} while (0)
+#else
+#define Assert(expr)
+#endif
+
 #define ArrayCount(arr) (sizeof(arr) / sizeof(arr[0]))
 
 #define AlignPow2(x, b) (((x) + (b) - 1) & ~((b) - 1))

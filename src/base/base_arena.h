@@ -29,4 +29,6 @@ void TempEnd(Temp temp);
 
 #define PushArray(a, T, c) (T *)ArenaPush(a, sizeof(T) * (c), AlignOf(T))
 
+#define PushStruct(a, T) (T *)ArenaPush(a, sizeof(T), AlignOf(T))
+
 #endif
