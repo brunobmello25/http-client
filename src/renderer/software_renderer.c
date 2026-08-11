@@ -23,6 +23,6 @@ void R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count) {}
 
 void R_WindowFinish(R_Handle equip) {}
 
-internal_fn R_SoftwareWindow *R_SoftwareWindowFromhandle(R_Handle handle) {
+internal_fn R_SoftwareWindow *R_SoftwareWindowFromHandle(R_Handle handle) {
 	return (R_SoftwareWindow *)handle.u64[0];
 }
