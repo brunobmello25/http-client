@@ -50,4 +50,9 @@ union Rng2F32 {
 	Vec2F32 v[2];
 };
 
+Vec2F32 V2F32(f32 x, f32 y);
+Vec2F32 Vec2F32Add(Vec2F32 a, Vec2F32 b);
+Vec2F32 Vec2F32AddF32(Vec2F32 a, f32 x);
+Vec2F32 Vec2F32Sub(Vec2F32 a, Vec2F32 b);
+
 #endif

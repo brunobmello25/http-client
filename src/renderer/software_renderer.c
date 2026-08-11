@@ -111,9 +111,8 @@ void R_WindowFinish(R_Handle equip) {
 			for (i32 x = x0; x < x1; x++) {
 				// p adds half to be at the center of the pixel, and subtract
 				// `center` to be relative to the rect center
-				Vec2F32 p = {};
-				p.x = x + 0.5 - center.x;
-				p.y = y + 0.5 - center.y;
+				Vec2F32 p =
+					Vec2F32Sub(Vec2F32AddF32(V2F32(x, y), 0.5f), center);
 
 				// q measures how far we went past the rect center
 				Vec2F32 q = {};
