@@ -56,20 +56,22 @@ void R_EndFrame(void) {}
 void R_WindowStart(R_Handle equip, i32 width, i32 height) {
 	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
 
-	if (width == sw_window->width && height == sw_window->height)
-		return;
+	if (width != sw_window->width || height != sw_window->height) {
+		OS_Release(sw_window->pixels, (u64)sw_window->width *
+										  (u64)sw_window->height * sizeof(u32));
 
-	OS_Release(sw_window->pixels,
-			   (u64)sw_window->width * (u64)sw_window->height * sizeof(u32));
+		u64 size = ((u64)width * (u64)height * sizeof(u32));
+		void *pixels = OS_Reserve(size);
+		OS_Commit(pixels, size);
+		// TODO: handle this gracefully, maybe resize the window back or
+		// something and only release the old memory after the new allocation is
+		// done
+		Assert(pixels != NULL);
 
-	u64 size = ((u64)width * (u64)height * sizeof(u32));
-	void *pixels = OS_Reserve(size);
-	OS_Commit(pixels, size);
-	Assert(pixels != NULL);
-
-	sw_window->pixels = (u32 *)pixels;
-	sw_window->width = width;
-	sw_window->height = height;
+		sw_window->pixels = (u32 *)pixels;
+		sw_window->width = width;
+		sw_window->height = height;
+	}
 }
 
 void R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count) {
@@ -79,12 +81,34 @@ void R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count) {
 	sw_window->rect_count = rect_count;
 }
 
+internal_fn Vec4F32 Vec4F32FromPacked(u32 packed) {
+	// packed 0xAARRGGBB
+
+	Vec4F32 result = {};
+	result.r = ((packed & 0x00FF0000) >> 16) / 255.0f;
+	result.g = ((packed & 0x0000FF00) >> 8) / 255.0f;
+	result.b = ((packed & 0x000000FF)) / 255.0f;
+	result.a = 1.0f; // TODO: alpha is always 1.0f for now on a packed pixel
+					 // data. alpha is only used for blending on the software
+					 // rasterizer. Consider if i want to revisit this
+	return result;
+}
+
+internal_fn u32 PackedFromVec4F32(Vec4F32 vec) {
+	// packed 0xAARRGGBB
+	u32 result = 0;
+	result |= (u32)(Clamp(vec.a, 0.0f, 1.0f) * 255.0f) << 24;
+	result |= (u32)(Clamp(vec.r, 0.0f, 1.0f) * 255.0f) << 16;
+	result |= (u32)(Clamp(vec.g, 0.0f, 1.0f) * 255.0f) << 8;
+	result |= (u32)(Clamp(vec.b, 0.0f, 1.0f) * 255.0f);
+	return result;
+}
+
 void R_WindowFinish(R_Handle equip) {
 	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
 
 	for (i32 rect_index = 0; rect_index < sw_window->rect_count; rect_index++) {
 		R_Rect2DInst *rect = sw_window->rects + rect_index;
-		// TODO: terminar essa bosta aqui amanhã mesmo
 
 		// [1] --- per-rect consts
 		Vec2F32 half = {};
@@ -108,8 +132,13 @@ void R_WindowFinish(R_Handle equip) {
 		if (x1 <= x0 || y1 <= y0)
 			continue;
 
+		// TODO: estudar melhor essa etapa
+		// de rasterization quando eu tiver saco
+		// novamente pra essa merda
 		for (i32 y = y0; y < y1; y++) {
 			for (i32 x = x0; x < x1; x++) {
+				u32 *pixel = sw_window->pixels + (y * sw_window->width + x);
+
 				// [3] --- per pixel - calculate center, calculate it's distance
 				// to the rounded box's edge
 
@@ -138,10 +167,30 @@ void R_WindowFinish(R_Handle equip) {
 					cover = (d < 0) ? 1.0f : 0.0f;
 				}
 
+				// [5] --- if border thickness is > 0, calculate inner coverage
+				// and subtract it from the outer coverage
 				if (rect->border_thickness > 0) {
 					Vec2F32 inner_half = Vec2F32SubF32(half, border_thickness);
 					f32 inner_radius = Max(radius - border_thickness, 0.0f);
+
+					Vec2F32 q_inner = Vec2F32AddF32(
+						Vec2F32Sub(Vec2F32Abs(p), inner_half), inner_radius);
+
+					f32 term1_inner = Vec2F32Length(
+						V2F32(Max(q_inner.x, 0), Max(q_inner.y, 0)));
+					f32 term2_inner = Min(Max(q_inner.x, q_inner.y), 0);
+					f32 d_inner = term1_inner + term2_inner - inner_radius;
+					f32 cover_inner = (d_inner < 0) ? 1.0f : 0.0f;
+					cover = cover - cover_inner;
 				}
+
+				// [6] --- blend into the buffer (src-over), pack 0xAARRGGBB
+				f32 src_a = cover * color.a;
+				/* out = color * src_a + dst * (1.0f - src_a); */
+				Vec4F32 dst = Vec4F32FromPacked(*pixel);
+				Vec4F32 out = Vec4F32Add(Vec4F32Scale(color, src_a),
+										 Vec4F32Scale(dst, 1.0f - src_a));
+				*pixel = PackedFromVec4F32(out);
 			}
 		}
 	}
@@ -149,53 +198,3 @@ void R_WindowFinish(R_Handle equip) {
 	OS_PresentPixels(sw_window->window, sw_window->pixels, sw_window->width,
 					 sw_window->height);
 }
-
-/*
-R_WindowFinish(equip):
-	sw = decode(equip)
-
-	for each rect in sw.rects:
-		# 1. CACHE per-rect constants (only vary per rect, not per pixel)
-		center  = (rect.min + rect.max) / 2     # rect's midpoint, screen space
-		half    = (rect.max - rect.min) / 2     # half-extents = size/2,
-positionless radius  = rect.corner_radii[0]          # corner radius (all 4
-equal for now) softness = rect.softness                # fuzzy-edge width in px
-
-		# 2. BOUNDS — which pixels could this rect touch? (cheap reject)
-		x0 = max(0, floor(rect.min.x));  x1 = min(win.width,  ceil(rect.max.x))
-		y0 = max(0, floor(rect.min.y));  y1 = min(win.height, ceil(rect.max.y))
-		if x1 <= x0 or y1 <= y0: continue          # fully off-screen → skip
-
-		# 3. PER-PIXEL — the expensive part
-		for y in [y0, y1):
-			for x in [x0, x1):
-				# a. put the pixel into the rect's local space (rect centered at
-origin) p = (x + 0.5, y + 0.5) - center
-
-				# b. signed distance to the rounded box (sdRoundBox)
-				q = abs(p) - half + radius
-				d = length(max(q, 0)) + min(max(q.x, q.y), 0) - radius
-				#     d < 0 inside   d == 0 on surface   d > 0 outside
-
-				# c. distance → coverage 0..1
-				if softness > 0:
-					cover = clamp(0.5 - d / softness, 0, 1)   # fuzzy gradient
-				else:
-					cover = (d < 0) ? 1 : 0                   # hard edge
-
-				# d. border ring = outer fill minus inner fill
-				if rect.border_thickness > 0:
-					inner_half   = half   - border_thickness
-					inner_radius = max(radius - border_thickness, 0)
-					q_inner = abs(p) - inner_half + inner_radius
-					d_inner = ...same SDF with q_inner... - inner_radius
-					cover -= (d_inner < 0) ? 1 : 0            # carve out the
-middle
-
-				# e. blend into the buffer (src-over), pack 0xAARRGGBB
-				src_a = cover * color.a
-				out_rgb = src.rgb * src_a + dst.rgb * (1 - src_a)
-				pixels[y * width + x] = pack(0xFF, out_rgb)
-
-	OS_PresentPixels(sw.window, sw.pixels, sw.width, sw.height)
-*/
