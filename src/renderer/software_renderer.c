@@ -12,6 +12,10 @@ struct R_SoftwareWindow {
 	i32 rect_count;
 };
 
+internal_fn R_SoftwareWindow *R_SoftwareWindowFromHandle(R_Handle handle) {
+	return (R_SoftwareWindow *)handle.u64[0];
+}
+
 R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height) {
 	R_Handle handle = {};
 
@@ -32,10 +36,6 @@ R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height) {
 	handle.u64[0] = (u64)sw_window;
 
 	return handle;
-}
-
-internal_fn R_SoftwareWindow *R_SoftwareWindowFromHandle(R_Handle handle) {
-	return (R_SoftwareWindow *)handle.u64[0];
 }
 
 void R_WindowUnequip(OS_Handle window, R_Handle equip) {
@@ -77,4 +77,14 @@ void R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count) {
 	sw_window->rect_count = rect_count;
 }
 
-void R_WindowFinish(R_Handle equip) {}
+void R_WindowFinish(R_Handle equip) {
+	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
+
+	for (i32 rect_index = 0; rect_index < sw_window->rect_count; rect_index++) {
+		R_Rect2DInst *rect = sw_window->rects + rect_index;
+		// TODO: terminar essa bosta aqui amanhã mesmo
+	}
+
+	OS_PresentPixels(sw_window->window, sw_window->pixels, sw_window->width,
+					 sw_window->height);
+}
