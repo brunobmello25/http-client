@@ -25,7 +25,7 @@ struct Temp {
 	u64 original_offset;
 };
 Temp TempBegin(Arena *arena);
-void TempEnd(Temp *temp);
+void TempEnd(Temp temp);
 
 #define PushArray(a, T, c) (T *)ArenaPush(a, sizeof(T) * (c), AlignOf(T))
 

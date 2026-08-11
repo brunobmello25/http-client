@@ -48,4 +48,4 @@ Temp TempBegin(Arena *arena) {
 	return temp;
 }
 
-void TempEnd(Temp *temp) { ArenaPopTo(temp->arena, temp->original_offset); }
+void TempEnd(Temp temp) { ArenaPopTo(temp.arena, temp.original_offset); }
