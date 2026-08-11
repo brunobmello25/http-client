@@ -97,6 +97,7 @@ void R_WindowFinish(R_Handle equip) {
 			rect->corner_radii[Corner_00]; // TODO: implement gradient here
 		f32 softness = rect->softness;
 		Vec4F32 color = rect->colors[Corner_00];
+		f32 border_thickness = rect->border_thickness;
 
 		// [2] --- pixel bounds, clamped to window. skip if empty
 		i32 x0 = Max(0.0f, (i32)floorf(rect->dst_rect.min.x));
@@ -109,22 +110,38 @@ void R_WindowFinish(R_Handle equip) {
 
 		for (i32 y = y0; y < y1; y++) {
 			for (i32 x = x0; x < x1; x++) {
+				// [3] --- per pixel - calculate center, calculate it's distance
+				// to the rounded box's edge
+
 				// p adds half to be at the center of the pixel, and subtract
 				// `center` to be relative to the rect center
 				Vec2F32 p =
 					Vec2F32Sub(Vec2F32AddF32(V2F32(x, y), 0.5f), center);
 
 				// q measures how far we went past the rect center
-				Vec2F32 q = {};
-				q.x = fabsf(p.x) - half.x + radius;
-				q.y = fabsf(p.y) - half.y + radius;
+				/* q = abs(p) - half + radius */
+				Vec2F32 q =
+					Vec2F32AddF32(Vec2F32Sub(Vec2F32Abs(p), half), radius);
 
-				f32 qx_pos = Max(q.x, 0);
-				f32 qy_pos = Max(q.y, 0);
-				f32 term1 = sqrtf(qx_pos * qx_pos +
-								  qy_pos * qy_pos); // outside distance
-				f32 term2 = Min(Max(q.x, q.y), 0);	// inside distance
+				/* d = length(max(q, 0)) + min(max(q.x, q.y), 0) - radius */
+
+				f32 term1 = Vec2F32Length(
+					V2F32(Max(q.x, 0), Max(q.y, 0))); // outside distance
+				f32 term2 = Min(Max(q.x, q.y), 0);	  // inside distance
 				f32 d = term1 + term2 - radius;
+
+				// [4] --- determine pixel coverage based on d
+				f32 cover = 0.0f;
+				if (softness > 0) {
+					cover = Clamp(0.5 - d / softness, 0, 1);
+				} else {
+					cover = (d < 0) ? 1.0f : 0.0f;
+				}
+
+				if (rect->border_thickness > 0) {
+					Vec2F32 inner_half = Vec2F32SubF32(half, border_thickness);
+					f32 inner_radius = Max(radius - border_thickness, 0.0f);
+				}
 			}
 		}
 	}

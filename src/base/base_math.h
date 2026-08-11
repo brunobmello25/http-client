@@ -54,5 +54,8 @@ Vec2F32 V2F32(f32 x, f32 y);
 Vec2F32 Vec2F32Add(Vec2F32 a, Vec2F32 b);
 Vec2F32 Vec2F32AddF32(Vec2F32 a, f32 x);
 Vec2F32 Vec2F32Sub(Vec2F32 a, Vec2F32 b);
+Vec2F32 Vec2F32SubF32(Vec2F32 a, f32 x);
+Vec2F32 Vec2F32Abs(Vec2F32 a);
+f32 Vec2F32Length(Vec2F32 a);
 
 #endif

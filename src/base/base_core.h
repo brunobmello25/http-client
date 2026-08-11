@@ -49,6 +49,7 @@ typedef enum Corner {
 
 #define Min(a, b) (a <= b ? a : b)
 #define Max(a, b) (a >= b ? a : b)
+#define Clamp(x, min, max) (Min(Max((x), (min)), (max)))
 
 #define KB(X) ((u64)1024 * (u64)X)
 #define MB(X) ((u64)1024 * (u64)KB(X))

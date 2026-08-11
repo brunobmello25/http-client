@@ -148,17 +148,25 @@ UI_EndFrame → D_EndFrame → R_EndFrame
 
 ```
 src/
-  base/base_core.h            # DONE: types, Corner, Vec2F32, Vec4F32, Rng2F32, array/memory
-                              #   wrappers, AlignPow2, AlignOf, Min/Max, KB/MB/GB/TB (TB fixed)
+  base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignPow2/AlignOf,
+                              #   Min/Max, Clamp (new 2026-08-11), KB/MB/GB/TB. NO vec types anymore
+                              #   — they MOVED to base_math.h.
+  base/base_math.h            # NEW 2026-08-11: Vec2F32/Vec4F32/Rng2F32 DEFINED HERE now, plus
+                              #   helpers V2F32, Vec2F32Add, Vec2F32AddF32, Vec2F32Sub,
+                              #   Vec2F32SubF32, Vec2F32Abs, Vec2F32Length
+  base/base_math.c            # NEW 2026-08-11: one-liner impls of the above (V2F32 = (Vec2F32){{x,y}})
   base/base_arena.h           # DONE: Arena + Temp, arena API (deviation: zero-by-default push, §6.9)
   base/base_arena.c           # DONE: ~50 lines, backed by OS_Reserve/Commit/Release (§8 Step A)
-  linux_main.c                # WIP MID-MIGRATION — old X11 platform + new rects path (see §7)
-  os/os_core.h                # DONE (locked; now also declares OS_Release)
-  renderer/renderer.h         # DONE (locked; LEAN: includes only base_core.h + os_core.h,
+  linux_main.c                # WIP MID-MIGRATION — old X11 platform + new rects path (see §7).
+                              #   NOTE build.sh compiles app.c → app.so (hot-reload) SEPARATELY;
+                              #   linux_main.c gets base_math.c/base_arena.c/software_renderer.c
+                              #   only when Step C wires them in.
+  os/os_core.h                # DONE (locked; declares OS_Handle, Reserve/Commit/Release, PresentPixels)
+  renderer/renderer.h         # DONE (locked; LEAN — includes base_core.h + base_math.h + os_core.h,
                               #   NO arena include — the impl .c self-includes it, Step B)
   renderer/software_renderer.h# mostly empty (just #includes renderer.h)
-  renderer/software_renderer.c# PARTIAL (§8 Step B): equip/unequip/start/submit DONE;
-                              #   finish = skeleton only (loop + present; pixel loop pending)
+  renderer/software_renderer.c# ALMOST DONE (§8 Step B): equip/unequip/start/submit DONE + the
+                              #   rasterizer is ~90% typed (see §8 Step B for exact remaining work)
   app.h / app.c               # DONE: builds rect list, returns count (3 test rects)
 ```
 
@@ -339,23 +347,31 @@ DONE:
 - Self-include layering LOCKED: `software_renderer.c:3` = `#include
   "../base/base_arena.h"`; `renderer.h` stays lean (only base_core.h + os_core.h).
 
-REMAINING — the per-pixel rasterizer (the plan, next session):
-1. Per rect, compute integer pixel bounds from `dst_rect`, clamped to `[0, width)` ×
-   `[0, height)`; skip rect if empty (off-screen guard).
-2. Per pixel: `p = (x + 0.5, y + 0.5) - rect_center` (pixel CENTER — integers cover
-   [x, x+1)). Half-extents `b`, radius `r`: `q = abs(p) - b + r`, then the SDF:
-   `d = length(max(q, 0)) + min(max(q.x, q.y), 0) - r` (Inigo Quilez `sdRoundBox`).
-   d < 0 = inside; |d| = pixel-distance to the edge.
-3. Coverage from `softness` (orange panel = 2 px): `cover = clamp(0.5 - d/softness, 0, 1)`
-   — d=0 → 0.5 (translucent edge), d=-1 → 1 solid, outside → 0. If `softness <= 0`:
-   hard edge, `d < 0 ? 1 : 0`.
-4. Border ring (`border_thickness > 0`, outlined box = 4): second SDF for a rect shrunk
-   by `border_thickness` (half-extents AND radius minus it); final =
-   `cover_outer - cover_inner` (fuzzy outside, hard inside).
-5. Blend src-over, buffer is opaque: `out = src * src_a + dst * (1 - src_a)` per channel,
-   `src_a = cover * colors[0].a`. Pack `0xAARRGGBB` u32 with 0xFF alpha (X11 masks).
-   `colors[0]` only, `// TODO(gradient)`.
-6. `R_BeginFrame`/`R_EndFrame`: `// TODO` no-ops for now.
+RASTERIZER (2026-08-11) — steps 1–4 typed, blend/pack + border inner still missing:
+1. Per-rect consts DONE (typed in `R_WindowFinish`): `RectCenter`/`RectHalfExtent` (from
+   `Min`/`Max`, `V2F32`), `color = rect->colors[0]`, `radius = rect->corner_radii[Corner_TL]`
+   (all 4 equal today, `// TODO(gradient)`), `softness`, `border_thickness`.
+2. Pixel bounds DONE: integer `dst_rect` clamped to `[0, width)` × `[0, height)`; skip
+   rect if empty (off-screen guard).
+3. Per pixel DONE: `p = (x + 0.5, y + 0.5) - center` (pixel CENTER — integers cover
+   [x, x+1)). Then `q = abs(p) - half + radius` and the SDF:
+   `d = length(max(q, 0)) + min(max(q.x, q.y), 0) - radius` (Inigo Quilez `sdRoundBox`).
+   d < 0 = inside; |d| = pixel-distance to the edge. Uses the new `base_math.h`
+   helpers (`Vec2F32Sub/AddF32/Abs/Length`, `V2F32`).
+4. Coverage DONE: `cover = Clamp(0.5f - d / softness, 0.0f, 1.0f)` (softness = 2 on the
+   orange panel — d=0 → 0.5 translucent edge, d=-1 → 1 solid). If `softness <= 0`:
+   hard edge, `d < 0 ? 1 : 0`. Uses `Clamp` (added to `base_core.h` for this).
+
+REMAINING in `R_WindowFinish` (resume here):
+5. Border ring (`border_thickness > 0`, outlined box = 4): the two inner consts
+   (`inner_half = half - border_thickness`, `inner_radius = Max(radius - border_thickness, 0)`)
+   are already typed — finish it: compute `q_inner = abs(p) - inner_half + inner_radius`,
+   `d_inner` via the same SDF, `cover_inner` with a HARD edge (`d_inner < 0 ? 1.0f : 0.0f`),
+   then `cover -= cover_inner` (fuzzy outside, hard inside).
+6. Blend & pack MISSING: buffer is opaque, so `out = src * src_a + dst * (1 - src_a)` per
+   channel with `src_a = cover * color.a`. Pack `0xAARRGGBB` u32 with 0xFF alpha (X11
+   masks) and write `sw_window->pixels[y * width + x]`. `// TODO(gradient)`.
+7. `R_BeginFrame`/`R_EndFrame`: `// TODO` no-ops for now.
 
 Tools available: `Min`/`Max` in `base_core.h`; all math stays f32 until the final u32
 pack. Rasterizer DONE = then Step C (`linux_main.c` OS impls + wiring; definition of
