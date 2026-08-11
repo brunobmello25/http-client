@@ -60,6 +60,10 @@ void R_WindowStart(R_Handle equip, i32 width, i32 height) {
 	u64 size = ((u64)width * (u64)height * sizeof(u32));
 	void *pixels = OS_Reserve(size);
 	OS_Commit(pixels, size);
+
+	sw_window->pixels = (u32 *)pixels;
+	sw_window->width = width;
+	sw_window->height = height;
 }
 
 void R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count) {}
