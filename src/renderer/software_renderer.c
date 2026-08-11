@@ -1,3 +1,5 @@
+#include <math.h>
+
 #include "renderer.h"
 
 #include "../base/base_arena.h"
@@ -83,6 +85,32 @@ void R_WindowFinish(R_Handle equip) {
 	for (i32 rect_index = 0; rect_index < sw_window->rect_count; rect_index++) {
 		R_Rect2DInst *rect = sw_window->rects + rect_index;
 		// TODO: terminar essa bosta aqui amanhã mesmo
+
+		// [1] --- per-rect consts
+		Vec2F32 half = {};
+		half.x = (rect->dst_rect.max.x - rect->dst_rect.min.x) * 0.5f;
+		half.y = (rect->dst_rect.max.y - rect->dst_rect.min.y) * 0.5f;
+		Vec2F32 center = {};
+		center.x = (rect->dst_rect.min.x + rect->dst_rect.max.x) * 0.5f;
+		center.y = (rect->dst_rect.min.y + rect->dst_rect.max.y) * 0.5f;
+		f32 radius =
+			rect->corner_radii[Corner_00]; // TODO: implement gradient here
+		f32 softness = rect->softness;
+		Vec4F32 color = rect->colors[Corner_00];
+
+		// [2] --- pixel bounds, clamped to window. skip if empty
+		i32 x0 = Max(0.0f, (i32)floorf(rect->dst_rect.min.x));
+		i32 x1 = Min((i32)sw_window->width, (i32)ceilf(rect->dst_rect.max.x));
+		i32 y0 = Max(0.0f, (i32)floorf(rect->dst_rect.min.y));
+		i32 y1 = Min((i32)sw_window->height, (i32)ceilf(rect->dst_rect.max.y));
+
+		if (x1 <= x0 || y1 <= y0)
+			continue;
+
+		for (i32 y = y0; y < y1; y++) {
+			for (i32 x = x0; x < x1; x++) {
+			}
+		}
 	}
 
 	OS_PresentPixels(sw_window->window, sw_window->pixels, sw_window->width,
