@@ -1,0 +1,51 @@
+#ifndef DRAW_CORE_H
+#define DRAW_CORE_H
+
+#include "../base/base_arena.h"
+#include "../renderer/renderer.h"
+
+#define D_MAX_CLIP_RECTS 16
+#define D_MAX_TRANSPARENCY_STACK 16
+
+typedef struct D_Bucket D_Bucket;
+struct D_Bucket {
+	R_Rect2DInst *rects;
+	i32 rect_count;
+	i32 rect_capacity;
+};
+
+typedef struct D_RectParams D_RectParams;
+struct D_RectParams {
+	Vec4F32 color;
+	union {
+		f32 corner_radius;
+		f32 radius;
+		f32 corner;
+		f32 r;
+	};
+	union {
+		f32 border_thickness;
+		f32 border;
+		f32 thickness;
+		f32 t;
+	};
+	union {
+		f32 softness;
+		f32 soft;
+		f32 s;
+	};
+};
+
+typedef struct D_CTX D_CTX;
+struct D_CTX {
+	D_Bucket *active_bucket;
+	Arena *active_arena;
+
+	Rng2F32 clip_rects[D_MAX_CLIP_RECTS];
+	i32 clip_rect_top;
+
+	f32 transparency_stack[D_MAX_TRANSPARENCY_STACK];
+	i32 transparency_stack_top;
+};
+
+#endif
