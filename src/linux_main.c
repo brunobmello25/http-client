@@ -1,4 +1,11 @@
+#include "base/base_arena.h"
+#include "os/os_core.h"
+#include "renderer/renderer.h"
+
 #include "app.c"
+#include "base/base_arena.c"
+#include "base/base_math.c"
+#include "renderer/software_renderer.c"
 
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
@@ -21,7 +28,6 @@ typedef struct {
 	Visual *visual;
 	int depth;
 	GC gc;
-	void *pixels;
 } PlatformWindow;
 
 typedef struct {
@@ -133,35 +139,13 @@ internal_fn PlatformWindow create_window(int x, int y, int width, int height) {
 	return result;
 }
 
-internal_fn void resize_backbuffer(PlatformWindow *window) {
-	if (window->pixels) {
-		free(window->pixels);
-	}
-
-	window->pixels = malloc(window->width * window->height * sizeof(u32));
-}
-
-void blit_backbuffer(PlatformWindow *window) {
-	XImage img = {};
-	img.width = window->width;
-	img.height = window->height;
-	img.format = ZPixmap;
-	img.depth = window->depth;
-	img.bits_per_pixel = sizeof(u32) * 8;
-	img.red_mask = window->visual->red_mask;
-	img.green_mask = window->visual->green_mask;
-	img.blue_mask = window->visual->blue_mask;
-	img.data = (char *)window->pixels;
-	img.bytes_per_line = window->width * sizeof(u32);
-
-	XPutImage(window->display, window->window, window->gc, &img, 0, 0, 0, 0,
-			  img.width, img.height);
-}
-
 int main() {
 	PlatformWindow window = create_window(500, 500, 500, 500);
-	resize_backbuffer(&window);
 	AppCode app = {};
+
+	Arena *frame_arena = ArenaAlloc(MB(1), MB(1));
+	R_Handle window_equip = R_WindowEquip(OS_HandleFromPointer(&window),
+										  window.width, window.height);
 
 	bool running = true;
 	while (running) {
@@ -187,7 +171,8 @@ int main() {
 				if (xce.width != window.width || xce.height != window.height) {
 					window.width = xce.width;
 					window.height = xce.height;
-					resize_backbuffer(&window);
+					// TODO: maybe windowstart isn't the best name
+					R_WindowStart(window_equip, window.width, window.height);
 				}
 			} break;
 			case ClientMessage: {
@@ -198,16 +183,22 @@ int main() {
 			}
 		}
 
-		R_Rect2DInst rects[256];
-#ifdef BUILD_INTERNAL
+		i32 max_rects = 256;
+		R_Rect2DInst *rects = PushArray(frame_arena, R_Rect2DInst, max_rects);
+		i32 rect_count = 0;
+#ifdef BUILD_HOT_RELOAD
 		if (app.update_and_render)
-			app.update_and_render(rects, ArrayCount(rects), window.width,
-								  window.height);
+			rect_count = app.update_and_render(rects, max_rects, window.width,
+											   window.height);
 #else
-		app_update_and_render(rects, ArrayCount(rects), window.width,
-							  window.height);
+		rect_count = app_update_and_render(rects, max_rects, window.width,
+										   window.height);
 #endif
-		blit_backbuffer(&window);
+		R_BeginFrame();
+		R_WindowSubmit(window_equip, rects, rect_count);
+		R_WindowFinish(window_equip);
+		R_EndFrame();
+		ArenaClear(frame_arena);
 	}
 
 	XFreeGC(window.display, window.gc);

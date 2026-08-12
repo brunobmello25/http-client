@@ -25,6 +25,7 @@ if [ "$BUILD_PLATFORM" = true ]; then
 	gcc $(realpath ../src/linux_main.c) \
 		"${shared_flags[@]}" \
 		-lX11 \
+		-lm \
 		-o app
 fi
 
