@@ -2,10 +2,11 @@
 
 > Session handoff file. Everything we discussed about structuring the renderer, the UI
 > layer, the arena, and the future software→hardware rendering path. Read this to resume
-> where we left off. Last updated: 2026-08-11 (eod) — **Steps A/B/C DONE. Step D.1 C1 in
-> progress: `DeferLoop` done (commit da19ce1); `src/draw/draw_core.h` created but INCOMPLETE
-> (staged, uncommitted) — missing `extern d_ctx`, the `D_Rect2D` macro, all function decls,
-> and `D_BucketScope`. No `draw.c` yet. Next session: finish C1 per §8 D.1.**
+> where we left off. Last updated: 2026-08-12 — **Steps A/B/C DONE. Step D.1 C1 DONE
+> (commit 57b9b84 "draw layer"): the `draw/` authoring layer landed end-to-end — app.c
+> speaks only `D_Rect2D`, loop is Ryan's shape, hot-reload fixed via `-export-dynamic`.
+> Builds + renders, ZERO warnings. Next session: **C2** (clip + transparency stacks + bake)
+> per §8 D.1.**
 
 ---
 
@@ -25,7 +26,8 @@ Commit history so far: `formatting`, `vec2 union`, `drawing software rendered ba
 `wip: rasterizer`, `vec2 operations`, `wrapping up rasterizer`, `rasterizer done i think`,
 `update context`, `start wiring stuff to linux_main`, `adjustments`, `update context`,
 `softare rasterizer working with rects` (394aea8), `update context`, `add defer loop`
-(latest, da19ce1). `draw/draw_core.h` staged but NOT yet committed (as of 2026-08-11 eod).
+(da19ce1), `update context`, `wip: start draw layer` (c4f57a6, draw_core.h skeleton),
+`update context`, `draw layer` (57b9b84, C1 complete — 2026-08-12).
 
 ---
 
@@ -47,7 +49,8 @@ Commit history so far: `formatting`, `vec2 union`, `drawing software rendered ba
   helper it needs.
 - **Build**: `build.sh` compiles a **single TU** — `gcc src/linux_main.c -g -Wall -lX11 -lm`
   (into `data/app`; `-lm` added at Step C — `base_math.c`'s `sqrtf`/`fabsf` and the
-  rasterizer's `floorf`/`ceilf` need libm). Every `.c` file is `#include`'d into
+  rasterizer's `floorf`/`ceilf` need libm; `-export-dynamic` added at Step D.1 C1 for the
+  hot-reload binding). Every `.c` file is `#include`'d into
   `linux_main.c`, Ryan-style (like `root_basic/code/g0/g0_main.c` includes everything).
   Keep that pattern.
 - `compile_flags.txt` = `-g -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD` (synced with the
@@ -94,11 +97,15 @@ r_function void R_WindowFinish(R_Handle window_eqp);
 R_BeginFrame → D_BeginFrame → UI_BeginFrame
   per window:
     R_WindowStart
-    D_BucketMake + D_BucketScope { UI_BeginBuild(window, events, dt) … UI_EndBuild; UI_Draw(); }
+    D_BucketMake + D_BucketScope(arena, bucket) { UI_BeginBuild(window, events, dt) … UI_EndBuild; UI_Draw(); }
     D_Submit(window_r, bucket)
     R_WindowFinish
 UI_EndFrame → D_EndFrame → R_EndFrame
 ```
+Our `linux_main.c` mirrors this literally (D_BucketScope takes an already-made bucket —
+see §8 D.1). Note the asymmetry is NOT begin-vs-end: BeginFrame/EndFrame and
+WindowStart/WindowFinish are renderer lifecycle, called by the loop; only `R_WindowSubmit`
+is hidden under `D_Submit` (draw owns the bucket, so draw hands it over).
 
 **Key references to keep:** `R_Rect2DInst` (`render_core.h:75-86`), `D_Rect2D` params
 (`draw.h:265`), `R_BatchListPush` growable-batch trick (`render_core.c:86-124`),
@@ -184,6 +191,32 @@ UI_EndFrame → D_EndFrame → R_EndFrame
   locals/statics) — an unused `OS_Handle window` param in `R_WindowUnequip` is fine.
 - **C11 anonymous structs** are used in `Vec4F32` (both `{x,y,z,w}` and `{r,g,b,a}` views)
   — valid under gcc default.
+- **`D_Rect2D` is a macro, not a function** — two reasons, both from C lacking default/named
+  args: (1) it INJECTS A DEFAULT (`.color = {{1,1,1,1}}`) that the caller's designated
+  initializers override (later `.color = V4F32(...)` wins — C allows re-initializing a
+  member; last one wins); (2) NAMED ARGUMENTS on the call site (`.corner_radius = 30` etc.).
+  Expansion: `D_Rect2D(a, b, c)` ≡ `D_Rect2D_(a, &(D_RectParams){.color={{1,1,1,1}}, b, c})`.
+  The `&&(compound literal)` (C99) is block-scoped + copied eagerly by `D_Rect2D_` (takes
+  `D_RectParams *`), so no dangling pointer. `D_Rect2D_` returns `void` in our port — no
+  caller needs a handle yet (usage-first); Ryan returns `R_Rect2DInst *` because HE mutates
+  instances after push.
+- **Frame boundaries: the main loop orchestrates EVERYTHING** (samples_ui_main.c:228-336) —
+  `R_BeginFrame/D_BeginFrame/UI_BeginFrame` in, `UI_EndFrame/D_EndFrame/R_EndFrame` out.
+  `D_BeginFrame` is nearly empty (`D_EnsureThreadInited`, draw.c:208-212) and does NOT call
+  `R_BeginFrame` (the real device work). Same for the per-window pair: the loop calls
+  `R_WindowStart` and `R_WindowFinish` DIRECTLY; only `R_WindowSubmit` is hidden under
+  `D_Submit` (draw.c:284-287) because that's the draw-owns-the-bucket translation seam.
+  Mirror it literally — do NOT hide R_ calls inside D_ wrappers.
+- **`-export-dynamic`** = gcc/ld shorthand for `-Wl,--export-dynamic`: puts the executable's
+  globals into `.dynsym` so a dlopen'd app.so can bind its undefined `D_*`/`V4F32`/`R2F32P`
+  symbols to the host's single copy. Without it app.so dies at runtime:
+  `undefined symbol: V4F32`. Verify with `nm -D data/app | grep V4F32` → should show `T V4F32`.
+- **gcc `-Wall` initializer gotchas (both hit in C1, Clang doesn't warn)**:
+  `-Wmissing-braces` fires on FLAT `{1,1,1,1}` for a union-of-anonymous-structs (`Vec4F32`)
+  — must write `{{1,1,1,1}}` (union + inner struct). `-Woverride-init-side-effects` fires
+  when the macro's default is a FUNCTION CALL (`V4F32(1,1,1,1)`) that the caller overwrites
+  (gcc computes the call, then discards). Fix: default = pure brace initializer
+  `{{1,1,1,1}}`, call sites keep `V4F32(...)`. Zero warnings on gcc -Wall.
 
 ---
 
@@ -191,42 +224,46 @@ UI_EndFrame → D_EndFrame → R_EndFrame
 
 ```
 src/
-  base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignPow2/AlignOf,
-                              #   Min/Max, Clamp (new 2026-08-11), KB/MB/GB/TB, DeferLoop
-                              #   (committed da19ce1 — user's bool-flag spelling, §8 D.1).
-                              #   NO vec types anymore — they MOVED to base_math.h.
+base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignPow2/AlignOf,
+                              #   Min/Max, Clamp, KB/MB/GB/TB, DeferLoop (user's bool-flag
+                              #   spelling, §8 D.1). NO vec types — they're in base_math.h.
   base/base_math.h            # DONE: Vec2F32/Vec4F32/Rng2F32 DEFINED HERE, plus helpers
                               #   V2F32/V4F32, Vec2F32Add/AddF32/Sub/SubF32/Abs/Length,
-                              #   Vec4F32Add/Scale (Vec4 helpers added 2026-08-11 for the blend)
-  base/base_math.c            # DONE: one-liner impls of the above
+                              #   Vec4F32Add/Scale (Vec4 helpers, for the blend),
+                              #   R2F32P (added for C1 — user's spelling, not Rng2F32P)
+  base/base_math.c            # DONE: one-liner impls of the above + R2F32P body
   base/base_arena.h           # DONE: Arena + Temp, arena API (deviation: zero-by-default push, §6.9)
   base/base_arena.c           # DONE: ~50 lines, backed by OS_Reserve/Commit/Release (§8 Step A)
-  linux_main.c                # DONE (§8 Step C): 5 OS functions at bottom (HandleFromPointer,
+  linux_main.c                # DONE (§8 Step C + D.1): 5 OS functions at bottom (HandleFromPointer,
                               #   Reserve=calloc, Commit=no-op, Release=free, PresentPixels=XImage)
                               #   + user's TODO marker "move these OS functions to os layer"
-                              #   (Step D.5). Frame loop wired: frame arena MB(1)/MB(1),
-                              #   PushArray rects, hot-reload branch, R_BeginFrame/Submit/Finish/
-                              #   EndFrame; ConfigureNotify → R_WindowStart. Dead path deleted.
-                              #   BUILDS + RUNS: orange panel + outlined box on X11.
+                              #   (Step D.5). FRAME LOOP IS RYAN'S SHAPE (§8 D.1): R_BeginFrame →
+                              #   D_BeginFrame → D_BucketMake + D_BucketScope(arena, bucket) →
+                              #   D_Submit → R_WindowFinish → D_EndFrame → R_EndFrame.
+                              #   D_BeginFrame/D_EndFrame CALLED (not skipped). Includes "draw/draw_core.c".
+                              #   BUILDS + RUNS: same pixels as 394aea8.
   os/os_core.h                # DONE (locked; declares OS_Handle, Reserve/Commit/Release, PresentPixels)
   renderer/renderer.h         # DONE (locked; LEAN — includes base_core.h + base_math.h + os_core.h,
-                              #   NO arena include — the impl .c self-includes it)
+                              #   NO arena include — the impl .c self-includes it). UNTOUCHED by D.1.
   renderer/software_renderer.h# mostly empty (just #includes renderer.h)
-  renderer/software_renderer.c# DONE (§8 Step B): equip/unequip/start/submit/finish full. Rasterizer
-                              #   complete: SDF rounded rects + softness + border rings + src-over
-                              #   blend + 0xAARRGGBB pack. Impl-private Vec4F32FromPacked/
-                              #   PackedFromVec4F32 live here, NOT in renderer.h.
-  app.h / app.c               # DONE: builds rect list, returns count (3 test rects).
-                              #   Step D.1: signature → (D_Bucket *, w, h), calls D_Rect2D.
-  draw/draw_core.h            # Step D.1 (NEW, PARTIAL — staged, uncommitted): D_ layer header.
-                              #   USER RENAME vs plan: draw_core.h, not draw.h (mirrors
-                              #   root_basic's ui_core.h/render_core.h); field = rect_capacity.
-                              #   HAS: D_Bucket, D_RectParams (4-name unions), D_CTX + stack
-                              #   caps. MISSING: extern D_CTX d_ctx, D_Rect2D macro, all
-                              #   function decls, D_BucketScope. Includes only base_arena.h +
-                              #   renderer.h (transitively fine). No draw.c yet.
-                              #   Compiled into the PLATFORM TU only (see §8 D.1,
-                              #   hot-reload wrinkle: app.so binds D_* from the host).
+  renderer/software_renderer.c# DONE (§8 Step B): UNTOUCHED by D.1. Rasterizer complete: SDF rounded
+                              #   rects + softness + border rings + src-over blend + 0xAARRGGBB pack.
+                              #   Impl-private Vec4F32FromPacked/PackedFromVec4F32 live here.
+  app.h / app.c               # DONE (Step D.1): `void app_update_and_render(D_Bucket *, i32 w, i32 h)`.
+                              #   3 test rects now speak ONLY D_Rect2D with R2F32P + V4F32 literals.
+  draw/draw_core.h            # DONE (Step D.1 C1, commit 57b9b84): D_ layer header (USER RENAMED
+                              #   vs plan's draw.h, mirrors ui_core.h/renderer_core.h). HAS: D_Bucket
+                              #   (rects+count+rect_capacity), D_RectParams (4-name unions), D_CTX
+                              #   (active_bucket/active_arena + clip/transparency stack fields —
+                              #   fields reserved for C2), extern d_ctx, D_BucketMake/D_PushBucket/
+                              #   D_PopBucket/D_BucketScope(arena,bucket), D_Rect2D_ + D_Rect2D macro
+                              #   (default `.color = {{1,1,1,1}}` DOUBLE braces — see §4 for why),
+                              #   D_BeginFrame/D_EndFrame/D_Submit((void) params).
+  draw/draw_core.c            # DONE (Step D.1 C1): d_ctx global; D_BucketMake sets rect_capacity=256
+                              #   EXPLICITLY (arena zeroes); D_PushBucket(arena, bucket) sets ctx;
+                              #   D_Rect2D_ pushes raw instance (bake in C2); D_BeginFrame resets the
+                              #   two stack tops; D_Submit → R_WindowSubmit(rects, rect_count).
+                              #   Compiled INTO THE PLATFORM TU ONLY (hot-reload wrinkle, §8 D.1).
 ```
 
 ### Locked interfaces
@@ -268,12 +305,11 @@ void     R_WindowFinish(R_Handle equip);
 
 `src/app.h` / `app.c` — app describes rects, never touches pixels:
 ```c
-i32 app_update_and_render(R_Rect2DInst *rects, i32 max_rects, i32 width, i32 height);
+void app_update_and_render(D_Bucket *bucket, i32 width, i32 height);
 ```
-Current scene (`app.c`): rect 0 = full-screen dark background; rect 1 = big rounded fuzzy
-orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
-(border_thickness 4, corner 10). Each rect sets all 4 corner colors equal and guards on
-`count < max_rects`.
+Current scene (`app.c`): 3 `D_Rect2D` calls — rect 0 = full-screen dark background; rect 1 =
+big rounded fuzzy orange panel (corner_radius 30, softness 2); rect 2 = small white outlined
+box (border_thickness 4, corner 10). Colors via `V4F32(...)`, rects via `R2F32P(...)`.
 
 ---
 
@@ -293,7 +329,7 @@ orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
    fixed-capacity array pulled from the arena per frame (e.g. 256). Growable-batch trick
    (`R_BatchListPush`) comes later with the draw layer. **SUPERSEDED by Step D.1
    (2026-08-11): signature becomes `void app_update_and_render(D_Bucket *, i32 w, i32 h)`;
-   the count lives in the bucket (§8 D.1).**
+   DONE in C1 (57b9b84, 2026-08-12).**
 8. **NO auto-clear in the renderer.** `R_WindowFinish` only draws what's submitted. The
    full-screen background rect is explicit (rect 0). Rationale: if we cleared, a broken/missing
    UI element would be indistinguishable from the clear backdrop. Every pixel on screen is
@@ -314,12 +350,13 @@ orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
 
 ## 7. Current WIP problems to fix before continuing
 
-**Step D.1 C1 in progress (2026-08-11 eod).** `DeferLoop` done (committed da19ce1 — user's
-bool-flag spelling, equivalent to Ryan's). `draw/draw_core.h` created but incomplete
-(staged, uncommitted): missing `extern D_CTX d_ctx` + `D_Rect2D` macro + function decls +
-`D_BucketScope`. No `draw.c`, no app/loop/build.sh changes yet. Design question resolved:
-**bake at record time** (option A) — `D_Rect2D_` bakes clip intersection + alpha multiply
-into the instance, so `renderer.h` and the rasterizer stay untouched.
+**Step D.1 C1 DONE (2026-08-12, commit 57b9b84 "draw layer").** Everything is landed and
+green: `draw_core.h` + `draw_core.c`, `DeferLoop` (da19ce1), `R2F32P`, app.h/app.c rewrite,
+Ryan-shaped loop, `-export-dynamic` in build.sh. Definition of done MET: same pixels as
+394aea8, app.c only speaks `D_Rect2D` — the seam landed. Design question locked: **bake at
+record time** (option A) — `D_Rect2D_` bakes clip intersection + alpha multiply into the
+instance, so `renderer.h` and the rasterizer stay untouched. Next: **C2** (§8 D.1) —
+clip + transparency stacks + bake, with a visible proof in app.c.
 
 ---
 
@@ -470,7 +507,7 @@ User decisions during this session:
 Definition of done MET: the window shows the rounded, fuzzy orange panel and the outlined
 box; rescaling on resize works. Commit `394aea8` "softare rasterizer working with rects".
 
-### Step D.1. `draw/` layer — **NEXT (plan locked 2026-08-11)**
+### Step D.1. `draw/` layer — **C1 DONE (57b9b84); C2 next (plan locked 2026-08-11)**
 
 **Goal**: authoring layer. `app.c` stops hand-filling `R_Rect2DInst` fields and calls
 `D_Rect2D`. `renderer.h` + the rasterizer stay UNTOUCHED.
@@ -502,67 +539,109 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
   return becomes void — §6.7 superseded). Hot reload needs no ABI work: the loop dlsym's
   `app_update_and_render` and rebuilds app.so + platform together.
 - **HOT-RELOAD WRINKLE**: `D_*` state (the `D_CTX` global) must exist ONCE. If app.so
-  compiled its own `draw.c` we'd get TWO `D_CTX` globals — app.so's `D_Rect2D` would write
-  into its own never-inited context (broken: wrong bucket). Solution: `draw.c` compiles
-  ONLY into the platform TU; `build.sh` adds `-Wl,--export-dynamic` to the platform line so
-  app.so's undefined `D_*` symbols bind to the host's copies at dlopen (classic hot-reload
-  shape). app.so keeps compiling just `app.c`.
+  compiled its own `draw_core.c` we'd get TWO `D_CTX` globals — app.so's `D_Rect2D` would write
+  into its own never-inited context (broken: wrong bucket). Solution: `draw_core.c` compiles
+  ONLY into the platform TU; `build.sh` adds `-export-dynamic` to the platform line so
+  app.so's undefined `D_*`/`V4F32`/`R2F32P` symbols bind to the host's copies at dlopen
+  (classic hot-reload shape — verified `nm -D data/app`). app.so keeps compiling just `app.c`.
 
-**New/changed files**:
-- `src/draw/draw_core.h` (new — USER RENAMED from the plan's `draw.h`; mirrors
-  `ui_core.h`/`render_core.h`; bucket field = `rect_capacity`): `D_CTX` (plain global now;
-  per_thread later, §6.5), `D_Bucket`, `D_RectParams`, stack caps (`D_MAX_CLIP_RECTS` 16 /
-  `D_MAX_TRANSPARENCY_STACK` 16). **EXISTING (2026-08-11 eod):** the three structs + caps.
-  **STILL TO ADD:** `extern D_CTX d_ctx`, the macro + declarations:
+**New/changed files** (all C1-landed 2026-08-12, commit `57b9b84`):
+- `src/draw/draw_core.h` (new, COMMENTED LANDED — USER RENAMED from the plan's `draw.h`;
+  mirrors `ui_core.h`/`render_core.h`; bucket field = `rect_capacity`): `D_CTX` (plain
+  global now; per_thread later, §6.5), `D_Bucket`, `D_RectParams`, stack caps
+  (`D_MAX_CLIP_RECTS` 16 / `D_MAX_TRANSPARENCY_STACK` 16). Contains: `extern D_CTX d_ctx`
+  (+ user's `// TODO: figure out how to make this not global`), `D_BucketMake` / `D_PushBucket(Arena*,
+  D_Bucket*)` / `D_PopBucket`, `D_BucketScope(arena, bucket)` = `DeferLoop(D_PushBucket(...),
+  D_PopBucket())`, `D_Rect2D_` + macro:
   ```c
-  #define D_Rect2D(rect, ...) D_Rect2D_((rect), &(D_RectParams){ .color = {1, 1, 1, 1}, __VA_ARGS__ })
+  #define D_Rect2D(rect, ...) D_Rect2D_((rect), &(D_RectParams){.color = {{1, 1, 1, 1}}, __VA_ARGS__})
   ```
-- `src/draw/draw.c` (new): `D_CTX d_ctx` global + extern in draw_core.h; `D_BucketMake(arena)`
-  (PushStruct + PushArray(256) — note: arena zeroes, so SET `rect_capacity` explicitly),
-  `D_ActiveBucket`/`D_ActiveArena`/`D_PushBucket`/`D_PopBucket`, `D_BucketScope(arena)`
-= `DeferLoop(D_PushBucket(arena), D_PopBucket())`, `D_BeginFrame`/`D_EndFrame` (reset
-   stack tops), `D_Submit(eqp, bucket)` → `R_WindowSubmit(eqp, bucket->rects,
-   bucket->rect_count)`, and (C2) the clip/transparency stacks with `D_PushClipRect`/
-  `D_PopClipRect`/`D_TopClipRect`, same for transparency. `internal_fn
-  Rng2F32Intersect(a, b)` helper here (keeps base_math minimal).
+  (for why `{{1,1,1,1}}` double braces and `V4F32` at call sites, see §4), and
+  `D_BeginFrame`/`D_EndFrame`/`D_Submit` with `(void)`. Includes base_arena.h + base_core.h +
+  base_math.h + renderer.h.
+- `src/draw/draw_core.c` (new, compiled INTO THE PLATFORM TU ONLY — else two `d_ctx` globals);
+  user RENAMED vs plan's `draw.c` to match the header (draw_core.h → draw_core.c, consistent
+  with base_* convention). Bodies: `D_CTX d_ctx = {};` (+ TODO not global), `D_BucketMake`
+  (PushStruct + PushArray 256 — arena zeroes, so SET `rect_capacity` explicitly; also sets
+  `rect_count = 0`), `D_PushBucket(arena, bucket)` (sets active_arena + active_bucket),
+  `D_PopBucket` (NULLs active_bucket), `D_Rect2D_` (pushes a raw instance, no state read yet —
+  bake in C2; `// TODO: support per-corner colors/radii`), `D_BeginFrame` (resets the two stack
+  tops to 0), `D_EndFrame` (empty), `D_Submit(eqp, bucket)` → `R_WindowSubmit(eqp,
+  bucket->rects, bucket->rect_count)`.
 - `src/base/base_core.h`: **DONE (committed da19ce1)** — `DeferLoop(start, end)` present,
   but USER'S OWN SPELLING (not Ryan's `for (i32 _i_ ...)` form, `base_core.h:257`):
   `for (bool _defer_loop_flag = ((start), true); _defer_loop_flag; _defer_loop_flag =
   ((end), false))` — start runs once, body once, end runs on normal exit AND `continue`,
   not on `break`/`return` (same semantics as Ryan's). Keep the user's spelling.
-- `src/base/base_math.h/.c`: add `Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1)` =
-  `(Rng2F32){{x0, y0, x1, y1}}` (Ryan's constructor spelling — needed for clip rects and
-  rect literals).
-- `src/app.h/app.c`: new signature; the 3 test rects become 3 `D_Rect2D` calls
-  (background uses `.color`, panel adds `.corner_radius = 30, .softness = 2`, box adds
-  `.corner_radius = 10, .border_thickness = 4`).
-- `src/linux_main.c`: frame loop becomes Ryan's shape:
+- `src/base/base_math.h/.c`: `Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1)` — user's
+  spelling (plan said `Rng2F32P`; user chose `R2F32P`, matches Ryan's constructor name;
+  body fills fields, not `(Rng2F32){{...}}` cast — both fine). First use: the app's `D_Rect2D`
+  rect literals.
+- `src/app.h/app.c`: `void app_update_and_render(D_Bucket *bucket, i32 width, i32 height)`;
+  the 3 test rects are 3 `D_Rect2D` calls (background `.color`, panel
+  `.radius = 30.0f, .soft = 2.0f`, box `.radius = 10.0f, .soft = 1.0f, .thickness = 4.0f`).
+  User kept `.soft`/`.thickness`/`.radius` union names. `app.h` now includes `draw/draw_core.h`.
+- `src/linux_main.c`: frame loop is Ryan's shape (LINES AS COMMITTED):
   ```c
   R_BeginFrame(); D_BeginFrame();
   D_Bucket *bucket = D_BucketMake(frame_arena);
-  D_BucketScope(frame_arena) { app_update_and_render(bucket, width, height); }
-  D_Submit(eqp, bucket);
-  R_WindowFinish(eqp); D_EndFrame(); R_EndFrame();
+  D_BucketScope(frame_arena, bucket) {
+  #ifdef BUILD_HOT_RELOAD
+      if (app.update_and_render) app.update_and_render(bucket, window.width, window.height);
+  #else
+      app_update_and_render(bucket, window.width, window.height);
+  #endif
+  }
+  D_Submit(window_equip, bucket);
+  R_WindowFinish(window_equip); D_EndFrame(); R_EndFrame();
+  ArenaClear(frame_arena);
   ```
-  (PushArray(256) + count capture removed.) + `#include "draw/draw.c"` in the TU.
-- `build.sh`: `-Wl,--export-dynamic` added to the platform gcc line.
+  (PushArray(256) + count capture removed.) + `#include "draw/draw_core.c"` in the TU.
+- `build.sh`: **`-export-dynamic`** (NOT `-Wl,--export-dynamic`) added to the platform gcc
+  line — gcc accepts the bare form; verified `nm -D data/app` shows `V4F32`/`R2F32P`/
+  `D_Rect2D_` exported so app.so binds at dlopen.
+
+**Review catches from C1 (worth remembering — see §4 too):**
+- The orphan-bucket bug: first draft of `D_BucketScope(arena)` took only the arena and
+  `D_PushBucket` internally made a SECOND bucket → app's rects went into the scope-made
+  bucket while `D_Submit` got the empty outer one (blank screen). Fix = Ryan's
+  `D_BucketScope(arena, bucket)` + `D_PushBucket(Arena *, D_Bucket *)`. ALWAYS pass the
+  already-made bucket.
+- `D_Rect2D_` must take `D_RectParams *` (macro passes `&(compound literal)`), not by value.
+- runtime crash `app.so: undefined symbol: V4F32` = missing `-export-dynamic` (accounted in
+  build.sh). app.c extra includes: don't re-include base_math/draw_core redundantly if
+  app.h already pulls them (harmless, guards are fine).
+- `-Woverride-init-side-effects` (gcc -Wall): a function-call initializer (e.g. `V4F32(...)`)
+  in the macro default that gets OVERWRITTEN by the caller's `.color = V4F32(...)` warns. Fix:
+  default must be a brace initializer with no side effects — `{{1,1,1,1}}` (see §4).
+- `-Wmissing-braces` (gcc -Wall): flat `{1,1,1,1}` on a union-of-anonymous-structs
+  (`Vec4F32`) warns under -Wall; `{{1,1,1,1}}` (union + inner struct braces) is clean.
+  Ryan's `{1,1,1,1}` only survives because his Vec4F32's first member is also a struct — but
+  our unions warn. Use double braces OR `V4F32(...)` at call sites. (Clang doesn't warn;
+  gcc -Wall does.)
 
 **Chunks** (each ends green; reworked 2026-08-11 per the usage-first rule in §2 — no
 standalone "helpers-only" chunk; each helper is written inside the chunk that first uses it):
-- **C1 (IN PROGRESS — 2026-08-11 eod)**: `draw_core.h` + `draw.c` (ctx + bucket + scope +
-  begin/end + submit + `D_Rect2D_` pushing raw — bake comes in C2) + `DeferLoop` in
-  base_core.h (**DONE**, da19ce1) + `R2F32P` in base_math.h/.c (first use: the app's
-  `D_Rect2D` rect literals — not written yet) + app.h/app.c rewrite + linux_main loop +
-  build.sh flag. REMAINING: finish draw_core.h (extern d_ctx, D_Rect2D macro, function
-  decls, D_BucketScope), write draw.c, app rewrite (with R2F32P), linux_main loop +
-  `#include "draw/draw.c"`, build.sh `-Wl,--export-dynamic`, build check. Definition of
-  done: SAME pixels on screen as commit 394aea8, but app.c only speaks `D_Rect2D` — the
-  seam landed.
-- **C2**: clip + transparency stacks (`D_PushClipRect`/`D_PopClipRect`/`D_TopClipRect`,
-  same for transparency, + `internal_fn Rng2F32Intersect`), bake in `D_Rect2D_`, and a
-  visible proof in app.c: wrap the orange panel in a `D_PushClipRect` that cuts off part of
-  it (e.g. clip to the left 2/3) and/or `D_PushTransparency(0.5f)` on the box — you should
-  SEE the panel clipped and the box half-faded. That's the definition of done for bake.
+- **C1 (DONE — 2026-08-12, commit 57b9b84 "draw layer")**: `draw_core.h` + `draw_core.c`
+  (ctx + bucket + scope + begin/end + submit + `D_Rect2D_` pushing raw — bake comes in C2)
+  + `DeferLoop` in base_core.h (**DONE**, da19ce1) + `R2F32P` in base_math.h/.c + app.h/app.c
+  rewrite + linux_main Ryan loop + build.sh `-export-dynamic`. Definition of done MET:
+  SAME pixels as commit 394aea8, app.c only speaks `D_Rect2D` — the seam landed. ZERO warnings.
+- **C2 (NEXT — plan locked 2026-08-12)**: clip + transparency stacks + bake. Push/pop
+  + top helpers (`D_PushClipRect`/`D_PopClipRect`/`D_TopClipRect`, same for transparency
+  as `D_PushTransparency(0.5f)` etc.), the `internal_fn Rng2F32Intersect(a, b)` helper
+  (keep in draw_core.c; the plan kept base_math minimal), and **bake in `D_Rect2D_`**
+  (intersect dst_rect with `d_ctx.clip_rects[top]`; multiply `color.a` by
+  `d_ctx.transparency_stack[top]` BEFORE pushing the instance — the renderer never
+  knows a clip/transparency existed). The `D_CTX` stack fields + caps and `D_BeginFrame`
+  reset already ship in C1 (draw_core.h:41-51, draw_core.c:37-40). Then write the SECTION
+  comment block above the clip section of the header (mirroring Ryan's `draw.c` structure).
+  **Definition of done (visible proof in app.c)**: wrap the orange panel in a
+  `D_PushClipRect` that cuts off part of it (e.g. clip to the left 2/3 of screen) and/or
+  `D_PushTransparency(0.5f)` around the box with a matching `D_PopClipRect`/
+  `D_PopTransparency` — you should SEE the panel clipped and/or the box half-faded vs the
+  current 57b9b84 pixels. Sanity: with NO push/pop calls in app.c the pixels are IDENTICAL
+  to C1 (bake with an empty/identity stack = no-op).
 
 Then (renumbered, still future):
 
@@ -609,6 +688,13 @@ Then (renumbered, still future):
   rasterizer work; D_Bucket is a rect array (no transforms baked yet).
 - `// TODO(build)`: **DONE** — `-lm` added to `build.sh` platform line (libm for
   `sqrtf`/`fabsf`/`floorf`/`ceilf`).
+- `// TODO(hot_reload)`: **DONE (C1)** — `-export-dynamic` on the platform line binds
+  app.so's undefined `V4F32`/`R2F32P`/`D_*` at dlopen. Verified `nm -D data/app`.
+- `// TODO(macro_default)`: **DONE (C1)** — `D_Rect2D` default is `{{1,1,1,1}}` (double
+  braces), NOT `V4F32(1,1,1,1)` (fired `-Woverride-init-side-effects`) and NOT `{1,1,1,1}`
+  (fired `-Wmissing-braces`). See §4.
+- `// TODO(bucket_scope)`: **DONE (C1)** — `D_BucketScope(arena, bucket)` passes the outer
+  bucket; the pre-C1 `D_BucketScope(arena)` orphaned rects into an unsubmitted bucket.
 - `// TODO(study)`: user's note in the rasterizer loop (software_renderer.c:135-137,
   "estudar melhor essa etapa de rasterization") — revisit the sdRoundBox math.
 - `// TODO: ditch libc` (`<err.h>`, `<stdio.h>`, `<stdlib.h>`, `<string.h>` deps in base/linux).
@@ -629,6 +715,15 @@ Then (renumbered, still future):
   is `u64[1]` because OS truly needs only a pointer.)
 - **Does `void *pixels` lock us to software?** Yes — that's why it's banned from `renderer.h`;
   renderer owns its framebuffer; present is backend-internal.
+- **Why is `D_Rect2D` a macro and not a function?** C has no default/named args. The macro
+  injects `.color = {{1,1,1,1}}` (a default) and lets call sites use designated initializers
+  as named args; the real work is `D_Rect2D_(rect, D_RectParams *params)`. See §4.
+- **What does the `Inst` suffix mean?** "instance" — the concrete copy of a drawable (its
+  own rect/color/radius) pushed into a bucket, as opposed to the type/function `R_Rect2D`.
+- **Who calls `R_WindowSubmit`?** Nobody directly — the loop calls `D_Submit(bucket)`, which
+  wraps `R_WindowSubmit(bucket->rects, count)`. `R_WindowStart`/`R_WindowFinish` DO get
+  called directly by the loop (renderer lifecycle); only the submit seam is hidden because
+  draw owns the bucket (samples_ui_main.c:329, draw.c:284-287).
 - **Do statics break multithreading?** Yes. Ryan: per-window heap structs + handle; one shared
   device global guarded by a mutex; per-thread state in `_Thread_local` contexts.
 - **How to allocate rects without malloc?** Arenas (one region wiped per frame). Started now.
