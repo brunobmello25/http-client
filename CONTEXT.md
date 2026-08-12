@@ -2,9 +2,10 @@
 
 > Session handoff file. Everything we discussed about structuring the renderer, the UI
 > layer, the arena, and the future software→hardware rendering path. Read this to resume
-> where we left off. Last updated: 2026-08-11 — **Steps A/B/C DONE: the software
-> rasterizer draws the orange fuzzy panel + outlined box on an X11 window. Next: Step D.1
-> (`draw/` layer) — plan locked in §8; implementation starts.**
+> where we left off. Last updated: 2026-08-11 (eod) — **Steps A/B/C DONE. Step D.1 C1 in
+> progress: `DeferLoop` done (commit da19ce1); `src/draw/draw_core.h` created but INCOMPLETE
+> (staged, uncommitted) — missing `extern d_ctx`, the `D_Rect2D` macro, all function decls,
+> and `D_BucketScope`. No `draw.c` yet. Next session: finish C1 per §8 D.1.**
 
 ---
 
@@ -23,7 +24,8 @@ Commit history so far: `formatting`, `vec2 union`, `drawing software rendered ba
 `wip software renderer`, `begin rasterizer`, `add assert`, `window basic stuff done`,
 `wip: rasterizer`, `vec2 operations`, `wrapping up rasterizer`, `rasterizer done i think`,
 `update context`, `start wiring stuff to linux_main`, `adjustments`, `update context`,
-`softare rasterizer working with rects` (latest, 394aea8).
+`softare rasterizer working with rects` (394aea8), `update context`, `add defer loop`
+(latest, da19ce1). `draw/draw_core.h` staged but NOT yet committed (as of 2026-08-11 eod).
 
 ---
 
@@ -190,8 +192,9 @@ UI_EndFrame → D_EndFrame → R_EndFrame
 ```
 src/
   base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignPow2/AlignOf,
-                              #   Min/Max, Clamp (new 2026-08-11), KB/MB/GB/TB. NO vec types anymore
-                              #   — they MOVED to base_math.h.
+                              #   Min/Max, Clamp (new 2026-08-11), KB/MB/GB/TB, DeferLoop
+                              #   (committed da19ce1 — user's bool-flag spelling, §8 D.1).
+                              #   NO vec types anymore — they MOVED to base_math.h.
   base/base_math.h            # DONE: Vec2F32/Vec4F32/Rng2F32 DEFINED HERE, plus helpers
                               #   V2F32/V4F32, Vec2F32Add/AddF32/Sub/SubF32/Abs/Length,
                               #   Vec4F32Add/Scale (Vec4 helpers added 2026-08-11 for the blend)
@@ -215,8 +218,14 @@ src/
                               #   PackedFromVec4F32 live here, NOT in renderer.h.
   app.h / app.c               # DONE: builds rect list, returns count (3 test rects).
                               #   Step D.1: signature → (D_Bucket *, w, h), calls D_Rect2D.
-  draw/draw.h / draw.c        # Step D.1 (NEW): D_ layer — bucket + D_Rect2D + clip/transparency
-                              #   stacks. Compiled into the PLATFORM TU only (see §8 D.1,
+  draw/draw_core.h            # Step D.1 (NEW, PARTIAL — staged, uncommitted): D_ layer header.
+                              #   USER RENAME vs plan: draw_core.h, not draw.h (mirrors
+                              #   root_basic's ui_core.h/render_core.h); field = rect_capacity.
+                              #   HAS: D_Bucket, D_RectParams (4-name unions), D_CTX + stack
+                              #   caps. MISSING: extern D_CTX d_ctx, D_Rect2D macro, all
+                              #   function decls, D_BucketScope. Includes only base_arena.h +
+                              #   renderer.h (transitively fine). No draw.c yet.
+                              #   Compiled into the PLATFORM TU only (see §8 D.1,
                               #   hot-reload wrinkle: app.so binds D_* from the host).
 ```
 
@@ -305,11 +314,12 @@ orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
 
 ## 7. Current WIP problems to fix before continuing
 
-**Nothing open.** Steps A/B/C are done and verified on screen. **Step D.1 plan locked
-(2026-08-11, §8):** build the `draw/` layer. Only open design question resolved as:
+**Step D.1 C1 in progress (2026-08-11 eod).** `DeferLoop` done (committed da19ce1 — user's
+bool-flag spelling, equivalent to Ryan's). `draw/draw_core.h` created but incomplete
+(staged, uncommitted): missing `extern D_CTX d_ctx` + `D_Rect2D` macro + function decls +
+`D_BucketScope`. No `draw.c`, no app/loop/build.sh changes yet. Design question resolved:
 **bake at record time** (option A) — `D_Rect2D_` bakes clip intersection + alpha multiply
-into the instance, so `renderer.h` and the rasterizer stay untouched. Remaining deliberate
-future work: open `// TODO`s in §9 and the Step D roadmap in §8.
+into the instance, so `renderer.h` and the rasterizer stay untouched.
 
 ---
 
@@ -499,22 +509,27 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
   shape). app.so keeps compiling just `app.c`.
 
 **New/changed files**:
-- `src/draw/draw.h` (new): `D_CTX` (plain global now; per_thread later, §6.5), `D_Bucket`,
-  `D_RectParams`, stack caps (`D_MAX_CLIP_RECTS` 16 / `D_MAX_TRANSPARENCY_STACK` 16), the
-  macro + declarations:
+- `src/draw/draw_core.h` (new — USER RENAMED from the plan's `draw.h`; mirrors
+  `ui_core.h`/`render_core.h`; bucket field = `rect_capacity`): `D_CTX` (plain global now;
+  per_thread later, §6.5), `D_Bucket`, `D_RectParams`, stack caps (`D_MAX_CLIP_RECTS` 16 /
+  `D_MAX_TRANSPARENCY_STACK` 16). **EXISTING (2026-08-11 eod):** the three structs + caps.
+  **STILL TO ADD:** `extern D_CTX d_ctx`, the macro + declarations:
   ```c
   #define D_Rect2D(rect, ...) D_Rect2D_((rect), &(D_RectParams){ .color = {1, 1, 1, 1}, __VA_ARGS__ })
   ```
-- `src/draw/draw.c` (new): `D_CTX d_ctx` global + extern in draw.h; `D_BucketMake(arena)`
-  (PushStruct + PushArray(256) — note: arena zeroes, so SET `rect_cap` explicitly),
+- `src/draw/draw.c` (new): `D_CTX d_ctx` global + extern in draw_core.h; `D_BucketMake(arena)`
+  (PushStruct + PushArray(256) — note: arena zeroes, so SET `rect_capacity` explicitly),
   `D_ActiveBucket`/`D_ActiveArena`/`D_PushBucket`/`D_PopBucket`, `D_BucketScope(arena)`
 = `DeferLoop(D_PushBucket(arena), D_PopBucket())`, `D_BeginFrame`/`D_EndFrame` (reset
    stack tops), `D_Submit(eqp, bucket)` → `R_WindowSubmit(eqp, bucket->rects,
    bucket->rect_count)`, and (C2) the clip/transparency stacks with `D_PushClipRect`/
   `D_PopClipRect`/`D_TopClipRect`, same for transparency. `internal_fn
   Rng2F32Intersect(a, b)` helper here (keeps base_math minimal).
-- `src/base/base_core.h`: add `DeferLoop(start, end)` = `for (i32 _i_ = ((start), 0);
-  _i_ == 0; (_i_ += 1, (end)))` (copy from root_basic `base_core.h:257`).
+- `src/base/base_core.h`: **DONE (committed da19ce1)** — `DeferLoop(start, end)` present,
+  but USER'S OWN SPELLING (not Ryan's `for (i32 _i_ ...)` form, `base_core.h:257`):
+  `for (bool _defer_loop_flag = ((start), true); _defer_loop_flag; _defer_loop_flag =
+  ((end), false))` — start runs once, body once, end runs on normal exit AND `continue`,
+  not on `break`/`return` (same semantics as Ryan's). Keep the user's spelling.
 - `src/base/base_math.h/.c`: add `Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1)` =
   `(Rng2F32){{x0, y0, x1, y1}}` (Ryan's constructor spelling — needed for clip rects and
   rect literals).
@@ -534,11 +549,15 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
 
 **Chunks** (each ends green; reworked 2026-08-11 per the usage-first rule in §2 — no
 standalone "helpers-only" chunk; each helper is written inside the chunk that first uses it):
-- **C1**: `draw.h` + `draw.c` (ctx + bucket + scope + begin/end + submit + `D_Rect2D_`
-  pushing raw — bake comes in C2) + `DeferLoop` in base_core.h (first use: `D_BucketScope`)
-  + `R2F32P` in base_math.h/.c (first use: the app's `D_Rect2D` rect literals) + app.h/app.c
-  rewrite + linux_main loop + build.sh flag. Definition of done: SAME pixels on screen as
-  commit 394aea8, but app.c only speaks `D_Rect2D` — the seam landed.
+- **C1 (IN PROGRESS — 2026-08-11 eod)**: `draw_core.h` + `draw.c` (ctx + bucket + scope +
+  begin/end + submit + `D_Rect2D_` pushing raw — bake comes in C2) + `DeferLoop` in
+  base_core.h (**DONE**, da19ce1) + `R2F32P` in base_math.h/.c (first use: the app's
+  `D_Rect2D` rect literals — not written yet) + app.h/app.c rewrite + linux_main loop +
+  build.sh flag. REMAINING: finish draw_core.h (extern d_ctx, D_Rect2D macro, function
+  decls, D_BucketScope), write draw.c, app rewrite (with R2F32P), linux_main loop +
+  `#include "draw/draw.c"`, build.sh `-Wl,--export-dynamic`, build check. Definition of
+  done: SAME pixels on screen as commit 394aea8, but app.c only speaks `D_Rect2D` — the
+  seam landed.
 - **C2**: clip + transparency stacks (`D_PushClipRect`/`D_PopClipRect`/`D_TopClipRect`,
   same for transparency, + `internal_fn Rng2F32Intersect`), bake in `D_Rect2D_`, and a
   visible proof in app.c: wrap the orange panel in a `D_PushClipRect` that cuts off part of
