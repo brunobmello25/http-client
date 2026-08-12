@@ -2,3 +2,4 @@
 -Wall
 -DBUILD_INTERNAL
 -DBUILD_HOT_RELOAD
+-Wno-initializer-overrides
