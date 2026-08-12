@@ -2,8 +2,9 @@
 
 > Session handoff file. Everything we discussed about structuring the renderer, the UI
 > layer, the arena, and the future software→hardware rendering path. Read this to resume
-> where we left off. Last updated: 2026-08-11 — **Step B (rasterizer) DONE; Step C in
-> progress: chunk 1 (OS funcs) done, chunk 2 (includes + `-lm`) next.**
+> where we left off. Last updated: 2026-08-11 — **Steps A/B/C DONE: the software
+> rasterizer draws the orange fuzzy panel + outlined box on an X11 window. Next: Step D.1
+> (`draw/` layer).**
 
 ---
 
@@ -20,8 +21,9 @@ Current pipeline vision:
 
 Commit history so far: `formatting`, `vec2 union`, `drawing software rendered backbuffer`,
 `wip software renderer`, `begin rasterizer`, `add assert`, `window basic stuff done`,
-`wip: rasterizer`, `vec2 operations`, `wrapping up rasterizer`, `rasterizer done i think`
-(latest, f0e16bb).
+`wip: rasterizer`, `vec2 operations`, `wrapping up rasterizer`, `rasterizer done i think`,
+`update context`, `start wiring stuff to linux_main`, `adjustments`, `update context`,
+`softare rasterizer working with rects` (latest, 394aea8).
 
 ---
 
@@ -39,7 +41,8 @@ Commit history so far: `formatting`, `vec2 union`, `drawing software rendered ba
   rasterizer's `floorf`/`ceilf` need libm). Every `.c` file is `#include`'d into
   `linux_main.c`, Ryan-style (like `root_basic/code/g0/g0_main.c` includes everything).
   Keep that pattern.
-- `compile_flags.txt` = `-g -Wall` (synced with the LSP via clangd).
+- `compile_flags.txt` = `-g -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD` (synced with the
+  LSP via clangd; flag split in §6.10).
 - Claude-use conventions (from ~/.claude/CLAUDE.md): always add a `Co-Authored-By`
   trailer on commits/PRs; never `git commit --amend` (PRs get squashed); Linear team = `ISP`.
 
@@ -111,6 +114,11 @@ UI_EndFrame → D_EndFrame → R_EndFrame
 - **"Equip"** = Ryan's verb for "attach the renderer to this OS window once, get a token".
   `R_WindowEquip(OS_Handle) → R_Handle`. Unequip releases. Renderer owns its buffers; OS
   owns the window.
+- **`R_WindowStart` naming**: in Ryan's contract Start/Finish bracket a window's FRAME
+  (start = acquire target, called every frame, resolution param lets it notice resizes;
+  d3d11: `render_d3d11.c:782-803`). Our lean API only calls it on resize — so it reads as
+  "resize" — but we KEEP the name (matches the Ryan header; adopted per-frame when the
+  draw layer lands). User's own `// TODO: maybe windowstart isn't the best name` notes it.
 - **Who owns pixels?** The **renderer**. d3d11: swapchain created by the renderer at equip,
   presents itself (`swapchain->Present`). Software: renderer allocates its own pixel buffer,
   presents via the OS (`OS_PresentPixels` = X11 `XPutImage`). The OS layer only loans the
@@ -123,6 +131,16 @@ UI_EndFrame → D_EndFrame → R_EndFrame
   `internal_fn`s in `software_renderer.c`, NOT in `renderer.h` — the `0xAARRGGBB` layout is
   a software detail; a GPU backend never unpacks a u32. The buffer is opaque (pack alpha
   always 0xFF; decode sets `.a = 1.0f`); coverage is baked into RGB by the blend.
+- **Where's Ryan's entrypoint?** No `main()` in the app tree. Real `main()` lives in the OS
+  backend (`os/core/win32/os_core_win32.c:1387`, gated on `BUILD_ENTRY_POINT_DEFINING_UNIT`,
+  default `!BUILD_SUPPLEMENTARY_UNIT` per `base_ctx_crack.h:190`); it calls
+  `BaseMainThreadEntry(EntryPoint, argc, argv)` (`base/base_project.c:6`) which sets up the
+  thread ctx, parses argv into `CmdLine`, and conditionally calls every `*_Init()` in
+  dependency order (gated on `#if defined(...)`), then calls the app's `EntryPoint(CmdLine*)`
+  defined by the app TU (`g0/g0_main.c:80`, `samples/samples_ui_main.c`), which #includes
+  every `[h]` and `[c]` (single TU). The app layer never defines `main` and never calls
+  `R_Init`/`D_Init` — platform swap = zero `#ifdef`s in app code. Our `linux_main.c` is a
+  fused hybrid today (OS backend + app TU); Step D.5 splits it.
 - **C gotcha `f()` vs `f(void)`**: in every C standard through C17, `()` means "any
   arguments" (old-style declaration); only C23 treats it as no-args. C++ treats `()` as
   no-args. Use `(void)`. We target gcc default (C17).
@@ -167,12 +185,13 @@ src/
   base/base_math.c            # DONE: one-liner impls of the above
   base/base_arena.h           # DONE: Arena + Temp, arena API (deviation: zero-by-default push, §6.9)
   base/base_arena.c           # DONE: ~50 lines, backed by OS_Reserve/Commit/Release (§8 Step A)
-  linux_main.c                # Step C chunk 1 DONE: 5 OS functions implemented at bottom
-                              #   (OS_HandleFromPointer, Reserve=calloc, Commit=no-op,
-                              #   Release=free, PresentPixels=XImage) + GC gc in PlatformWindow.
-                              #   Chunk 2 PENDING: .c includes (base_math/base_arena/
-                              #   software_renderer) + build.sh -lm. Dead path (backbuffer/
-                              #   blit) still present — chunk 3. See §7 + §8 Step C.
+  linux_main.c                # DONE (§8 Step C): 5 OS functions at bottom (HandleFromPointer,
+                              #   Reserve=calloc, Commit=no-op, Release=free, PresentPixels=XImage)
+                              #   + user's TODO marker "move these OS functions to os layer"
+                              #   (Step D.5). Frame loop wired: frame arena GB(64)/MB(1),
+                              #   PushArray rects, hot-reload branch, R_BeginFrame/Submit/Finish/
+                              #   EndFrame; ConfigureNotify → R_WindowStart. Dead path deleted.
+                              #   BUILDS + RUNS: orange panel + outlined box on X11.
   os/os_core.h                # DONE (locked; declares OS_Handle, Reserve/Commit/Release, PresentPixels)
   renderer/renderer.h         # DONE (locked; LEAN — includes base_core.h + base_math.h + os_core.h,
                               #   NO arena include — the impl .c self-includes it)
@@ -257,32 +276,27 @@ orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
    than stale garbage. Cost: every push pays a memset (fine now). **Revisit when porting
    `draw.c`**: Ryan's `ArenaPush` means "raw" and hot batch loops expect it — flip semantics
    then (fast path `PushArrayNoZero`, zeroing opt-in) or keep and translate carefully.
+10. **Build flags split** (2026-08-11): `BUILD_INTERNAL` = debug-only (asserts via
+    `base_core.h`, dlfcn/err.h includes) vs `BUILD_HOT_RELOAD` = the dlopen(`app.so`) path in
+    `linux_main.c`. Both in `compile_flags.txt`, so `build.sh` feeds both to app.so AND the
+    platform build — the hot-reload branch compiles only when the flag is present; the
+    `#else` branch is the static call for release.
+11. **Frame arena sizes** (2026-08-11): `ArenaAlloc(GB(64), MB(1))` — reserve 64GB virtual,
+    commit 1MB. This is the correct mmap-style idiom (reserve big, commit lazily; Ryan's
+    arenas do this), but with `calloc`-backed `OS_Reserve` it materializes 64GB of *virtual*
+    memory (fine under Linux overcommit; calloc can return NULL on strict overcommit →
+    crash). The 256-rect per-frame need is ~24KB; `MB(1)/MB(1)` is the quiet choice until
+    `OS_Reserve` becomes real mmap (`// TODO(mmap)`), which also requires the commit-tracking
+    branch in `ArenaPush` (`// TODO(paging)`).
 
 ---
 
 ## 7. Current WIP problems to fix before continuing
 
-### `src/linux_main.c` — Step C in progress (chunk 1 done, chunks 2-4 pending)
-- **DONE (chunk 1)**: `#include <stdlib.h>` hoisted out of the `BUILD_INTERNAL` guard (calloc/
-  free used unconditionally); `GC gc` + `void *pixels` in `PlatformWindow` (user consolidated
-  the old backbuffer INTO the window struct — `resize_backbuffer`/`blit_backbuffer` now take
-  `PlatformWindow*`); `create_gc` moved ABOVE `create_window` and called there (line 132);
-  5 OS functions implemented at the bottom of the file (lines 223-262), with the user's own
-  `// TODO: move these OS functions to os layer as platform specific stuff` marker (that's
-  Step D.5). Review catch FIXED: `OS_PresentPixels` now uses the `pixels` param, not
-  `window->pixels` (line 257).
-- **Chunk 2 PENDING**: `.c` includes (`base/base_math.c`, `base/base_arena.c`,
-  `renderer/software_renderer.c` after `#include "app.c"`) + `-lm` in `build.sh` line 27.
-  Build still passes WITHOUT them — the linker only resolves referenced symbols, and nothing
-  calls `R_WindowEquip`/`ArenaAlloc`/`sqrtf` etc. yet (this is expected, not magic).
-- **Chunk 3 PENDING**: frame loop still `R_Rect2DInst rects[256]` on the stack → blits via
-  `blit_backbuffer` (never writes the malloc'd `window->pixels` — shows garbage). Delete
-  `resize_backbuffer` + `blit_backbuffer` + `PlatformWindow.pixels`; wire
-  `ArenaClear`/`PushArray`/`R_WindowSubmit`/`R_WindowFinish`.
-- **Chunk 4 PENDING**: `ConfigureNotify` → `R_WindowStart(eqp, xce.width, xce.height)`.
-- Minor review nit left in code: `OS_PresentPixels` sets `img.width/height` + `bytes_per_line`
-  from `window->` fields instead of the `width`/`height` params (lines 249-250, 258) — works
-  while dims stay in sync, but the renderer's buffer is authoritative; prefer the params.
+**Nothing open.** Steps A/B/C are done and verified on screen. Remaining work is
+deliberate future work: open `// TODO`s in §9 and the Step D roadmap in §8. The only
+known rough edge in code is `R_WindowStart` releasing OLD pixels before reserving NEW
+(`// TODO(reserve-first)`, §9).
 
 ---
 
@@ -397,51 +411,42 @@ Review catches from this session (worth remembering):
 - Trailing plan comment + `// TODO: terminar essa bosta` deleted. User left a study TODO
   in the loop (lines 135-137: "estudar melhor essa etapa de rasterization") — see §9.
 
-Status: complete on disk, but NOT yet compile-verified this session — run
-`gcc -g -Wall -fsyntax-only src/renderer/software_renderer.c` (and base_math.c) as the
-first Step C sanity check (needs `-lm` for the link; syntax-only doesn't link).
+Status: **complete and verified** — the full pipeline renders on screen (Step C's
+definition of done met; commit `394aea8`).
 
-### Step C. Finish `linux_main.c` (OS impls + wiring) — **IN PROGRESS (chunk 1 done)**
+### Step C. Finish `linux_main.c` (OS impls + wiring) — **DONE (2026-08-11)**
 
-Chunked plan (each chunk ends in a green build):
+All 4 chunks landed (each ended in a green build):
 
-**Chunk 1 — OS functions + platform plumbing — DONE:**
-- `OS_HandleFromPointer` (pointer into `u64[0]`), `OS_Reserve` (`calloc(1, bytes)`,
-  `// TODO(mmap)`), `OS_Commit` (no-op), `OS_Release` (`free(ptr)`, munmap-ready
-  signature) — all at the bottom of `linux_main.c` with the user's own
-  `// TODO: move these OS functions to os layer` marker (Step D.5).
-- `OS_PresentPixels` = old `blit_backbuffer` body building an `XImage` from the
-  renderer's pixels; decodes `(PlatformWindow *)window.u64[0]`. Review fix applied:
-  uses the `pixels` param, not `window->pixels`. Nit left: `img.width/height` +
-  `bytes_per_line` still from `window->` fields (lines 249-250, 258) — prefer params.
-- `GC gc` added to `PlatformWindow`; `create_gc` moved ABOVE `create_window` (was
-  defined after — call order bug) and called at line 132. User also consolidated the
-  old backbuffer into `PlatformWindow` (`void *pixels` field).
-- `#include <stdlib.h>` hoisted out of the `BUILD_INTERNAL` guard (calloc/free now
-  unconditional).
+- **Chunk 1**: `OS_HandleFromPointer` (pointer into `u64[0]`), `OS_Reserve` (`calloc(1,
+  bytes)`, `// TODO(mmap)`), `OS_Commit` (no-op), `OS_Release` (`free(ptr)`, munmap-ready
+  signature) — at the bottom of `linux_main.c` with the user's own `// TODO: move these
+  OS functions to os layer` marker (Step D.5). `OS_PresentPixels` = old `blit_backbuffer`
+  body; uses the `pixels`/`width`/`height` params, decodes `(PlatformWindow *)window.u64[0]`.
+  `GC gc` added to `PlatformWindow`, `create_gc` moved above `create_window`; user
+  consolidated the old backbuffer into `PlatformWindow` (then deleted it in chunk 3);
+  `#include <stdlib.h>` hoisted out of the `BUILD_INTERNAL` guard.
+- **Chunk 2**: `-lm` added to `build.sh` (libm for `sqrtf`/`fabsf`/`floorf`/`ceilf`);
+  `.c` includes added after `#include "app.c"`: `base/base_math.c`, `base/base_arena.c`,
+  `renderer/software_renderer.c` (single TU). Learned: the build passes WITHOUT them
+  because the linker only resolves *referenced* symbols — they become mandatory the moment
+  the loop calls the renderer API.
+- **Chunk 3**: dead path deleted (`resize_backbuffer`/`blit_backbuffer`/`PlatformWindow.pixels`).
+  `main()`: `Arena *frame_arena = ArenaAlloc(GB(64), MB(1));` +
+  `R_WindowEquip(OS_HandleFromPointer(&window), width, height)`. Per frame:
+  `ArenaClear` → `PushArray(frame_arena, R_Rect2DInst, 256)` → `app_update_and_render`
+  (count CAPTURED now) → `R_BeginFrame → R_WindowSubmit → R_WindowFinish → R_EndFrame`.
+- **Chunk 4**: `ConfigureNotify` → `R_WindowStart(eqp, xce.width, xce.height)` (user's own
+  `// TODO: maybe windowstart isn't the best name` comment; decision: keep the name, §4).
 
-**Chunk 2 — includes + `-lm` — NEXT:**
-- Add `-lm` to the platform gcc line in `build.sh` (line 27) — libm for
-  `sqrtf`/`fabsf`/`floorf`/`ceilf` (currently unneeded: nothing references them yet).
-- Add includes at top of `linux_main.c` after `#include "app.c"`:
-  `base/base_math.c`, `base/base_arena.c`, `renderer/software_renderer.c` (single TU).
-- Build still passes without them today because the linker only resolves *referenced*
-  symbols — nothing calls the renderer/arena API yet. They become mandatory at chunk 3.
+User decisions during this session:
+- Hot-reload guard renamed to `#ifdef BUILD_HOT_RELOAD` and the flag added to
+  `compile_flags.txt` (separate from `BUILD_INTERNAL`; see §6.10).
+- Frame arena = `GB(64)` reserve / `MB(1)` commit (see §6.11).
+- `R_WindowStart` name KEPT (see §4).
 
-**Chunk 3 — kill the dead path, wire the loop:**
-- Delete `resize_backbuffer` + `blit_backbuffer` + `PlatformWindow.pixels`.
-- In `main()`: `Arena *frame_arena = ArenaAlloc(MB(1), MB(1));` and
-  `R_Handle window_eqp = R_WindowEquip(OS_HandleFromPointer(&window), window.width, window.height);`
-- Per frame: `ArenaClear(frame_arena)` →
-  `rects = PushArray(frame_arena, R_Rect2DInst, 256)` → `count = app_update_and_render(...)`
-  (keep the BUILD_INTERNAL hot-reload branch, but CAPTURE the count — currently ignored) →
-  `R_BeginFrame → R_WindowSubmit(eqp, rects, count) → R_WindowFinish(eqp) → R_EndFrame`.
-
-**Chunk 4 — resize:** `ConfigureNotify`: replace `resize_backbuffer(&window)` with
-`R_WindowStart(eqp, xce.width, xce.height)`.
-
-- **Definition of done for this phase:** the window shows the rounded, fuzzy orange panel
-  and the outlined box (rescaling on resize works).
+Definition of done MET: the window shows the rounded, fuzzy orange panel and the outlined
+box; rescaling on resize works. Commit `394aea8` "softare rasterizer working with rects".
 
 ### Step D. Then (future sessions, in order)
 
@@ -477,7 +482,7 @@ Chunked plan (each chunk ends in a green build):
   (line 3); renderer.h stays lean; compiles clean.
 - `// TODO(renderer)`: **DONE** — `R_WindowStart` stores the new buffer; `Assert` added.
 - `// TODO(rasterizer)`: **DONE** — `R_WindowFinish` per-pixel SDF loop complete (Steps 1-7
-  in §8 Step B); still needs a `-fsyntax-only` compile check.
+  in §8 Step B); verified on screen (commit 394aea8).
 - `// TODO(OS_layer)`: user's own marker at linux_main.c:221 ("move these OS functions to
   os layer as platform specific stuff") — that's Step D.5.
 - `// TODO(reserve)`: `R_WindowEquip` lacks `Assert(pixels != NULL)` (add to match
@@ -485,10 +490,11 @@ Chunked plan (each chunk ends in a green build):
 - `// TODO(reserve-first)`: `R_WindowStart` releases OLD pixels before reserving NEW
   (user's own comment, lines 66-68); reserve-first is the safer habit.
 - `// TODO(mmap)`: `OS_Reserve`/`OS_Commit`/`OS_Release` become real mmap reserve/commit/
-  munmap instead of calloc/free.
+  munmap instead of calloc/free. Prerequisite for the `GB(64)/MB(1)` frame arena to mean
+  anything (currently calloc materializes the 64GB virtual; see §6.11).
 - `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
-- `// TODO(build)`: `build.sh` platform line needs `-lm` (libm for `sqrtf`/`fabsf`/
-  `floorf`/`ceilf`) — required at Step C chunk 2.
+- `// TODO(build)`: **DONE** — `-lm` added to `build.sh` platform line (libm for
+  `sqrtf`/`fabsf`/`floorf`/`ceilf`).
 - `// TODO(study)`: user's note in the rasterizer loop (software_renderer.c:135-137,
   "estudar melhor essa etapa de rasterization") — revisit the sdRoundBox math.
 - `// TODO: ditch libc` (`<err.h>`, `<stdio.h>`, `<stdlib.h>`, `<string.h>` deps in base/linux).
@@ -515,3 +521,14 @@ Chunked plan (each chunk ends in a green build):
 - **`AlignPow2`?** Round up to a power-of-two multiple, for alignment.
 - **Is the arena just a `void*` block?** No — the `Arena` header lives at the front of the
   same allocation, followed by the bump region.
+- **Why does the build pass without the `.c` includes?** The linker only resolves
+  *referenced* symbols — with nothing calling `R_WindowEquip`/`ArenaAlloc`/`sqrtf` yet, no
+  undefined references exist. The includes become mandatory exactly when the frame loop
+  starts calling the renderer.
+- **Should `R_WindowStart` be renamed `R_WindowResize`?** It's only a resize in OUR lean
+  API; in Ryan's contract Start/Finish bracket a window's frame every frame, and the
+  resolution param is how the backend notices resizes. Kept the name; adopted per-frame
+  when the draw layer lands (§4).
+- **Why does Ryan have no `main()` in the app tree?** `main()` is OS-layer (argv,
+  hinstance) and lives in the OS backend; the app TU defines `EntryPoint(CmdLine*)` and
+  `BaseMainThreadEntry` bridges them, so the app never sees platform code (§4).
