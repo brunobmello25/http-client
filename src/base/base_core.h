@@ -68,4 +68,8 @@ typedef enum Corner {
 		MemoryCopy((dst), (src), sizeof(*(dst)));                              \
 	} while (0)
 
+#define DeferLoop(start, end)                                                  \
+	for (bool _defer_loop_flag = ((start), true); _defer_loop_flag;            \
+		 _defer_loop_flag = ((end), false))
+
 #endif
