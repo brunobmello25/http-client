@@ -1,10 +1,12 @@
 #include "base/base_arena.h"
+#include "draw/draw_core.h"
 #include "os/os_core.h"
 #include "renderer/renderer.h"
 
 #include "app.c"
 #include "base/base_arena.c"
 #include "base/base_math.c"
+#include "draw/draw_core.c"
 #include "renderer/software_renderer.c"
 
 #include <X11/Xlib.h>
@@ -183,20 +185,20 @@ int main() {
 			}
 		}
 
-		i32 max_rects = 256;
-		R_Rect2DInst *rects = PushArray(frame_arena, R_Rect2DInst, max_rects);
-		i32 rect_count = 0;
-#ifdef BUILD_HOT_RELOAD
-		if (app.update_and_render)
-			rect_count = app.update_and_render(rects, max_rects, window.width,
-											   window.height);
-#else
-		rect_count = app_update_and_render(rects, max_rects, window.width,
-										   window.height);
-#endif
 		R_BeginFrame();
-		R_WindowSubmit(window_equip, rects, rect_count);
+		D_BeginFrame();
+		D_Bucket *bucket = D_BucketMake(frame_arena);
+		D_BucketScope(frame_arena, bucket) {
+#ifdef BUILD_HOT_RELOAD
+			if (app.update_and_render)
+				app.update_and_render(bucket, window.width, window.height);
+#else
+			app_update_and_render(bucket, window.width, window.height);
+#endif
+		}
+		D_Submit(window_equip, bucket);
 		R_WindowFinish(window_equip);
+		D_EndFrame();
 		R_EndFrame();
 		ArenaClear(frame_arena);
 	}

@@ -1,10 +1,10 @@
 #ifndef APP_H
 #define APP_H
 
-#include "renderer/renderer.h"
+#include "draw/draw_core.h"
 
 #define APP_UPDATE_AND_RENDER_FN(name)                                         \
-	i32 name(R_Rect2DInst *rects, i32 max_rects, i32 width, i32 height)
+	void name(D_Bucket *bucket, i32 width, i32 height)
 typedef APP_UPDATE_AND_RENDER_FN(AppUpdateAndRenderFn);
 
 #endif

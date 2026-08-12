@@ -2,6 +2,8 @@
 #define DRAW_CORE_H
 
 #include "../base/base_arena.h"
+#include "../base/base_core.h"
+#include "../base/base_math.h"
 #include "../renderer/renderer.h"
 
 #define D_MAX_CLIP_RECTS 16
@@ -47,5 +49,21 @@ struct D_CTX {
 	f32 transparency_stack[D_MAX_TRANSPARENCY_STACK];
 	i32 transparency_stack_top;
 };
+
+extern D_CTX d_ctx; // TODO: figure out how to make this not global
+
+D_Bucket *D_BucketMake(Arena *arena);
+void D_PushBucket(Arena *arena, D_Bucket *bucket);
+void D_PopBucket(void);
+#define D_BucketScope(arena, bucket)                                           \
+	DeferLoop(D_PushBucket((arena), (bucket)), D_PopBucket())
+
+void D_Rect2D_(Rng2F32 rect, D_RectParams *params);
+#define D_Rect2D(rect, ...)                                                    \
+	D_Rect2D_(rect, &(D_RectParams){.color = {{1, 1, 1, 1}}, __VA_ARGS__})
+
+void D_BeginFrame(void);
+void D_EndFrame(void);
+void D_Submit(R_Handle equip, D_Bucket *bucket);
 
 #endif

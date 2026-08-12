@@ -16,3 +16,12 @@ Vec4F32 Vec4F32Add(Vec4F32 a, Vec4F32 b) {
 Vec4F32 Vec4F32Scale(Vec4F32 v, f32 s) {
 	return V4F32(v.x * s, v.y * s, v.z * s, v.w * s);
 }
+
+Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1) {
+	Rng2F32 result = {};
+	result.x0 = x0;
+	result.y0 = y0;
+	result.x1 = x1;
+	result.y1 = y1;
+	return result;
+}

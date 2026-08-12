@@ -62,4 +62,6 @@ Vec4F32 V4F32(f32 x, f32 y, f32 z, f32 w);
 Vec4F32 Vec4F32Add(Vec4F32 a, Vec4F32 b);
 Vec4F32 Vec4F32Scale(Vec4F32 v, f32 s);
 
+Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1);
+
 #endif
