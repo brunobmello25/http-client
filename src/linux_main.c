@@ -245,8 +245,8 @@ void OS_PresentPixels(OS_Handle window_handle, void *pixels, i32 width,
 	PlatformWindow *window = (PlatformWindow *)window_handle.u64[0];
 
 	XImage img = {};
-	img.width = window->width;
-	img.height = window->height;
+	img.width = width;
+	img.height = height;
 	img.format = ZPixmap;
 	img.depth = window->depth;
 	img.bits_per_pixel = sizeof(u32) * 8;
@@ -254,8 +254,8 @@ void OS_PresentPixels(OS_Handle window_handle, void *pixels, i32 width,
 	img.green_mask = window->visual->green_mask;
 	img.blue_mask = window->visual->blue_mask;
 	img.data = (char *)pixels;
-	img.bytes_per_line = window->width * sizeof(u32);
+	img.bytes_per_line = width * sizeof(u32);
 
 	XPutImage(window->display, window->window, window->gc, &img, 0, 0, 0, 0,
-			  img.width, img.height);
+			  width, height);
 }
