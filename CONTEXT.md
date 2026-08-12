@@ -36,6 +36,13 @@ Commit history so far: `formatting`, `vec2 union`, `drawing software rendered ba
   still only to guide and review, never to touch the user's code for them.
 - When a change is needed, the assistant says *what* to type (with enough precision that
   the user can write it) and then reviews the user's edit by reading files after each step.
+- **Usage-first workflow (2026-08-11)**: the user does NOT write plumbing before it has a
+  caller. Helpers like `DeferLoop`/`R2F32P` are written only at the exact moment their first
+  usage lands (same edit, or a chunk later — not a chunk earlier). Consequence for Step D.1:
+  the standalone "helpers-only" chunk was dropped; each helper folds into the chunk where
+  its first caller appears (`DeferLoop` → `D_BucketScope`, `R2F32P` → the app's rect
+  literals). The assistant should present edits in this order: usage code first, then the
+  helper it needs.
 - **Build**: `build.sh` compiles a **single TU** — `gcc src/linux_main.c -g -Wall -lX11 -lm`
   (into `data/app`; `-lm` added at Step C — `base_math.c`'s `sqrtf`/`fabsf` and the
   rasterizer's `floorf`/`ceilf` need libm). Every `.c` file is `#include`'d into
@@ -501,9 +508,9 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
 - `src/draw/draw.c` (new): `D_CTX d_ctx` global + extern in draw.h; `D_BucketMake(arena)`
   (PushStruct + PushArray(256) — note: arena zeroes, so SET `rect_cap` explicitly),
   `D_ActiveBucket`/`D_ActiveArena`/`D_PushBucket`/`D_PopBucket`, `D_BucketScope(arena)`
-  = `DeferLoop(D_PushBucket(arena), D_PopBucket())`, `D_BeginFrame`/`D_EndFrame` (reset
-  stack tops), `D_Submit(eqp, bucket)` → `R_WindowSubmit(eqp, bucket->rects,
-  bucket->rect_count)`, and (C3) the clip/transparency stacks with `D_PushClipRect`/
+= `DeferLoop(D_PushBucket(arena), D_PopBucket())`, `D_BeginFrame`/`D_EndFrame` (reset
+   stack tops), `D_Submit(eqp, bucket)` → `R_WindowSubmit(eqp, bucket->rects,
+   bucket->rect_count)`, and (C2) the clip/transparency stacks with `D_PushClipRect`/
   `D_PopClipRect`/`D_TopClipRect`, same for transparency. `internal_fn
   Rng2F32Intersect(a, b)` helper here (keeps base_math minimal).
 - `src/base/base_core.h`: add `DeferLoop(start, end)` = `for (i32 _i_ = ((start), 0);
@@ -525,16 +532,18 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
   (PushArray(256) + count capture removed.) + `#include "draw/draw.c"` in the TU.
 - `build.sh`: `-Wl,--export-dynamic` added to the platform gcc line.
 
-**Chunks** (each ends green):
-- **C1**: `DeferLoop` + `R2F32P` (nothing calls them yet — external fn/macro, no warnings).
-- **C2**: `draw.h` + `draw.c` (ctx + bucket + scope + begin/end + submit + `D_Rect2D_`
-  pushing raw — bake comes in C3) + app.h/app.c rewrite + linux_main loop + build.sh
-  flag. Definition of done: SAME pixels on screen as commit 394aea8, but app.c only
-  speaks `D_Rect2D` — the seam landed.
-- **C3**: clip + transparency stacks, bake in `D_Rect2D_`, and a visible proof in app.c:
-  wrap the orange panel in a `D_PushClipRect` that cuts off part of it (e.g. clip to the
-  left 2/3) and/or `D_PushTransparency(0.5f)` on the box — you should SEE the panel
-  clipped and the box half-faded. That's the definition of done for bake.
+**Chunks** (each ends green; reworked 2026-08-11 per the usage-first rule in §2 — no
+standalone "helpers-only" chunk; each helper is written inside the chunk that first uses it):
+- **C1**: `draw.h` + `draw.c` (ctx + bucket + scope + begin/end + submit + `D_Rect2D_`
+  pushing raw — bake comes in C2) + `DeferLoop` in base_core.h (first use: `D_BucketScope`)
+  + `R2F32P` in base_math.h/.c (first use: the app's `D_Rect2D` rect literals) + app.h/app.c
+  rewrite + linux_main loop + build.sh flag. Definition of done: SAME pixels on screen as
+  commit 394aea8, but app.c only speaks `D_Rect2D` — the seam landed.
+- **C2**: clip + transparency stacks (`D_PushClipRect`/`D_PopClipRect`/`D_TopClipRect`,
+  same for transparency, + `internal_fn Rng2F32Intersect`), bake in `D_Rect2D_`, and a
+  visible proof in app.c: wrap the orange panel in a `D_PushClipRect` that cuts off part of
+  it (e.g. clip to the left 2/3) and/or `D_PushTransparency(0.5f)` on the box — you should
+  SEE the panel clipped and the box half-faded. That's the definition of done for bake.
 
 Then (renumbered, still future):
 
