@@ -66,4 +66,11 @@ void D_BeginFrame(void);
 void D_EndFrame(void);
 void D_Submit(R_Handle equip, D_Bucket *bucket);
 
+// ========================================================
+// CLIP RECTS
+// ========================================================
+void D_PushClipRect(Rng2F32 rect);
+void D_PopClipRect(void);
+Rng2F32 D_TopClipRect(void);
+
 #endif

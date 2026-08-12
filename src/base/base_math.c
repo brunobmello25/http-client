@@ -25,3 +25,8 @@ Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1) {
 	result.y1 = y1;
 	return result;
 }
+
+Rng2F32 Rng2F32Intersect(Rng2F32 a, Rng2F32 b) {
+	return R2F32P(Max(a.x0, b.x0), Max(a.y0, b.y0), Min(a.x1, b.x1),
+				  Min(a.y1, b.y1));
+}

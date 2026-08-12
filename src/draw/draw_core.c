@@ -44,3 +44,17 @@ void D_EndFrame(void) {}
 void D_Submit(R_Handle equip, D_Bucket *bucket) {
 	R_WindowSubmit(equip, bucket->rects, bucket->rect_count);
 }
+
+// ========================================================
+// CLIP RECTS
+// ========================================================
+
+void D_PushClipRect(Rng2F32 rect) {
+	d_ctx.clip_rects[d_ctx.clip_rect_top++] = rect;
+}
+
+void D_PopClipRect(void) { d_ctx.clip_rect_top--; }
+
+Rng2F32 D_TopClipRect(void) {
+	return d_ctx.clip_rects[d_ctx.clip_rect_top - 1];
+}
