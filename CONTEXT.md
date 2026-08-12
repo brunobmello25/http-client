@@ -188,7 +188,7 @@ src/
   linux_main.c                # DONE (§8 Step C): 5 OS functions at bottom (HandleFromPointer,
                               #   Reserve=calloc, Commit=no-op, Release=free, PresentPixels=XImage)
                               #   + user's TODO marker "move these OS functions to os layer"
-                              #   (Step D.5). Frame loop wired: frame arena GB(64)/MB(1),
+                              #   (Step D.5). Frame loop wired: frame arena MB(1)/MB(1),
                               #   PushArray rects, hot-reload branch, R_BeginFrame/Submit/Finish/
                               #   EndFrame; ConfigureNotify → R_WindowStart. Dead path deleted.
                               #   BUILDS + RUNS: orange panel + outlined box on X11.
@@ -281,13 +281,6 @@ orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
     `linux_main.c`. Both in `compile_flags.txt`, so `build.sh` feeds both to app.so AND the
     platform build — the hot-reload branch compiles only when the flag is present; the
     `#else` branch is the static call for release.
-11. **Frame arena sizes** (2026-08-11): `ArenaAlloc(GB(64), MB(1))` — reserve 64GB virtual,
-    commit 1MB. This is the correct mmap-style idiom (reserve big, commit lazily; Ryan's
-    arenas do this), but with `calloc`-backed `OS_Reserve` it materializes 64GB of *virtual*
-    memory (fine under Linux overcommit; calloc can return NULL on strict overcommit →
-    crash). The 256-rect per-frame need is ~24KB; `MB(1)/MB(1)` is the quiet choice until
-    `OS_Reserve` becomes real mmap (`// TODO(mmap)`), which also requires the commit-tracking
-    branch in `ArenaPush` (`// TODO(paging)`).
 
 ---
 
@@ -432,7 +425,7 @@ All 4 chunks landed (each ended in a green build):
   because the linker only resolves *referenced* symbols — they become mandatory the moment
   the loop calls the renderer API.
 - **Chunk 3**: dead path deleted (`resize_backbuffer`/`blit_backbuffer`/`PlatformWindow.pixels`).
-  `main()`: `Arena *frame_arena = ArenaAlloc(GB(64), MB(1));` +
+  `main()`: `Arena *frame_arena = ArenaAlloc(MB(1), MB(1));` +
   `R_WindowEquip(OS_HandleFromPointer(&window), width, height)`. Per frame:
   `ArenaClear` → `PushArray(frame_arena, R_Rect2DInst, 256)` → `app_update_and_render`
   (count CAPTURED now) → `R_BeginFrame → R_WindowSubmit → R_WindowFinish → R_EndFrame`.
@@ -442,7 +435,6 @@ All 4 chunks landed (each ended in a green build):
 User decisions during this session:
 - Hot-reload guard renamed to `#ifdef BUILD_HOT_RELOAD` and the flag added to
   `compile_flags.txt` (separate from `BUILD_INTERNAL`; see §6.10).
-- Frame arena = `GB(64)` reserve / `MB(1)` commit (see §6.11).
 - `R_WindowStart` name KEPT (see §4).
 
 Definition of done MET: the window shows the rounded, fuzzy orange panel and the outlined
@@ -490,8 +482,7 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
 - `// TODO(reserve-first)`: `R_WindowStart` releases OLD pixels before reserving NEW
   (user's own comment, lines 66-68); reserve-first is the safer habit.
 - `// TODO(mmap)`: `OS_Reserve`/`OS_Commit`/`OS_Release` become real mmap reserve/commit/
-  munmap instead of calloc/free. Prerequisite for the `GB(64)/MB(1)` frame arena to mean
-  anything (currently calloc materializes the 64GB virtual; see §6.11).
+  munmap instead of calloc/free.
 - `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
 - `// TODO(build)`: **DONE** — `-lm` added to `build.sh` platform line (libm for
   `sqrtf`/`fabsf`/`floorf`/`ceilf`).
