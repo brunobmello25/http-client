@@ -4,7 +4,7 @@
 > layer, the arena, and the future software→hardware rendering path. Read this to resume
 > where we left off. Last updated: 2026-08-11 — **Steps A/B/C DONE: the software
 > rasterizer draws the orange fuzzy panel + outlined box on an X11 window. Next: Step D.1
-> (`draw/` layer).**
+> (`draw/` layer) — plan locked in §8; implementation starts.**
 
 ---
 
@@ -141,6 +141,12 @@ UI_EndFrame → D_EndFrame → R_EndFrame
   every `[h]` and `[c]` (single TU). The app layer never defines `main` and never calls
   `R_Init`/`D_Init` — platform swap = zero `#ifdef`s in app code. Our `linux_main.c` is a
   fused hybrid today (OS backend + app TU); Step D.5 splits it.
+- **draw vs render**: draw (`D_`) = authoring/recording layer — decides WHAT to draw and
+  under what state (clip/transparency/transform), pushes typed instances (`R_Rect2DInst`)
+  into an arena bucket; never touches pixels. render (`R_`) = execution layer — owns
+  resources (pixel buffer) and rasterizes the typed data; backend-agnostic (CPU now, GPU
+  later). The seam: both speak typed instance structs; UI → D_ → R_ (one-way). Payoff: app
+  code never changes when the renderer backend is swapped.
 - **C gotcha `f()` vs `f(void)`**: in every C standard through C17, `()` means "any
   arguments" (old-style declaration); only C23 treats it as no-args. C++ treats `()` as
   no-args. Use `(void)`. We target gcc default (C17).
@@ -200,7 +206,11 @@ src/
                               #   complete: SDF rounded rects + softness + border rings + src-over
                               #   blend + 0xAARRGGBB pack. Impl-private Vec4F32FromPacked/
                               #   PackedFromVec4F32 live here, NOT in renderer.h.
-  app.h / app.c               # DONE: builds rect list, returns count (3 test rects)
+  app.h / app.c               # DONE: builds rect list, returns count (3 test rects).
+                              #   Step D.1: signature → (D_Bucket *, w, h), calls D_Rect2D.
+  draw/draw.h / draw.c        # Step D.1 (NEW): D_ layer — bucket + D_Rect2D + clip/transparency
+                              #   stacks. Compiled into the PLATFORM TU only (see §8 D.1,
+                              #   hot-reload wrinkle: app.so binds D_* from the host).
 ```
 
 ### Locked interfaces
@@ -265,7 +275,9 @@ orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
 6. **Arena: minimal single-block for now** (no chaining/paging yet) — porting decision, see §8.
 7. **`app_update_and_render` keeps `(rects, max_rects, w, h)`** (option "A"): caller hands a
    fixed-capacity array pulled from the arena per frame (e.g. 256). Growable-batch trick
-   (`R_BatchListPush`) comes later with the draw layer.
+   (`R_BatchListPush`) comes later with the draw layer. **SUPERSEDED by Step D.1
+   (2026-08-11): signature becomes `void app_update_and_render(D_Bucket *, i32 w, i32 h)`;
+   the count lives in the bucket (§8 D.1).**
 8. **NO auto-clear in the renderer.** `R_WindowFinish` only draws what's submitted. The
    full-screen background rect is explicit (rect 0). Rationale: if we cleared, a broken/missing
    UI element would be indistinguishable from the clear backdrop. Every pixel on screen is
@@ -286,10 +298,11 @@ orange panel (corner_radii 30, softness 2); rect 2 = small white outlined box
 
 ## 7. Current WIP problems to fix before continuing
 
-**Nothing open.** Steps A/B/C are done and verified on screen. Remaining work is
-deliberate future work: open `// TODO`s in §9 and the Step D roadmap in §8. The only
-known rough edge in code is `R_WindowStart` releasing OLD pixels before reserving NEW
-(`// TODO(reserve-first)`, §9).
+**Nothing open.** Steps A/B/C are done and verified on screen. **Step D.1 plan locked
+(2026-08-11, §8):** build the `draw/` layer. Only open design question resolved as:
+**bake at record time** (option A) — `D_Rect2D_` bakes clip intersection + alpha multiply
+into the instance, so `renderer.h` and the rasterizer stay untouched. Remaining deliberate
+future work: open `// TODO`s in §9 and the Step D roadmap in §8.
 
 ---
 
@@ -440,21 +453,101 @@ User decisions during this session:
 Definition of done MET: the window shows the rounded, fuzzy orange panel and the outlined
 box; rescaling on resize works. Commit `394aea8` "softare rasterizer working with rects".
 
-### Step D. Then (future sessions, in order)
+### Step D.1. `draw/` layer — **NEXT (plan locked 2026-08-11)**
 
-1. **`draw/` layer** (`D_` commands writing typed instances into an arena bucket +
-   clip/transform/transparency stacks) — this is where `D_Rect2D`'s boilerplate in `app.c`
-   gets replaced by one macro call.
-2. **Growable-batch trick** (`R_BatchListPush`, `render_core.c:86-124`) so arrays grow in an
-   arena instead of fixed caps.
-3. **`ui/` layer port** — `ui_draw.c` in `root_basic` is already written against `D_*`;
+**Goal**: authoring layer. `app.c` stops hand-filling `R_Rect2DInst` fields and calls
+`D_Rect2D`. `renderer.h` + the rasterizer stay UNTOUCHED.
+
+**Design decisions (locked)**:
+- **Bake at record time (option A)**: `D_Rect2D_` intersects dst_rect with the top clip
+  rect and multiplies `color.a` by the top transparency BEFORE pushing the instance. The
+  renderer never knows a clip/transparency existed. Why: a GPU backend can't read our CPU
+  stacks, so baked instances are the portable shape; per-state rebatching (Ryan
+  `draw.c:325-345` attaches a stack-generation to the instance) is Step D.2's pass/batch
+  work. Consequence: "restore-only" transparency (Ryan's
+  `R_Transparency_Blend_Multiply_Repair`) is impossible — fine for now.
+- **No textures, no passes/batches yet**: our `D_Bucket` = one `R_Rect2DInst` array,
+  fixed cap (256), arena-backed, growable later (D.2).
+- **No transform**: `D_PushTransform`/`D_TopTransform` deferred — rect→quad needs
+  rasterizer work (`// TODO(transform)`).
+- **`D_RectParams`** (subset of Ryan's `draw.h:265`, minus texture/src):
+  ```c
+  typedef struct D_RectParams D_RectParams;
+  struct D_RectParams {
+      Vec4F32 color;
+      union { f32 corner_radius; f32 corner; f32 radius; f32 r; };
+      union { f32 border_thickness; f32 border; f32 thickness; f32 t; };
+      union { f32 softness; f32 soft; f32 s; };
+  };
+  ```
+- **App signature changes**: `void app_update_and_render(D_Bucket *bucket, i32 width, i32
+  height)` (was `(rects, max_rects, w, h) → count`; the count now lives in the bucket, so
+  return becomes void — §6.7 superseded). Hot reload needs no ABI work: the loop dlsym's
+  `app_update_and_render` and rebuilds app.so + platform together.
+- **HOT-RELOAD WRINKLE**: `D_*` state (the `D_CTX` global) must exist ONCE. If app.so
+  compiled its own `draw.c` we'd get TWO `D_CTX` globals — app.so's `D_Rect2D` would write
+  into its own never-inited context (broken: wrong bucket). Solution: `draw.c` compiles
+  ONLY into the platform TU; `build.sh` adds `-Wl,--export-dynamic` to the platform line so
+  app.so's undefined `D_*` symbols bind to the host's copies at dlopen (classic hot-reload
+  shape). app.so keeps compiling just `app.c`.
+
+**New/changed files**:
+- `src/draw/draw.h` (new): `D_CTX` (plain global now; per_thread later, §6.5), `D_Bucket`,
+  `D_RectParams`, stack caps (`D_MAX_CLIP_RECTS` 16 / `D_MAX_TRANSPARENCY_STACK` 16), the
+  macro + declarations:
+  ```c
+  #define D_Rect2D(rect, ...) D_Rect2D_((rect), &(D_RectParams){ .color = {1, 1, 1, 1}, __VA_ARGS__ })
+  ```
+- `src/draw/draw.c` (new): `D_CTX d_ctx` global + extern in draw.h; `D_BucketMake(arena)`
+  (PushStruct + PushArray(256) — note: arena zeroes, so SET `rect_cap` explicitly),
+  `D_ActiveBucket`/`D_ActiveArena`/`D_PushBucket`/`D_PopBucket`, `D_BucketScope(arena)`
+  = `DeferLoop(D_PushBucket(arena), D_PopBucket())`, `D_BeginFrame`/`D_EndFrame` (reset
+  stack tops), `D_Submit(eqp, bucket)` → `R_WindowSubmit(eqp, bucket->rects,
+  bucket->rect_count)`, and (C3) the clip/transparency stacks with `D_PushClipRect`/
+  `D_PopClipRect`/`D_TopClipRect`, same for transparency. `internal_fn
+  Rng2F32Intersect(a, b)` helper here (keeps base_math minimal).
+- `src/base/base_core.h`: add `DeferLoop(start, end)` = `for (i32 _i_ = ((start), 0);
+  _i_ == 0; (_i_ += 1, (end)))` (copy from root_basic `base_core.h:257`).
+- `src/base/base_math.h/.c`: add `Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1)` =
+  `(Rng2F32){{x0, y0, x1, y1}}` (Ryan's constructor spelling — needed for clip rects and
+  rect literals).
+- `src/app.h/app.c`: new signature; the 3 test rects become 3 `D_Rect2D` calls
+  (background uses `.color`, panel adds `.corner_radius = 30, .softness = 2`, box adds
+  `.corner_radius = 10, .border_thickness = 4`).
+- `src/linux_main.c`: frame loop becomes Ryan's shape:
+  ```c
+  R_BeginFrame(); D_BeginFrame();
+  D_Bucket *bucket = D_BucketMake(frame_arena);
+  D_BucketScope(frame_arena) { app_update_and_render(bucket, width, height); }
+  D_Submit(eqp, bucket);
+  R_WindowFinish(eqp); D_EndFrame(); R_EndFrame();
+  ```
+  (PushArray(256) + count capture removed.) + `#include "draw/draw.c"` in the TU.
+- `build.sh`: `-Wl,--export-dynamic` added to the platform gcc line.
+
+**Chunks** (each ends green):
+- **C1**: `DeferLoop` + `R2F32P` (nothing calls them yet — external fn/macro, no warnings).
+- **C2**: `draw.h` + `draw.c` (ctx + bucket + scope + begin/end + submit + `D_Rect2D_`
+  pushing raw — bake comes in C3) + app.h/app.c rewrite + linux_main loop + build.sh
+  flag. Definition of done: SAME pixels on screen as commit 394aea8, but app.c only
+  speaks `D_Rect2D` — the seam landed.
+- **C3**: clip + transparency stacks, bake in `D_Rect2D_`, and a visible proof in app.c:
+  wrap the orange panel in a `D_PushClipRect` that cuts off part of it (e.g. clip to the
+  left 2/3) and/or `D_PushTransparency(0.5f)` on the box — you should SEE the panel
+  clipped and the box half-faded. That's the definition of done for bake.
+
+Then (renumbered, still future):
+
+1. **Growable-batch trick** (`R_BatchListPush`, `render_core.c:86-124`) so arrays grow in an
+   arena instead of fixed caps; passes/batches land here too.
+2. **`ui/` layer port** — `ui_draw.c` in `root_basic` is already written against `D_*`;
    wire it once the draw layer exists.
-4. **Hardware backend** behind the same `renderer.h` — swap implementation, keep contract.
-5. **OS/platform abstraction** — eventually ditch the raw `linux_main.c` approach for a real
+3. **Hardware backend** behind the same `renderer.h` — swap implementation, keep contract.
+4. **OS/platform abstraction** — eventually ditch the raw `linux_main.c` approach for a real
    `os/` layer (window, events, input, memory, presentation), mirroring
    `root_basic/code/os/`. This is exactly what the software renderer's needs
    (`OS_Reserve/Commit`, `OS_Handle`, `OS_PresentPixels`) were designed to force.
-6. **Arena upgrades when `OS_Reserve` becomes real mmap reserve/commit:** activate the lazy
+5. **Arena upgrades when `OS_Reserve` becomes real mmap reserve/commit:** activate the lazy
    page-commit branch (`current->cmt < pos_pst`, `base_arena.c:129-139`), arena chaining
    (`base_arena.c:104-127`), `OS_Release`/`ArenaRelease`, and eventually
    `_Thread_local` per-thread scratch arenas (`ThreadCtx.scratch_arenas`, `base_thread_ctx.c`)
@@ -484,6 +577,8 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
 - `// TODO(mmap)`: `OS_Reserve`/`OS_Commit`/`OS_Release` become real mmap reserve/commit/
   munmap instead of calloc/free.
 - `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
+- `// TODO(transform)`: `D_PushTransform`/`D_TopTransform` deferred — rect→quad needs
+  rasterizer work; D_Bucket is a rect array (no transforms baked yet).
 - `// TODO(build)`: **DONE** — `-lm` added to `build.sh` platform line (libm for
   `sqrtf`/`fabsf`/`floorf`/`ceilf`).
 - `// TODO(study)`: user's note in the rasterizer loop (software_renderer.c:135-137,
