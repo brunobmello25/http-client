@@ -73,4 +73,11 @@ void D_PushClipRect(Rng2F32 rect);
 void D_PopClipRect(void);
 Rng2F32 D_TopClipRect(void);
 
+// ========================================================
+// TRANSPARENCY CONTEXT
+// ========================================================
+void D_PushTransparency(f32 transparency);
+void D_PopTransparency(void);
+f32 D_TopTransparency(void);
+
 #endif
