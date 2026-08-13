@@ -3,10 +3,15 @@
 > Session handoff file. Everything we discussed about structuring the renderer, the UI
 > layer, the arena, and the future software→hardware rendering path. Read this to resume
 > where we left off. Last updated: 2026-08-12 — **Steps A/B/C DONE. Step D.1 C1 DONE
-> (commit 57b9b84 "draw layer"): the `draw/` authoring layer landed end-to-end — app.c
+> (commit 5c65d48 "draw layer"): the `draw/` authoring layer landed end-to-end — app.c
 > speaks only `D_Rect2D`, loop is Ryan's shape, hot-reload fixed via `-export-dynamic`.
-> Builds + renders, ZERO warnings. Next session: **C2** (clip + transparency stacks + bake)
-> per §8 D.1.**
+> Builds + renders, ZERO warnings. Step D.1 **C2 PARTIAL** (2026-08-12): the clip stack
+> API landed (`D_PushClipRect/Pop/Top` in draw_core.h/.c — external linkage, plus
+> `Rng2F32Intersect` moved to base_math, a deviation from the locked plan, §8 D.1).
+> Build green, zero warnings. **NOT DONE yet: the bake in `D_Rect2D_`, the transparency
+> stack (C2b), and the app.c proof.** After review, 4 fixes pending: `D_TopClipRect` OOB
+> at empty stack, missing bake/cull, `D_PushClipRect` cap assert, `D_PopClipRect` clamp
+> (§7). Next session: finish C2 per §8 D.1 then verify the DoD (clip+proof, no-op sanity).**
 
 ---
 
@@ -27,7 +32,10 @@ Commit history so far: `formatting`, `vec2 union`, `drawing software rendered ba
 `update context`, `start wiring stuff to linux_main`, `adjustments`, `update context`,
 `softare rasterizer working with rects` (394aea8), `update context`, `add defer loop`
 (da19ce1), `update context`, `wip: start draw layer` (c4f57a6, draw_core.h skeleton),
-`update context`, `draw layer` (57b9b84, C1 complete — 2026-08-12).
+`update context`, `draw layer` (5c65d48, C1 complete — 2026-08-12), `update context`,
+`tooling adjusts` (9ebc022 — compile_flags gets `-Wno-initializer-overrides`, clangd's
+name for `-Woverride-init`; gcc 11.4 silently accepts unknown `-Wno-*`, so one flag
+serves both compilers).
 
 ---
 
@@ -230,8 +238,12 @@ base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignP
   base/base_math.h            # DONE: Vec2F32/Vec4F32/Rng2F32 DEFINED HERE, plus helpers
                               #   V2F32/V4F32, Vec2F32Add/AddF32/Sub/SubF32/Abs/Length,
                               #   Vec4F32Add/Scale (Vec4 helpers, for the blend),
-                              #   R2F32P (added for C1 — user's spelling, not Rng2F32P)
-  base/base_math.c            # DONE: one-liner impls of the above + R2F32P body
+                              #   R2F32P (added for C1 — user's spelling, not Rng2F32P),
+                              #   Rng2F32Intersect (added for C2 — RAW max/min, no emptiness
+                              #   check; DEVATION: lives in base_math per Ryan's
+                              #   Intersection2F32, not draw-internal, §8 D.1)
+  base/base_math.c            # DONE: one-liner impls of the above + R2F32P body +
+                              #   Rng2F32Intersect body (Max/Max/Min/Min on x0/y0/x1/y1)
   base/base_arena.h           # DONE: Arena + Temp, arena API (deviation: zero-by-default push, §6.9)
   base/base_arena.c           # DONE: ~50 lines, backed by OS_Reserve/Commit/Release (§8 Step A)
   linux_main.c                # DONE (§8 Step C + D.1): 5 OS functions at bottom (HandleFromPointer,
@@ -251,7 +263,8 @@ base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignP
                               #   Impl-private Vec4F32FromPacked/PackedFromVec4F32 live here.
   app.h / app.c               # DONE (Step D.1): `void app_update_and_render(D_Bucket *, i32 w, i32 h)`.
                               #   3 test rects now speak ONLY D_Rect2D with R2F32P + V4F32 literals.
-  draw/draw_core.h            # DONE (Step D.1 C1, commit 57b9b84): D_ layer header (USER RENAMED
+                              #   NOT YET: C2 proof (no clip/transparency push/pop calls).
+  draw/draw_core.h            # DONE (Step D.1 C1, commit 5c65d48): D_ layer header (USER RENAMED
                               #   vs plan's draw.h, mirrors ui_core.h/renderer_core.h). HAS: D_Bucket
                               #   (rects+count+rect_capacity), D_RectParams (4-name unions), D_CTX
                               #   (active_bucket/active_arena + clip/transparency stack fields —
@@ -259,11 +272,18 @@ base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignP
                               #   D_PopBucket/D_BucketScope(arena,bucket), D_Rect2D_ + D_Rect2D macro
                               #   (default `.color = {{1,1,1,1}}` DOUBLE braces — see §4 for why),
                               #   D_BeginFrame/D_EndFrame/D_Submit((void) params).
+                              #   C2 (2026-08-12): CLIP SECTION landed — D_PushClipRect/D_PopClipRect/
+                              #   D_TopClipRect external decls (must be non-static for app.so
+                              #   -export-dynamic binding). Transparency section NOT YET (C2b).
   draw/draw_core.c            # DONE (Step D.1 C1): d_ctx global; D_BucketMake sets rect_capacity=256
                               #   EXPLICITLY (arena zeroes); D_PushBucket(arena, bucket) sets ctx;
                               #   D_Rect2D_ pushes raw instance (bake in C2); D_BeginFrame resets the
                               #   two stack tops; D_Submit → R_WindowSubmit(rects, rect_count).
                               #   Compiled INTO THE PLATFORM TU ONLY (hot-reload wrinkle, §8 D.1).
+                              #   C2 (2026-08-12): clip push/pop/top implemented (draw_core.c:52-60).
+                              #   REVIEW CATCHES: D_TopClipRect OOB at empty stack (reads [-1]);
+                              #   D_PushClipRect no cap assert; D_PopClipRect can go negative;
+                              #   bake in D_Rect2D_ MISSING (§7).
 ```
 
 ### Locked interfaces
@@ -329,7 +349,7 @@ box (border_thickness 4, corner 10). Colors via `V4F32(...)`, rects via `R2F32P(
    fixed-capacity array pulled from the arena per frame (e.g. 256). Growable-batch trick
    (`R_BatchListPush`) comes later with the draw layer. **SUPERSEDED by Step D.1
    (2026-08-11): signature becomes `void app_update_and_render(D_Bucket *, i32 w, i32 h)`;
-   DONE in C1 (57b9b84, 2026-08-12).**
+   DONE in C1 (5c65d48, 2026-08-12).**
 8. **NO auto-clear in the renderer.** `R_WindowFinish` only draws what's submitted. The
    full-screen background rect is explicit (rect 0). Rationale: if we cleared, a broken/missing
    UI element would be indistinguishable from the clear backdrop. Every pixel on screen is
@@ -350,13 +370,20 @@ box (border_thickness 4, corner 10). Colors via `V4F32(...)`, rects via `R2F32P(
 
 ## 7. Current WIP problems to fix before continuing
 
-**Step D.1 C1 DONE (2026-08-12, commit 57b9b84 "draw layer").** Everything is landed and
+**Step D.1 C1 DONE (2026-08-12, commit 5c65d48 "draw layer").** Everything is landed and
 green: `draw_core.h` + `draw_core.c`, `DeferLoop` (da19ce1), `R2F32P`, app.h/app.c rewrite,
 Ryan-shaped loop, `-export-dynamic` in build.sh. Definition of done MET: same pixels as
 394aea8, app.c only speaks `D_Rect2D` — the seam landed. Design question locked: **bake at
 record time** (option A) — `D_Rect2D_` bakes clip intersection + alpha multiply into the
-instance, so `renderer.h` and the rasterizer stay untouched. Next: **C2** (§8 D.1) —
-clip + transparency stacks + bake, with a visible proof in app.c.
+instance, so `renderer.h` and the rasterizer stay untouched.
+
+**Step D.1 C2 PARTIAL (2026-08-12).** Clip API landed in commit `ce17765 "wip: rect
+clipping"`: `Rng2F32Intersect` in base_math (deviation, §8 D.1) + `D_PushClipRect`/
+`D_PopClipRect`/`D_TopClipRect` in draw_core.h/.c. Build green, zero warnings. **NOT DONE:
+the bake in `D_Rect2D_`, the transparency stack (C2b), and the app.c proof.** Review
+catches (4 fixes — next session): `D_TopClipRect` reads `clip_rects[-1]` on an empty
+stack (OOB, latent until bake calls it); no bake/cull in `D_Rect2D_`; `D_PushClipRect`
+has no cap assert; `D_PopClipRect` can go negative on a mismatched pop.
 
 ---
 
@@ -507,7 +534,7 @@ User decisions during this session:
 Definition of done MET: the window shows the rounded, fuzzy orange panel and the outlined
 box; rescaling on resize works. Commit `394aea8` "softare rasterizer working with rects".
 
-### Step D.1. `draw/` layer — **C1 DONE (57b9b84); C2 next (plan locked 2026-08-11)**
+### Step D.1. `draw/` layer — **C1 DONE (5c65d48); C2 PARTIAL (ce17765, bake/proof pending — see §7)**
 
 **Goal**: authoring layer. `app.c` stops hand-filling `R_Rect2DInst` fields and calls
 `D_Rect2D`. `renderer.h` + the rasterizer stay UNTOUCHED.
@@ -545,7 +572,7 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
   app.so's undefined `D_*`/`V4F32`/`R2F32P` symbols bind to the host's copies at dlopen
   (classic hot-reload shape — verified `nm -D data/app`). app.so keeps compiling just `app.c`.
 
-**New/changed files** (all C1-landed 2026-08-12, commit `57b9b84`):
+**New/changed files** (all C1-landed 2026-08-12, commit `5c65d48`):
 - `src/draw/draw_core.h` (new, COMMENTED LANDED — USER RENAMED from the plan's `draw.h`;
   mirrors `ui_core.h`/`render_core.h`; bucket field = `rect_capacity`): `D_CTX` (plain
   global now; per_thread later, §6.5), `D_Bucket`, `D_RectParams`, stack caps
@@ -622,25 +649,31 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
 
 **Chunks** (each ends green; reworked 2026-08-11 per the usage-first rule in §2 — no
 standalone "helpers-only" chunk; each helper is written inside the chunk that first uses it):
-- **C1 (DONE — 2026-08-12, commit 57b9b84 "draw layer")**: `draw_core.h` + `draw_core.c`
+- **C1 (DONE — 2026-08-12, commit 5c65d48 "draw layer")**: `draw_core.h` + `draw_core.c`
   (ctx + bucket + scope + begin/end + submit + `D_Rect2D_` pushing raw — bake comes in C2)
   + `DeferLoop` in base_core.h (**DONE**, da19ce1) + `R2F32P` in base_math.h/.c + app.h/app.c
   rewrite + linux_main Ryan loop + build.sh `-export-dynamic`. Definition of done MET:
   SAME pixels as commit 394aea8, app.c only speaks `D_Rect2D` — the seam landed. ZERO warnings.
-- **C2 (NEXT — plan locked 2026-08-12)**: clip + transparency stacks + bake. Push/pop
-  + top helpers (`D_PushClipRect`/`D_PopClipRect`/`D_TopClipRect`, same for transparency
-  as `D_PushTransparency(0.5f)` etc.), the `internal_fn Rng2F32Intersect(a, b)` helper
-  (keep in draw_core.c; the plan kept base_math minimal), and **bake in `D_Rect2D_`**
-  (intersect dst_rect with `d_ctx.clip_rects[top]`; multiply `color.a` by
-  `d_ctx.transparency_stack[top]` BEFORE pushing the instance — the renderer never
-  knows a clip/transparency existed). The `D_CTX` stack fields + caps and `D_BeginFrame`
-  reset already ship in C1 (draw_core.h:41-51, draw_core.c:37-40). Then write the SECTION
-  comment block above the clip section of the header (mirroring Ryan's `draw.c` structure).
+- **C2 (NEXT — PARTIAL, commit `ce17765 "wip: rect clipping"` landed; plan locked
+ 2026-08-12)**: clip + transparency stacks + bake. **LANDED**: `Rng2F32Intersect` in
+  base_math (DEVATION — user chose base_math over draw_core.c by matching Ryan's
+  `Intersection2F32` at root_basic `base_math.c:835`; cross-layer consumers in
+  `ui/ui_draw.c:168` + `ui/ui_core.c:1598` justify it; the draw-side emptiness/cull check
+  stays in `D_Rect2D_`), `D_PushClipRect`/`D_PopClipRect`/`D_TopClipRect` external decls +
+  SECTION comment block in draw_core.h, and push/pop/top bodies in draw_core.c:52-60.
+  **STILL TO DO**: the **bake in `D_Rect2D_`** (guard `clip_rect_top > 0`, intersect via
+  `d_ctx.clip_rects[top-1]`, `return`/cull when `x0 >= x1 || y0 >= y1`), the transparency
+  helpers (`D_PushTransparency/D_PopTransparency/D_TopTransparency` + `color.a` multiply),
+  and the **app.c proof**. 4 review fixes first (§7):
+  `D_TopClipRect` OOB at empty stack (needs identity guard — `R2F32P(-1e30f…)` so
+  intersect(x, identity) == x, or bake just checks the top before calling),
+  `D_PushClipRect` cap assert, `D_PopClipRect` clamp at 0. Transparency stack fields +
+  caps and the `D_BeginFrame` reset already ship in C1 (draw_core.h:46-50, draw_core.c:37-40).
   **Definition of done (visible proof in app.c)**: wrap the orange panel in a
   `D_PushClipRect` that cuts off part of it (e.g. clip to the left 2/3 of screen) and/or
   `D_PushTransparency(0.5f)` around the box with a matching `D_PopClipRect`/
   `D_PopTransparency` — you should SEE the panel clipped and/or the box half-faded vs the
-  current 57b9b84 pixels. Sanity: with NO push/pop calls in app.c the pixels are IDENTICAL
+  current 5c65d48 pixels. Sanity: with NO push/pop calls in app.c the pixels are IDENTICAL
   to C1 (bake with an empty/identity stack = no-op).
 
 Then (renumbered, still future):
@@ -686,6 +719,17 @@ Then (renumbered, still future):
 - `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
 - `// TODO(transform)`: `D_PushTransform`/`D_TopTransform` deferred — rect→quad needs
   rasterizer work; D_Bucket is a rect array (no transforms baked yet).
+- `// TODO(C2)`: **bake missing in `D_Rect2D_`** — guard `clip_rect_top > 0`, intersect
+  dst_rect with `d_ctx.clip_rects[top-1]`, `return` early when `x0 >= x1 || y0 >= y1`
+  (cull); alpha multiply by transparency top comes with C2b (§8 D.1).
+- `// TODO(C2)`: **`D_TopClipRect` OOB** — `d_ctx.clip_rects[d_ctx.clip_rect_top - 1]`
+  reads `[-1]` on an empty stack (draw_core.c:58-60). Fix: return an identity rect
+  (`R2F32P(-1e30f, -1e30f, 1e30f, 1e30f)` — the "no clip" element for `Rng2F32Intersect`),
+  or have the bake check the top before calling.
+- `// TODO(C2)`: `D_PushClipRect` lacks `Assert(top < D_MAX_CLIP_RECTS)`; `D_PopClipRect`
+  can go negative on a mismatched pop (clamp at 0).
+- `// TODO(C2b)`: transparency stack not started — `D_PushTransparency(f32)` /
+  `D_PopTransparency` / `f32 D_TopTransparency` stab in app.c with `D_PushTransparency(0.5f)`.
 - `// TODO(build)`: **DONE** — `-lm` added to `build.sh` platform line (libm for
   `sqrtf`/`fabsf`/`floorf`/`ceilf`).
 - `// TODO(hot_reload)`: **DONE (C1)** — `-export-dynamic` on the platform line binds
