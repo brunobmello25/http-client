@@ -25,6 +25,13 @@ void D_Rect2D_(Rng2F32 rect, D_RectParams *params) {
 		if (d_ctx.clip_rect_top > 0) {
 			// override rect to be only what intersects
 			// with the current clipping context
+			// TODO: currently we are baking clip values
+			// directly on the draw result, and this means
+			// that a rectangle that clips will be basically
+			// a non uniform resize instead of an actual clip.
+			// eventually, we should stop baking the clip information
+			// from this spot and move it to somewhere else so that
+			// it acurately discards clipped pixels
 			rect = Rng2F32Intersect(rect, D_TopClipRect());
 			// if intersection is invalid, skip drawing
 			if (rect.x0 >= rect.x1 || rect.y0 >= rect.y1)
