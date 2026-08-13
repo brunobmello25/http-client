@@ -2,16 +2,17 @@
 
 > Session handoff file. Everything we discussed about structuring the renderer, the UI
 > layer, the arena, and the future software→hardware rendering path. Read this to resume
-> where we left off. Last updated: 2026-08-12 — **Steps A/B/C DONE. Step D.1 C1 DONE
+> where we left off. Last updated: 2026-08-13 — **Steps A/B/C DONE. Step D.1 C1 DONE
 > (commit 5c65d48 "draw layer"): the `draw/` authoring layer landed end-to-end — app.c
 > speaks only `D_Rect2D`, loop is Ryan's shape, hot-reload fixed via `-export-dynamic`.
-> Builds + renders, ZERO warnings. Step D.1 **C2 PARTIAL** (2026-08-12): the clip stack
-> API landed (`D_PushClipRect/Pop/Top` in draw_core.h/.c — external linkage, plus
-> `Rng2F32Intersect` moved to base_math, a deviation from the locked plan, §8 D.1).
-> Build green, zero warnings. **NOT DONE yet: the bake in `D_Rect2D_`, the transparency
-> stack (C2b), and the app.c proof.** After review, 4 fixes pending: `D_TopClipRect` OOB
-> at empty stack, missing bake/cull, `D_PushClipRect` cap assert, `D_PopClipRect` clamp
-> (§7). Next session: finish C2 per §8 D.1 then verify the DoD (clip+proof, no-op sanity).**
+> Builds + renders, ZERO warnings. Step D.1 **C2 DONE (2026-08-13)**: clip + transparency
+> stacks, the bake in `D_Rect2D_`, all 4 review fixes, and the visible app.c proof
+> (box clipped to panel bounds, panel at 50% transparency) — DoD MET. ACCEPTED DEVIATION
+> (user decision): baking produces "styled" clips (the clipped shape keeps its own
+> radius/softness/border at the cut edges — e.g. the white box shows a rounded border at
+> the clip line, not a hard scissor cut). Kept intentionally until D.2 converges to
+> proper scissor clipping without geometry baking (§7). Next session: D.2 — growable
+> batches/passes + Ryan's stack-generation model.**
 
 ---
 
@@ -35,7 +36,8 @@ Commit history so far: `formatting`, `vec2 union`, `drawing software rendered ba
 `update context`, `draw layer` (5c65d48, C1 complete — 2026-08-12), `update context`,
 `tooling adjusts` (9ebc022 — compile_flags gets `-Wno-initializer-overrides`, clangd's
 name for `-Woverride-init`; gcc 11.4 silently accepts unknown `-Wno-*`, so one flag
-serves both compilers).
+serves both compilers), `wip: rect clipping` (ce17765, clip API part of C2),
+`context` (30b00fc), `.idea ignore` (2c7d82b).
 
 ---
 
@@ -261,9 +263,11 @@ base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignP
   renderer/software_renderer.c# DONE (§8 Step B): UNTOUCHED by D.1. Rasterizer complete: SDF rounded
                               #   rects + softness + border rings + src-over blend + 0xAARRGGBB pack.
                               #   Impl-private Vec4F32FromPacked/PackedFromVec4F32 live here.
-  app.h / app.c               # DONE (Step D.1): `void app_update_and_render(D_Bucket *, i32 w, i32 h)`.
-                              #   3 test rects now speak ONLY D_Rect2D with R2F32P + V4F32 literals.
-                              #   NOT YET: C2 proof (no clip/transparency push/pop calls).
+  app.h / app.c               # DONE (Step D.1 C1 + C2): `void app_update_and_render(D_Bucket *, i32 w, i32 h)`.
+                              #   3 test rects speak ONLY D_Rect2D with R2F32P + V4F32 literals.
+                              #   C2 PROOF LANDED: panel wrapped in D_PushTransparency(0.5f)/
+                              #   D_PopTransparency(); box wrapped in D_PushClipRect(panel_rect)/
+                              #   D_PopClipRect() — box visibly chopped at 500×500 (see §7).
   draw/draw_core.h            # DONE (Step D.1 C1, commit 5c65d48): D_ layer header (USER RENAMED
                               #   vs plan's draw.h, mirrors ui_core.h/renderer_core.h). HAS: D_Bucket
                               #   (rects+count+rect_capacity), D_RectParams (4-name unions), D_CTX
@@ -272,18 +276,21 @@ base/base_core.h            # DONE: types, Corner, array/memory wrappers, AlignP
                               #   D_PopBucket/D_BucketScope(arena,bucket), D_Rect2D_ + D_Rect2D macro
                               #   (default `.color = {{1,1,1,1}}` DOUBLE braces — see §4 for why),
                               #   D_BeginFrame/D_EndFrame/D_Submit((void) params).
-                              #   C2 (2026-08-12): CLIP SECTION landed — D_PushClipRect/D_PopClipRect/
-                              #   D_TopClipRect external decls (must be non-static for app.so
-                              #   -export-dynamic binding). Transparency section NOT YET (C2b).
+                              #   C2 (2026-08-13): CLIP + TRANSPARENCY SECTIONS landed — D_PushClipRect/
+                              #   D_PopClipRect/D_TopClipRect + D_PushTransparency/D_PopTransparency/
+                              #   D_TopTransparency external decls (must be non-static for app.so
+                              #   -export-dynamic binding) + stack caps (16/16, lines 9-10).
   draw/draw_core.c            # DONE (Step D.1 C1): d_ctx global; D_BucketMake sets rect_capacity=256
                               #   EXPLICITLY (arena zeroes); D_PushBucket(arena, bucket) sets ctx;
-                              #   D_Rect2D_ pushes raw instance (bake in C2); D_BeginFrame resets the
+                              #   D_Rect2D_ pushes instance WITH the bake (clip intersect + cull +
+                              #   alpha multiply, C2); D_BeginFrame resets the
                               #   two stack tops; D_Submit → R_WindowSubmit(rects, rect_count).
                               #   Compiled INTO THE PLATFORM TU ONLY (hot-reload wrinkle, §8 D.1).
-                              #   C2 (2026-08-12): clip push/pop/top implemented (draw_core.c:52-60).
-                              #   REVIEW CATCHES: D_TopClipRect OOB at empty stack (reads [-1]);
-                              #   D_PushClipRect no cap assert; D_PopClipRect can go negative;
-                              #   bake in D_Rect2D_ MISSING (§7).
+                              #   C2 (2026-08-13): clip push/pop/top + transparency push/pop/top implemented;
+                              #   the BAKE in D_Rect2D_ intersects + culls + multiplies local color.a.
+                              #   REVIEW CATCHES FIXED: D_TopClipRect identity guard on empty stack
+                              #   (R2F32P(-1e30f…) — NOT FLT_MIN, which is a tiny positive); cap asserts;
+                              #   pop clamps. See §7 for the accepted "styled clip" deviation.
 ```
 
 ### Locked interfaces
@@ -377,13 +384,19 @@ Ryan-shaped loop, `-export-dynamic` in build.sh. Definition of done MET: same pi
 record time** (option A) — `D_Rect2D_` bakes clip intersection + alpha multiply into the
 instance, so `renderer.h` and the rasterizer stay untouched.
 
-**Step D.1 C2 PARTIAL (2026-08-12).** Clip API landed in commit `ce17765 "wip: rect
-clipping"`: `Rng2F32Intersect` in base_math (deviation, §8 D.1) + `D_PushClipRect`/
-`D_PopClipRect`/`D_TopClipRect` in draw_core.h/.c. Build green, zero warnings. **NOT DONE:
-the bake in `D_Rect2D_`, the transparency stack (C2b), and the app.c proof.** Review
-catches (4 fixes — next session): `D_TopClipRect` reads `clip_rects[-1]` on an empty
-stack (OOB, latent until bake calls it); no bake/cull in `D_Rect2D_`; `D_PushClipRect`
-has no cap assert; `D_PopClipRect` can go negative on a mismatched pop.
+**Step D.1 C2 DONE (2026-08-13).** Clip + transparency + bake all landed: `D_TopClipRect`
+returns an identity rect on an empty stack (`R2F32P(-1e30f, -1e30f, 1e30f, 1e30f)` — NOT
+`FLT_MIN`, which is a tiny positive, not a large negative), `D_PushClipRect`/
+`D_PushTransparency` cap-assert, `D_PopClipRect`/`D_PopTransparency` clamp at 0, and the
+bake in `D_Rect2D_` intersects dst_rect + culls before `rect_count++` and multiplies a
+LOCAL `color.a` by `D_TopTransparency()`. app.c proof visible: box clipped to the panel
+bounds (its right/bottom chopped at 500×500) and panel at 0.5 alpha over the dark bg.
+Zero warnings. **ACCEPTED DEVIATION (user decision):** baking modifies geometry, so the
+clipped shape KEEPS its own radius/softness/border at the newly created cut edges — the
+white box shows a rounded border at the clip line instead of a hard 90° scissor cut. This
+is a known artifact of the bake (vs Ryan's scissor, which is always a hard rectangular
+cut). Kept deliberately; proper scissor clipping without geometry baking is D.2's
+convergence target (batch_group->params.clip, root_basic draw.c:333).
 
 ---
 
@@ -534,7 +547,7 @@ User decisions during this session:
 Definition of done MET: the window shows the rounded, fuzzy orange panel and the outlined
 box; rescaling on resize works. Commit `394aea8` "softare rasterizer working with rects".
 
-### Step D.1. `draw/` layer — **C1 DONE (5c65d48); C2 PARTIAL (ce17765, bake/proof pending — see §7)**
+### Step D.1. `draw/` layer — **C1 DONE (5c65d48); C2 DONE (2026-08-13) — bake + proof landed, see §7**
 
 **Goal**: authoring layer. `app.c` stops hand-filling `R_Rect2DInst` fields and calls
 `D_Rect2D`. `renderer.h` + the rasterizer stay UNTOUCHED.
@@ -546,7 +559,10 @@ box; rescaling on resize works. Commit `394aea8` "softare rasterizer working wit
   stacks, so baked instances are the portable shape; per-state rebatching (Ryan
   `draw.c:325-345` attaches a stack-generation to the instance) is Step D.2's pass/batch
   work. Consequence: "restore-only" transparency (Ryan's
-  `R_Transparency_Blend_Multiply_Repair`) is impossible — fine for now.
+  `R_Transparency_Blend_Multiply_Repair`) is impossible — fine for now. Consequence 2
+  (ACCEPTED, §7): baked clips are "styled" — the truncated shape keeps its own
+  radius/softness/border at the cut edges, not a hard scissor cut; proper scissor clipping
+  (geometry untouched, cut in screen space) is D.2's convergence target.
 - **No textures, no passes/batches yet**: our `D_Bucket` = one `R_Rect2DInst` array,
   fixed cap (256), arena-backed, growable later (D.2).
 - **No transform**: `D_PushTransform`/`D_TopTransform` deferred — rect→quad needs
@@ -654,27 +670,25 @@ standalone "helpers-only" chunk; each helper is written inside the chunk that fi
   + `DeferLoop` in base_core.h (**DONE**, da19ce1) + `R2F32P` in base_math.h/.c + app.h/app.c
   rewrite + linux_main Ryan loop + build.sh `-export-dynamic`. Definition of done MET:
   SAME pixels as commit 394aea8, app.c only speaks `D_Rect2D` — the seam landed. ZERO warnings.
-- **C2 (NEXT — PARTIAL, commit `ce17765 "wip: rect clipping"` landed; plan locked
- 2026-08-12)**: clip + transparency stacks + bake. **LANDED**: `Rng2F32Intersect` in
+- **C2 (DONE — 2026-08-13)**: clip + transparency stacks + bake. `Rng2F32Intersect` in
   base_math (DEVATION — user chose base_math over draw_core.c by matching Ryan's
   `Intersection2F32` at root_basic `base_math.c:835`; cross-layer consumers in
   `ui/ui_draw.c:168` + `ui/ui_core.c:1598` justify it; the draw-side emptiness/cull check
-  stays in `D_Rect2D_`), `D_PushClipRect`/`D_PopClipRect`/`D_TopClipRect` external decls +
-  SECTION comment block in draw_core.h, and push/pop/top bodies in draw_core.c:52-60.
-  **STILL TO DO**: the **bake in `D_Rect2D_`** (guard `clip_rect_top > 0`, intersect via
-  `d_ctx.clip_rects[top-1]`, `return`/cull when `x0 >= x1 || y0 >= y1`), the transparency
-  helpers (`D_PushTransparency/D_PopTransparency/D_TopTransparency` + `color.a` multiply),
-  and the **app.c proof**. 4 review fixes first (§7):
-  `D_TopClipRect` OOB at empty stack (needs identity guard — `R2F32P(-1e30f…)` so
-  intersect(x, identity) == x, or bake just checks the top before calling),
-  `D_PushClipRect` cap assert, `D_PopClipRect` clamp at 0. Transparency stack fields +
-  caps and the `D_BeginFrame` reset already ship in C1 (draw_core.h:46-50, draw_core.c:37-40).
-  **Definition of done (visible proof in app.c)**: wrap the orange panel in a
-  `D_PushClipRect` that cuts off part of it (e.g. clip to the left 2/3 of screen) and/or
-  `D_PushTransparency(0.5f)` around the box with a matching `D_PopClipRect`/
-  `D_PopTransparency` — you should SEE the panel clipped and/or the box half-faded vs the
-  current 5c65d48 pixels. Sanity: with NO push/pop calls in app.c the pixels are IDENTICAL
-  to C1 (bake with an empty/identity stack = no-op).
+  stays in `D_Rect2D_`), `D_PushClipRect`/`D_PopClipRect`/`D_TopClipRect` + the
+  transparency trio (`D_PushTransparency`/`D_PopTransparency`/`D_TopTransparency`) external
+  decls + SECTION comment blocks in draw_core.h, and the bodies in draw_core.c. The **bake
+  in `D_Rect2D_`** guards `clip_rect_top > 0`, intersects via `Rng2F32Intersect(rect,
+  D_TopClipRect())`, `return`s (culls) when `x0 >= x1 || y0 >= y1` BEFORE `rect_count++`,
+  and multiplies a LOCAL `color.a` by `D_TopTransparency()`. All 4 review fixes landed:
+  `D_TopClipRect` identity guard on empty stack (`R2F32P(-1e30f, -1e30f, 1e30f, 1e30f)`),
+  cap asserts, pop clamps. **Definition of done MET (visible proof in app.c)**: `D_Rect2D`
+  for the panel is wrapped in `D_PushTransparency(0.5f)`/`D_PopTransparency()` (panel
+  half-faded over the dark bg) and the white box in `D_PushClipRect(panel_rect)`/
+  `D_PopClipRect()` — at the default 500×500 window the box (250,250)→(500,450) intersects
+  the panel (100,100)→(400,400) to (250,250)→(400,400), so the box's right half and bottom
+  are visibly cut. NOTE: the proof is size-dependent (resize bigger than ~600×550 → box
+  fits fully inside the panel → clip no longer visible). Sanity held: the bake with an
+  empty/identity stack is a no-op. ACCEPTED DEVIATION: bake yields "styled" clips, see §7.
 
 Then (renumbered, still future):
 
@@ -719,17 +733,16 @@ Then (renumbered, still future):
 - `// TODO(gradient)`: per-corner color lerp in the renderer (uses `colors[0]` today).
 - `// TODO(transform)`: `D_PushTransform`/`D_TopTransform` deferred — rect→quad needs
   rasterizer work; D_Bucket is a rect array (no transforms baked yet).
-- `// TODO(C2)`: **bake missing in `D_Rect2D_`** — guard `clip_rect_top > 0`, intersect
-  dst_rect with `d_ctx.clip_rects[top-1]`, `return` early when `x0 >= x1 || y0 >= y1`
-  (cull); alpha multiply by transparency top comes with C2b (§8 D.1).
-- `// TODO(C2)`: **`D_TopClipRect` OOB** — `d_ctx.clip_rects[d_ctx.clip_rect_top - 1]`
-  reads `[-1]` on an empty stack (draw_core.c:58-60). Fix: return an identity rect
-  (`R2F32P(-1e30f, -1e30f, 1e30f, 1e30f)` — the "no clip" element for `Rng2F32Intersect`),
-  or have the bake check the top before calling.
-- `// TODO(C2)`: `D_PushClipRect` lacks `Assert(top < D_MAX_CLIP_RECTS)`; `D_PopClipRect`
-  can go negative on a mismatched pop (clamp at 0).
-- `// TODO(C2b)`: transparency stack not started — `D_PushTransparency(f32)` /
-  `D_PopTransparency` / `f32 D_TopTransparency` stab in app.c with `D_PushTransparency(0.5f)`.
+- `// TODO(C2)`: **DONE (2026-08-13)** — bake in `D_Rect2D_` (guard `clip_rect_top > 0`,
+  intersect via `Rng2F32Intersect`, cull `return` before `rect_count++`); alpha multiply by
+  transparency top landed with C2.
+- `// TODO(C2)`: **DONE (2026-08-13)** — `D_TopClipRect` empty-stack identity guard
+  `R2F32P(-1e30f, -1e30f, 1e30f, 1e30f)` (NOT `FLT_MIN` — that's a tiny positive).
+- `// TODO(C2)`: **DONE (2026-08-13)** — `D_PushClipRect` `Assert(top < D_MAX_CLIP_RECTS)`;
+  `D_PopClipRect` clamps at 0.
+- `// TODO(C2b)`: **DONE (2026-08-13)** — transparency stack: `D_PushTransparency(f32)` /
+  `D_PopTransparency` / `f32 D_TopTransparency` (empty stack → `1.0f`, a multiplier; 0
+  would zero out every alpha); app.c proof = `D_PushTransparency(0.5f)` around the panel.
 - `// TODO(build)`: **DONE** — `-lm` added to `build.sh` platform line (libm for
   `sqrtf`/`fabsf`/`floorf`/`ceilf`).
 - `// TODO(hot_reload)`: **DONE (C1)** — `-export-dynamic` on the platform line binds
@@ -785,3 +798,13 @@ Then (renumbered, still future):
 - **Why does Ryan have no `main()` in the app tree?** `main()` is OS-layer (argv,
   hinstance) and lives in the OS backend; the app TU defines `EntryPoint(CmdLine*)` and
   `BaseMainThreadEntry` bridges them, so the app never sees platform code (§4).
+- **Is the rounded border at the clip line intentional?** No — it's a consequence of the
+  bake. Geometry is truncated but keeps its radius/softness/border, so the rasterizer
+  styles the new cut edges (draw_core.c bake vs Ryan's scissor, which is always a hard
+  90° cut). Accepted deviation until D.2's scissor convergence (§7, §8 D.1).
+- **Why 1e30 in the empty-clip identity rect, not 1e31?** No magic exponent. The identity
+  only needs `Max/Min(x, identity) == x` for every real screen coord, so anything
+  comfortably above screen dims and below `FLT_MAX` (~3.4e38) works identically. 1e30
+  leaves ~8 orders of headroom below f32 max so it can't overflow if it ever enters
+  arithmetic. `FLT_MIN` is wrong for this — it's a tiny positive (~1.17e-38), not a large
+  negative.
