@@ -10,8 +10,7 @@ struct R_SoftwareWindow {
 	Arena *arena;
 	u32 *pixels;
 	i32 width, height;
-	R_Rect2DInst *rects;
-	i32 rect_count;
+	R_PassList *passes;
 };
 
 internal_fn R_SoftwareWindow *R_SoftwareWindowFromHandle(R_Handle handle) {
@@ -74,11 +73,10 @@ void R_WindowStart(R_Handle equip, i32 width, i32 height) {
 	}
 }
 
-void R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count) {
+void R_WindowSubmit(R_Handle equip, R_PassList *passes) {
 	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
 
-	sw_window->rects = rects;
-	sw_window->rect_count = rect_count;
+	sw_window->passes = passes;
 }
 
 internal_fn Vec4F32 Vec4F32FromPacked(u32 packed) {
@@ -197,4 +195,49 @@ void R_WindowFinish(R_Handle equip) {
 
 	OS_PresentPixels(sw_window->window, sw_window->pixels, sw_window->width,
 					 sw_window->height);
+}
+
+R_Pass *R_PassListPush(Arena *arena, R_PassList *list, R_PassKind pass_kind) {
+	R_Pass *pass = PushStruct(arena, R_Pass);
+	pass->kind = pass_kind;
+	switch (pass_kind) {
+	case R_PassKind_UI: {
+		pass->params_ui = PushStruct(arena, R_PassParams_UI);
+	} break;
+	case R_PassKind_COUNT:
+	case R_PassKind_NULL: {
+	} break;
+	}
+
+	R_PassNode *node = PushStruct(arena, R_PassNode);
+	node->v = *pass;
+
+	if (list->count == 0) {
+		list->first = node;
+		list->last = node;
+	} else {
+		list->last->next = node;
+		list->last = node;
+	}
+	list->count++;
+
+	return pass;
+}
+
+/* 1. Look at list->last. If it's null or has no room, we need more
+ * space.[27;5;106~2. Probe: ArenaPush(arena, instance_size, 8) — "pretend to
+ * allocate one more instance, see where it lands".[27;5;106~3. Compute where
+ * the batch's block currently ends: batch->value + instance_size *
+ * instance_capacity.[27;5;106~4. Compare addresses. Equal -> the probe IS the
+ * natural continuation of the block -> absorb it: capacity += 1, keep the
+ * allocation. Not equal (or no batch) -> discard the probe and make a real new
+ * batch.[27;5;106~5. Either way, the instance slot is now available: result =
+ * batch->value + instance_count * instance_size.[27;5;106~6. Bump counters:
+ * batch instance_count/byte_count, list instance_count/byte_count. The caller
+ * writes the rect into the returned pointer. */
+void *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity,
+					  u64 instance_size) {
+	R_Batch *last = list->last;
+	if (last == NULL || last->byte_count >= last->byte_capacity) {
+	}
 }

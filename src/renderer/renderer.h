@@ -6,6 +6,8 @@
 #include "../base/base_math.h"
 #include "../os/os_core.h"
 
+// TODO: should probably swap these u64s for usizes
+
 typedef union R_Handle R_Handle;
 union R_Handle {
 	u64 u64[4];

@@ -43,6 +43,15 @@ void ArenaPopTo(Arena *arena, u64 offset) {
 	arena->offset = offset;
 }
 
+void ArenaPop(Arena *arena, u64 amount) {
+	u64 pos_old = ArenaOffset(arena);
+	u64 pos_new = pos_old;
+	if (amount < pos_old) {
+		pos_new = pos_old - amount;
+	}
+	ArenaPopTo(arena, pos_new);
+}
+
 void ArenaClear(Arena *arena) { ArenaPopTo(arena, sizeof(Arena)); }
 
 Temp TempBegin(Arena *arena) {
