@@ -5,9 +5,10 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-13. Steps A/B/C + D.1 C1/C2 DONE (C2: clip+transparency+bake,
-> commits a29635e/6826289). **Next session: D.2 — growable batches/passes + Ryan's
-> stack-generation model.**
+> Last updated: 2026-08-13. Steps A/B/C + C1/C2 DONE. **D.2 IN PROGRESS** (C2 commits
+> a29635e/6826289; D.2 contract landed c590352 "renderer contract definition").
+> **Next session: finish D.2 — port R_PassListPush/R_BatchListPush + scissor/transparency
+> into software_renderer.c, then the no-bake stack-generation grouping in draw_core.h/.c.**
 
 ## 1. How we work (RULES — read first)
 
@@ -133,15 +134,30 @@ base/base_math.h/.c       # Vec2F32/Vec4F32/Rng2F32 DEFINED HERE + V2F32/V4F32, 
                           #   — cross-layer consumers in ui/ui_draw.c:168 + ui/ui_core.c:1598).
 base/base_arena.h/.c      # Arena+Temp, Alloc/Release/Push/PushNonZero/PopTo/Clear, PushArray.
                           #   Zero-by-default push (§5.9). Backed by OS_Reserve/Commit/Release.
+                          #   D.2 TODO: add PushArrayNoZero macro (R_BatchListPush ports need it).
 linux_main.c              # 5 OS funcs at bottom (HandleFromPointer, Reserve=calloc, Commit=no-op,
                           #   Release=free, PresentPixels=XImage) + user's TODO "move to os layer"
                           #   (D.5). Frame loop is Ryan's shape; D_BeginFrame/D_EndFrame called;
                           #   includes "draw/draw_core.c"; BUILD_HOT_RELOAD → dlopen(app.so) else
                           #   static call.
 os/os_core.h              # LOCKED: OS_Handle(u64[1]), Reserve/Commit/Release, PresentPixels.
-renderer/renderer.h       # LOCKED, lean: base_core.h+base_math.h+os_core.h; NO arena include
-                          #   (impl .c self-includes). R_Rect2DInst { dst_rect, colors[4],
-                          #   corner_radii[4], softness, border_thickness }.
+renderer/renderer.h       # D.2 CONTRACT LANDED (c590352), still lean: base_core.h+base_math.h+
+                          #   os_core.h+base_arena.h (DECISION: arena now included — batch/pass
+                          #   helpers take the CALLER's arena; amends the old no-arena lock, §5.11).
+                          #   R_Rect2DInst { dst_rect, colors[4], corner_radii[4], softness,
+                          #   border_thickness }. New D.2 types: R_Batch{next,value,byte_count,
+                          #   byte_capacity,instance_count,instance_capacity}, R_BatchList
+                          #   {first,last,batch_count,instance_count,byte_count},
+                          #   R_BatchGroup2DParams{clip,transparency}/Node{next,batches,params}/
+                          #   List{first,last,count}, R_PassKind{NULL,UI,COUNT},
+                          #   R_PassParams_UI{rects}, R_Pass{kind, union{params,params_ui}},
+                          #   R_PassNode{next,v}, R_PassList{first,last,count}. Declared:
+                          #   R_PassListPush(Arena*,R_PassList*,R_PassKind)→R_Pass*,
+                          #   R_BatchListPush(Arena*,R_BatchList*,u64 cap,u64 inst_size)→void*
+                          #   = ptr to NEW INSTANCE (NOT the batch — review catch),
+                          #   R_BatchListPushStruct macro (no (type*) cast — fine in C).
+                          #   Signature CHANGED: R_WindowSubmit(R_Handle, R_PassList*) was
+                          #   (rects, rect_count).
 renderer/software_renderer.h  # mostly empty (just includes renderer.h)
 renderer/software_renderer.c  # rasterizer COMPLETE: SDF rounded rects + softness + border rings +
                           #   src-over blend + 0xAARRGGBB pack. Impl-private pack/unpack here.
@@ -179,8 +195,14 @@ R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height);
 void     R_WindowUnequip(OS_Handle window, R_Handle equip);
 void     R_BeginFrame(void); void R_EndFrame(void);
 void     R_WindowStart(R_Handle equip, i32 width, i32 height);   // resize
-void     R_WindowSubmit(R_Handle equip, R_Rect2DInst *rects, i32 rect_count);
+void     R_WindowSubmit(R_Handle equip, R_PassList *passes);     // D.2 (was rects, count)
 void     R_WindowFinish(R_Handle equip);
+
+// renderer.h — D.2 batch/pass building (caller's arena; renderer.h now includes base_arena.h)
+R_Pass *R_PassListPush(Arena *arena, R_PassList *list, R_PassKind pass_kind);
+void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 instance_size);
+#define R_BatchListPushStruct(arena, list, capacity, type)                     \
+	R_BatchListPush((arena), (list), (capacity), sizeof(type))
 ```
 
 ## 5. Locked decisions
@@ -202,6 +224,15 @@ void     R_WindowFinish(R_Handle equip);
    flip or translate carefully).
 10. **Build flags split**: `BUILD_INTERNAL` (debug asserts, dlfcn/err.h includes) vs
     `BUILD_HOT_RELOAD` (dlopen path in linux_main.c); both in compile_flags.txt.
+11. **renderer.h includes base_arena.h** (D.2; amends §4's old "NO arena include" lock). The
+    batch/pass helpers take the CALLER's arena (frame_arena), so `Arena *` crosses the
+    draw→render seam. Keeps renderer.h self-contained — vs Ryan's zero-include render_core.h,
+    which relies on include order (base/base_inc.h before render/render_inc.h,
+    samples_ui_main.c:13-18).
+12. **D.2 scope**: full passes layer now (`R_PassKind_UI` only; G0 3D pass later);
+    `R_BatchListPush` grows batches aligned like Ryan (PushArrayNoZero of U8, align 1 — sizes
+    are 4-aligned, arena base aligned); `R_BatchListPush` returns `void *` = pointer to the NEW
+    INSTANCE, not the batch; `R_BatchListPushStruct` macro omits Ryan's `(type *)` cast (valid C).
 
 ## 6. Status
 
@@ -223,6 +254,19 @@ void     R_WindowFinish(R_Handle equip);
   (white box shows a rounded border at the clip line, not a hard 90° scissor cut). Kept
   intentionally; proper scissor clipping (geometry untouched, cut in screen space) is D.2's
   convergence target (`batch_group->params.clip`, root_basic draw.c:333).
+- **D.2 IN PROGRESS** (2026-08-13; commit c590352 "renderer contract definition"): renderer.h
+  contract landed — R_Batch/R_BatchList/R_BatchGroup2D(Params/Node/List)/R_Pass(Params_UI/
+  Node/List) types, R_PassListPush + R_BatchListPush decls, R_WindowSubmit(R_Handle,R_PassList*).
+  Review catches landed: `fist`→`first` typo; R_BatchListPush returns `void *` = new INSTANCE,
+  NOT `R_Batch *`. Still TODO: PushArrayNoZero macro in base_arena.h; port R_PassListPush +
+  R_BatchListPush into software_renderer.c (contiguous-grow pop via ArenaOffset/ArenaPopTo —
+  we lack Ryan's ArenaPop); R_SoftwareWindow drops rects/rect_count, gains R_PassList *passes;
+  R_WindowFinish iterates passes→groups→batches with per-group scissor (clip clamped to
+  [0,0,width,height], Min/Max of x0/x1 like render_d3d11.c:946-949) + src_a =
+  cover*color.a*group->params.transparency; then the no-bake stack-generation grouping in
+  draw_core.h/.c (D_Bucket{passes,current_stack_gen,last_cmd_stack_gen}; D_Push/Pop* bump gen;
+  D_Rect2D_ opens a new group on gen change snapshotting clip+transparency; D_Submit →
+  R_WindowSubmit(equip, &bucket->passes)).
 
 ### Next: D.2 — growable batches/passes + Ryan's stack-generation model
 
@@ -250,6 +294,10 @@ branch, chaining, `OS_Release`/`ArenaRelease`, `_Thread_local` scratch arenas).
 - `(gradient)` per-corner color lerp (uses colors[0] today)
 - `(transform)` D_PushTransform/Top deferred — rect→quad needs rasterizer work
 - `(C2/C2b)` bake + identity guard + cap asserts + pop clamps + transparency stack — DONE
+- `(D.2)` base_arena.h: add PushArrayNoZero macro (R_BatchListPush needs it) — pending
+- `(D.2)` software_renderer.c: port R_PassListPush + R_BatchListPush; R_WindowSubmit/Finish over
+  passes→groups→batches with per-group scissor + transparency blend — pending
+- `(D.2)` draw_core.h/.c: no-bake stack-generation grouping (D_Bucket passes + stack gens) — pending
 - `(build)` -lm — DONE; `(hot_reload)` -export-dynamic — DONE; `(macro_default)` {{1,1,1,1}} —
   DONE; `(bucket_scope)` D_BucketScope(arena,bucket) — DONE
 - `(study)` software_renderer.c:135-137 "estudar melhor essa etapa de rasterization"
@@ -272,6 +320,15 @@ branch, chaining, `OS_Release`/`ArenaRelease`, `_Thread_local` scratch arenas).
 - **Is the rounded border at the clip line intentional?** No — bake artifact. Truncated geometry
   keeps its styling; the rasterizer styles the new cut edges. Ryan's scissor is always a hard
   90° cut. Accepted until D.2 scissor convergence.
+- **Is 2D text a rect or something else?** A rect — each glyph is a textured quad:
+  `D_Rect2D(dst, .texture=..., .src=..., .color=...)` (draw.c:392-399, D_StyledRuns2D breaks
+  runs into glyph pieces). No separate text inst in the UI pass. When text lands,
+  R_Rect2DInst regains src_rect + a texture handle and R_BatchGroup2DParams gains albedo_tex
+  (batch on the same atlas) — additive, rides the D.2 machinery.
+- **What is a second pass for?** The G0 (3D) pass: e.g. U_EntityPreview embeds a 3D viewport in
+  a UI box — grabs the G0 pass, sets viewport/near-far/view/projection, pushes D_Sprite3D
+  (g0_thread_user.c:575-612). One bucket carries UI + G0 passes in first-use order; the backend
+  draws the pass list in order (render_d3d11.c:922 UI → 1038 G0).
 - **Why does the build pass without the `.c` includes?** The linker only resolves *referenced*
   symbols; includes become mandatory when the frame loop calls the renderer API.
 - **Does `void *pixels` lock us to software?** Yes — banned from renderer.h; renderer owns its
