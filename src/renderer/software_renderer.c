@@ -198,7 +198,9 @@ void R_WindowFinish(R_Handle equip) {
 }
 
 R_Pass *R_PassListPush(Arena *arena, R_PassList *list, R_PassKind pass_kind) {
-	R_Pass *pass = PushStruct(arena, R_Pass);
+	R_PassNode *node = PushStruct(arena, R_PassNode);
+	R_Pass *pass = &node->v;
+
 	pass->kind = pass_kind;
 	switch (pass_kind) {
 	case R_PassKind_UI: {
@@ -208,9 +210,6 @@ R_Pass *R_PassListPush(Arena *arena, R_PassList *list, R_PassKind pass_kind) {
 	case R_PassKind_NULL: {
 	} break;
 	}
-
-	R_PassNode *node = PushStruct(arena, R_PassNode);
-	node->v = *pass;
 
 	if (list->count == 0) {
 		list->first = node;
@@ -224,20 +223,46 @@ R_Pass *R_PassListPush(Arena *arena, R_PassList *list, R_PassKind pass_kind) {
 	return pass;
 }
 
-/* 1. Look at list->last. If it's null or has no room, we need more
- * space.[27;5;106~2. Probe: ArenaPush(arena, instance_size, 8) — "pretend to
- * allocate one more instance, see where it lands".[27;5;106~3. Compute where
- * the batch's block currently ends: batch->value + instance_size *
- * instance_capacity.[27;5;106~4. Compare addresses. Equal -> the probe IS the
- * natural continuation of the block -> absorb it: capacity += 1, keep the
- * allocation. Not equal (or no batch) -> discard the probe and make a real new
- * batch.[27;5;106~5. Either way, the instance slot is now available: result =
- * batch->value + instance_count * instance_size.[27;5;106~6. Bump counters:
- * batch instance_count/byte_count, list instance_count/byte_count. The caller
- * writes the rect into the returned pointer. */
 void *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity,
 					  u64 instance_size) {
-	R_Batch *last = list->last;
-	if (last == NULL || last->byte_count >= last->byte_capacity) {
+	R_Batch *batch = list->last;
+
+	if (batch == NULL || batch->byte_count >= batch->byte_capacity) {
+		void *try_new_instance =
+			ArenaPush(arena, instance_size, AlignOf(instance_size));
+
+		void *end_of_batch_block =
+			batch ? batch->value + instance_size * batch->instance_capacity : 0;
+
+		if (batch != NULL &&
+			batch->instance_count == batch->instance_capacity &&
+			try_new_instance == end_of_batch_block) {
+			batch->instance_capacity += 1;
+			batch->byte_capacity += instance_size;
+		} else {
+			ArenaPop(arena, instance_size);
+			batch = PushStruct(arena, R_Batch);
+			batch->instance_capacity = capacity;
+			batch->byte_capacity = capacity * instance_size;
+			batch->value =
+				PushArrayNonZero(arena, u8, instance_size * capacity);
+			batch->instance_count = 0;
+			batch->byte_count = 0;
+
+			if (list->instance_count == 0) {
+				list->first = batch;
+				list->last = batch;
+			} else {
+				list->last->next = batch;
+				list->last = batch;
+			}
+			list->batch_count++;
+		}
 	}
+	void *result = batch->value + batch->instance_count * instance_size;
+	batch->instance_count++;
+	list->instance_count++;
+	batch->byte_count += instance_size;
+	list->byte_count += instance_size;
+	return result;
 }
