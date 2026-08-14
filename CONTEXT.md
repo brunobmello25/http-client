@@ -6,9 +6,14 @@
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
 > Last updated: 2026-08-13. Steps A/B/C + C1/C2 DONE. **D.2 IN PROGRESS** (C2 commits
-> a29635e/6826289; D.2 contract landed c590352 "renderer contract definition").
-> **Next session: finish D.2 — port R_PassListPush/R_BatchListPush + scissor/transparency
-> into software_renderer.c, then the no-bake stack-generation grouping in draw_core.h/.c.**
+> a29635e/6826289; contract c590352; helpers WIP 15870ce "wip - R_BatchListPush").
+> **Next session: land the 3 review catches on 15870ce** (R_PassListPush returns an unlinked
+> copy of R_Pass; R_BatchListPush is an empty stub w/ corrupt paste-escape comment; build
+> broken), then port R_WindowFinish (passes→groups→batches, per-group scissor+transparency),
+> then the no-bake stack-generation grouping in draw_core.h/.c.
+> **NOTE: `--build-platform` DOES NOT COMPILE today** (draw_core.c:64 old Submit call;
+> software_renderer.c:108-109 R_WindowFinish still on removed rects/rect_count). Plain
+> `./build.sh` (app.so only) still passes — app.c untouched.
 
 ## 1. How we work (RULES — read first)
 
@@ -132,9 +137,12 @@ base/base_math.h/.c       # Vec2F32/Vec4F32/Rng2F32 DEFINED HERE + V2F32/V4F32, 
                           #   Rng2F32P), Rng2F32Intersect (RAW max/min, no emptiness check;
                           #   DEVIATION: in base_math per Ryan's Intersection2F32 base_math.c:835
                           #   — cross-layer consumers in ui/ui_draw.c:168 + ui/ui_core.c:1598).
-base/base_arena.h/.c      # Arena+Temp, Alloc/Release/Push/PushNonZero/PopTo/Clear, PushArray.
-                          #   Zero-by-default push (§5.9). Backed by OS_Reserve/Commit/Release.
-                          #   D.2 TODO: add PushArrayNoZero macro (R_BatchListPush ports need it).
+base/base_arena.h/.c      # Arena+Temp, Alloc/Release/Push/PushNonZero/PopTo/Pop/Clear,
+                          #   PushArray + PushArrayNonZero (15870ce). Zero-by-default push
+                          #   (§5.9). Backed by OS_Reserve/Commit/Release. ArenaPop =
+                          #   Ryan's rewind-by-amount (base_arena.c:196-205), our single-block
+                          #   port: offset arithmetic + amt<pos_old clamp, no block release.
+                          #   First caller = R_BatchListPush probe rewind.
 linux_main.c              # 5 OS funcs at bottom (HandleFromPointer, Reserve=calloc, Commit=no-op,
                           #   Release=free, PresentPixels=XImage) + user's TODO "move to os layer"
                           #   (D.5). Frame loop is Ryan's shape; D_BeginFrame/D_EndFrame called;
@@ -161,6 +169,12 @@ renderer/renderer.h       # D.2 CONTRACT LANDED (c590352), still lean: base_core
 renderer/software_renderer.h  # mostly empty (just includes renderer.h)
 renderer/software_renderer.c  # rasterizer COMPLETE: SDF rounded rects + softness + border rings +
                           #   src-over blend + 0xAARRGGBB pack. Impl-private pack/unpack here.
+                          #   15870ce: R_SoftwareWindow now {window,arena,pixels,width,height,
+                          #   R_PassList *passes}; R_WindowSubmit stores passes (new sig).
+                          #   R_PassListPush + R_BatchListPush landed here — SEE §6 CATCHES
+                          #   (R_PassListPush returns unlinked R_Pass copy; R_BatchListPush is
+                          #   an EMPTY STUB w/ corrupt paste-escape comment). R_WindowFinish
+                          #   STILL WALKS REMOVED rects/rect_count → platform TU broken.
 app.h / app.c             # `void app_update_and_render(D_Bucket *, i32 w, i32 h)`. 3 rects speak
                           #   ONLY D_Rect2D (bg dark; orange panel r30 s2; white outlined box).
                           #   C2 PROOF: panel wrapped in D_PushTransparency(0.5f)/Pop; box in
@@ -176,7 +190,8 @@ draw/draw_core.h          # (USER RENAMED from plan's draw.h, mirrors ui_core.h/
                           #   transparency trio (external linkage for app.so binding).
 draw/draw_core.c          # d_ctx global; BucketMake cap=256 EXPLICIT (arena zeroes); PushBucket
                           #   sets ctx; PopBucket NULLs; D_Rect2D_ = THE BAKE (see §6);
-                          #   BeginFrame resets stack tops; Submit → R_WindowSubmit(rects,count).
+                          #   BeginFrame resets stack tops; Submit STILL calls OLD
+                          #   R_WindowSubmit(rects,count) → --build-platform compile error.
                           #   Compiled INTO PLATFORM TU ONLY (hot-reload wrinkle).
 ```
 
@@ -233,6 +248,12 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     `R_BatchListPush` grows batches aligned like Ryan (PushArrayNoZero of U8, align 1 — sizes
     are 4-aligned, arena base aligned); `R_BatchListPush` returns `void *` = pointer to the NEW
     INSTANCE, not the batch; `R_BatchListPushStruct` macro omits Ryan's `(type *)` cast (valid C).
+13. **ArenaPop(Arena*, u64 amount)** = Ryan's rewind-by-amount (base_arena.c:196-205); our
+    single-block port: `pos_new = offset - amount` guarded by `amount < pos_old`, then
+    `ArenaPopTo` (floors at sizeof(Arena)). First (and so far only) caller = R_BatchListPush's
+    probe rewind — it's what makes the (b) grow-in-place path read as one line instead of
+    ArenaOffset/ArenaPopTo bookkeeping. R_PassListPush must return the LINKED pass (`&node->v`),
+    never a standalone copy (draw.c:295-305 D_PassFromBucket relies on identity).
 
 ## 6. Status
 
@@ -258,11 +279,24 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   contract landed — R_Batch/R_BatchList/R_BatchGroup2D(Params/Node/List)/R_Pass(Params_UI/
   Node/List) types, R_PassListPush + R_BatchListPush decls, R_WindowSubmit(R_Handle,R_PassList*).
   Review catches landed: `fist`→`first` typo; R_BatchListPush returns `void *` = new INSTANCE,
-  NOT `R_Batch *`. Still TODO: PushArrayNoZero macro in base_arena.h; port R_PassListPush +
-  R_BatchListPush into software_renderer.c (contiguous-grow pop via ArenaOffset/ArenaPopTo —
-  we lack Ryan's ArenaPop); R_SoftwareWindow drops rects/rect_count, gains R_PassList *passes;
-  R_WindowFinish iterates passes→groups→batches with per-group scissor (clip clamped to
-  [0,0,width,height], Min/Max of x0/x1 like render_d3d11.c:946-949) + src_a =
+  NOT `R_Batch *`.
+- **D.2 HELPERS LANDED + 3 REVIEW CATCHES OPEN** (2026-08-13; commit 15870ce "wip -
+  R_BatchListPush"): ArenaPop added to base_arena.h/.c (Ryan port, §5.13); PushArrayNonZero
+  macro added; R_SoftwareWindow dropped rects/rect_count → R_PassList *passes; R_WindowSubmit
+  body matches new signature; R_PassListPush + R_BatchListPush first draft in
+  software_renderer.c. REVIEW CATCHES (fix before building on them): (1) R_PassListPush
+  (software_renderer.c:200-225) allocates a standalone R_Pass, copies it into the node
+  (`node->v = *pass`), returns the UNLINKED copy — must be node-first + `return &node->v`
+  (works today only because params_ui is a shared pointer); (2) R_BatchListPush
+  (software_renderer.c:238-243) is an EMPTY STUB — only a `byte_count >= byte_capacity` guard
+  with empty body, no probe/new-batch/return/counter bumps (full shape: render_core.c:86-124;
+  reference text: /tmp/opencode/rbatch_push.txt); (3) the stub's comment block has corrupt
+  bracketed-paste escapes (`[27;5;106~`) from pasting via terminal — scrub it. ALSO STILL
+  OPEN: R_WindowFinish (software_renderer.c:107-198) walks removed rects/rect_count, and
+  draw_core.c D_Submit (line 64) still calls the OLD 3-arg R_WindowSubmit → `--build-platform`
+  does not compile (verified); plain ./build.sh passes (app.c untouched).
+  REMAINING D.2: port R_WindowFinish over passes→groups→batches with per-group scissor (clip
+  clamped to [0,0,width,height], Min/Max of x0/x1 like render_d3d11.c:946-949) + src_a =
   cover*color.a*group->params.transparency; then the no-bake stack-generation grouping in
   draw_core.h/.c (D_Bucket{passes,current_stack_gen,last_cmd_stack_gen}; D_Push/Pop* bump gen;
   D_Rect2D_ opens a new group on gen change snapshotting clip+transparency; D_Submit →
@@ -294,10 +328,15 @@ branch, chaining, `OS_Release`/`ArenaRelease`, `_Thread_local` scratch arenas).
 - `(gradient)` per-corner color lerp (uses colors[0] today)
 - `(transform)` D_PushTransform/Top deferred — rect→quad needs rasterizer work
 - `(C2/C2b)` bake + identity guard + cap asserts + pop clamps + transparency stack — DONE
-- `(D.2)` base_arena.h: add PushArrayNoZero macro (R_BatchListPush needs it) — pending
-- `(D.2)` software_renderer.c: port R_PassListPush + R_BatchListPush; R_WindowSubmit/Finish over
-  passes→groups→batches with per-group scissor + transparency blend — pending
-- `(D.2)` draw_core.h/.c: no-bake stack-generation grouping (D_Bucket passes + stack gens) — pending
+- `(D.2)` base_arena.h: PushArrayNoZero macro — DONE (15870ce; user's spelling `PushArrayNonZero`,
+  consistent with ArenaPushNonZero)
+- `(D.2)` base_arena.h/.c: ArenaPop (rewind-by-amount) — DONE (15870ce, §5.13)
+- `(D.2)` software_renderer.c: fix R_PassListPush (node-first, return &node->v); fill the
+  R_BatchListPush stub (probe/grow/new-batch/counters — render_core.c:86-124); scrub corrupt
+  paste-escape comment; port R_WindowFinish over passes→groups→batches with per-group scissor +
+  transparency blend — pending
+- `(D.2)` draw_core.h/.c: no-bake stack-generation grouping (D_Bucket passes + stack gens);
+  D_Submit → R_WindowSubmit(equip, &bucket->passes) — pending
 - `(build)` -lm — DONE; `(hot_reload)` -export-dynamic — DONE; `(macro_default)` {{1,1,1,1}} —
   DONE; `(bucket_scope)` D_BucketScope(arena,bucket) — DONE
 - `(study)` software_renderer.c:135-137 "estudar melhor essa etapa de rasterization"
