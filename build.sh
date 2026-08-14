@@ -30,5 +30,8 @@ if [ "$BUILD_PLATFORM" = true ]; then
 		-o app
 fi
 
+# generate tags at project root (editor auto-detect)
+ctags -R -o ../tags ../src
+
 popd
 
