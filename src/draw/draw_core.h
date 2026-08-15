@@ -11,9 +11,9 @@
 
 typedef struct D_Bucket D_Bucket;
 struct D_Bucket {
-	R_Rect2DInst *rects;
-	i32 rect_count;
-	i32 rect_capacity;
+	R_PassList passes;
+	u64 current_stack_gen;
+	u64 last_cmd_stack_gen;
 };
 
 typedef struct D_RectParams D_RectParams;

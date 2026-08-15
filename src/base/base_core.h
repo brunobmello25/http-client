@@ -57,6 +57,7 @@ typedef enum Corner {
 #define TB(X) ((u64)1024 * (u64)GB(X))
 
 // TODO: should probably ditch this dependency on libc
+// and move it to os layer?
 #define MemorySet(dst, value, size) memset((dst), (value), (size))
 #define MemoryZero(dst, size) memset((dst), 0, (size))
 #define MemoryCopy(dst, src, size) memcpy((dst), (src), (size))

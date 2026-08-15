@@ -116,6 +116,7 @@ void R_WindowFinish(R_Handle equip) {
 			while (batchgroup_node) {
 
 				R_Batch *batch = batchgroup_node->batches.first;
+				R_BatchGroup2DParams params = batchgroup_node->params;
 
 				while (batch) {
 					for (i32 rect_index = 0; rect_index < batch->instance_count;
@@ -143,14 +144,19 @@ void R_WindowFinish(R_Handle equip) {
 						Vec4F32 color = rect->colors[Corner_00];
 						f32 border_thickness = rect->border_thickness;
 
-						// [2] --- pixel bounds, clamped to window. skip if
-						// empty
-						i32 x0 = Max(0.0f, (i32)floorf(rect->dst_rect.min.x));
-						i32 x1 = Min((i32)sw_window->width,
-									 (i32)ceilf(rect->dst_rect.max.x));
-						i32 y0 = Max(0.0f, (i32)floorf(rect->dst_rect.min.y));
-						i32 y1 = Min((i32)sw_window->height,
-									 (i32)ceilf(rect->dst_rect.max.y));
+						// [2] --- pixel bounds, clamped to clamp params
+						// clipped by clip context first
+						f32 c_x0 = Max(rect->dst_rect.x0, params.clip.x0);
+						f32 c_y0 = Max(rect->dst_rect.y0, params.clip.y0);
+						f32 c_x1 = Min(rect->dst_rect.x1, params.clip.x1);
+						f32 c_y1 = Min(rect->dst_rect.y1, params.clip.y1);
+						// then get proper bounds with ceil and floor, and clamp
+						// them to the window dimensions in case clip context is
+						// not defined (min is minvalue and max is maxvalue)
+						i32 x0 = Clamp(floorf(c_x0), 0.0f, sw_window->width);
+						i32 y0 = Clamp(floorf(c_y0), 0.0f, sw_window->height);
+						i32 x1 = Clamp(ceilf(c_x1), 0.0f, sw_window->width);
+						i32 y1 = Clamp(ceilf(c_y1), 0.0f, sw_window->height);
 
 						if (x1 <= x0 || y1 <= y0)
 							continue;
@@ -223,7 +229,8 @@ void R_WindowFinish(R_Handle equip) {
 
 								// [6] --- blend into the buffer (src-over),
 								// pack 0xAARRGGBB
-								f32 src_a = cover * color.a;
+								f32 src_a =
+									cover * color.a * params.transparency;
 								/* out = color * src_a + dst * (1.0f - src_a);
 								 */
 								Vec4F32 dst = Vec4F32FromPacked(*pixel);
