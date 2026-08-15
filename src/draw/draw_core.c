@@ -29,39 +29,41 @@ void D_Rect2D_(Rng2F32 rect, D_RectParams *params) {
 	Arena *arena = d_ctx.active_arena;
 	Vec4F32 color = params->color;
 
-	R_Pass *pass = D_PassFromBucket(arena, bucket);
+	if (bucket) {
+		R_Pass *pass = D_PassFromBucket(arena, bucket);
 
-	R_BatchGroup2DNode *batchgroup_node = pass->params_ui->rects.last;
-	// if there isnt a group yet or the stack counter changed (someone pushed a
-	// clip rect or a transparency)
-	if (batchgroup_node == NULL ||
-		bucket->current_stack_gen != bucket->last_cmd_stack_gen) {
-		// open a new group
-		batchgroup_node = PushStruct(arena, R_BatchGroup2DNode);
-		batchgroup_node->params.transparency = D_TopTransparency();
-		batchgroup_node->params.clip = D_TopClipRect();
+		R_BatchGroup2DNode *batchgroup_node = pass->params_ui->rects.last;
+		// if there isnt a group yet or the stack counter changed (someone
+		// pushed a clip rect or a transparency)
+		if (batchgroup_node == NULL ||
+			bucket->current_stack_gen != bucket->last_cmd_stack_gen) {
+			// open a new group
+			batchgroup_node = PushStruct(arena, R_BatchGroup2DNode);
+			batchgroup_node->params.transparency = D_TopTransparency();
+			batchgroup_node->params.clip = D_TopClipRect();
 
-		if (pass->params_ui->rects.first == NULL) {
-			pass->params_ui->rects.first = batchgroup_node;
-			pass->params_ui->rects.last = batchgroup_node;
-		} else {
-			pass->params_ui->rects.last->next = batchgroup_node;
-			pass->params_ui->rects.last = batchgroup_node;
+			if (pass->params_ui->rects.first == NULL) {
+				pass->params_ui->rects.first = batchgroup_node;
+				pass->params_ui->rects.last = batchgroup_node;
+			} else {
+				pass->params_ui->rects.last->next = batchgroup_node;
+				pass->params_ui->rects.last = batchgroup_node;
+			}
+			pass->params_ui->rects.count++;
+
+			bucket->last_cmd_stack_gen = bucket->current_stack_gen;
 		}
-		pass->params_ui->rects.count++;
 
-		bucket->last_cmd_stack_gen = bucket->current_stack_gen;
-	}
-
-	R_Rect2DInst *inst = R_BatchListPushStruct(arena, &batchgroup_node->batches,
-											   256, R_Rect2DInst);
-	inst->dst_rect = rect;
-	inst->border_thickness = params->border_thickness;
-	inst->softness = params->softness;
-	for (Corner corner = Corner_00; corner < Corner_COUNT; corner++) {
-		inst->colors[corner] = color; // TODO: support per-corner colors
-		inst->corner_radii[corner] =
-			params->corner_radius; // TODO: support per-corner radius
+		R_Rect2DInst *inst = R_BatchListPushStruct(
+			arena, &batchgroup_node->batches, 256, R_Rect2DInst);
+		inst->dst_rect = rect;
+		inst->border_thickness = params->border_thickness;
+		inst->softness = params->softness;
+		for (Corner corner = Corner_00; corner < Corner_COUNT; corner++) {
+			inst->colors[corner] = color; // TODO: support per-corner colors
+			inst->corner_radii[corner] =
+				params->corner_radius; // TODO: support per-corner radius
+		}
 	}
 }
 
