@@ -5,19 +5,16 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-15. Steps A/B/C + C1/C2 DONE. **D.2 IN PROGRESS** (C2 commits
-> a29635e/6826289; contract c590352; helpers COMMITTED adc6a6c "R_PassListPush and
-> R_BatchListPush" on top of 15870ce). **R_WindowFinish ported (UNCOMMITTED, working tree):
-> passes→groups→batches walk DONE — structure reviewed CORRECT** (walk order, instance stride
-> via batch->value, present at end). **2 review gaps OPEN**: (1) per-group scissor
-> (`batchgroup_node->params.clip`) NOT applied — pixel bounds clamp to window only, so clip
-> dies once the bake is ripped out (d3d11 ref render_d3d11.c:946-949); (2) group transparency
-> NOT in src_a (`cover*color.a`, must be `*group->params.transparency`; bake at draw_core.c:40
-> still multiplies color.a, so the factor must land WITH the bake removal to avoid double
-> alpha). **Next session: apply group scissor + transparency factor in R_WindowFinish, then
-> the no-bake stack-generation grouping in draw_core.h/.c.**
-> **NOTE: `--build-platform` DOES NOT COMPILE** (draw_core.c:64 old 3-arg Submit call). Plain
-> `./build.sh` (app.so only) still passes — app.c untouched.
+> Last updated: 2026-08-15. Steps A/B/C + C1/C2 DONE. **D.2 COMPLETE** (contract c590352;
+> helpers adc6a6c; finish dbb7262/d7e7a4a/ce6d9d4). **R_WindowFinish**: passes→groups→
+> batches→instances walk, per-group scissor (clip intersect + floor/ceil + window clamp),
+> `src_a = cover*color.a*params.transparency`. **draw_core**: bake dead; D_Bucket
+> {R_PassList passes, current_stack_gen, last_cmd_stack_gen}; D_Rect2D_ opens a group on
+> gen change, snapshots stack tops, pushes instances RAW; D_Submit → R_WindowSubmit(equip,
+> &bucket->passes). **REFERENCE BUG**: Ryan's last_cmd_stack_gen is READ (draw.c:325) but
+> never assigned anywhere — our `last = current` sync on group creation is the missing line.
+> `--build-platform` compiles; `-fsyntax-only -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD`
+> clean. **Next: ui/ layer port** (ui_draw.c already written against `D_*`).
 
 ## 1. How we work (RULES — read first)
 
@@ -175,17 +172,23 @@ renderer/software_renderer.c  # rasterizer COMPLETE: SDF rounded rects + softnes
                           #   src-over blend + 0xAARRGGBB pack. Impl-private pack/unpack here.
                           #   15870ce: R_SoftwareWindow now {window,arena,pixels,width,height,
                           #   R_PassList *passes}; R_WindowSubmit stores passes (new sig).
-                          #   R_PassListPush = node-first, returns &node->v (LANDED). 
+                          #   R_PassListPush = node-first, returns &node->v (LANDED).
                           #   R_BatchListPush = full probe/grow/new-batch/LINK/counters port of
-                          #   render_core.c:85-124 (LANDED, adc6a6c). R_WindowFinish (UNCOMMITTED):
-                          #   passes→groups→batches→instances walk DONE (structure CORRECT), but
-                          #   group clip/transparency NOT applied — 2 review gaps OPEN (§6).
+                          #   render_core.c:85-124 (LANDED, adc6a6c). R_WindowFinish (d7e7a4a):
+                          #   passes→groups→batches→instances walk; per-rect [2] = clip
+                          #   intersect via Max/Min (c_x0..c_y1) THEN floor/ceil THEN Clamp
+                          #   into [0,width]x[0,height]; empty-interval skip; [6] src_a =
+                          #   cover*color.a*group->params.transparency. NOTE: x1/y1 use
+                          #   CEIL (floorf there = lost partial edge column, a past review
+                          #   catch); group params snapshotted per-group INSIDE the walk
+                          #   loop (was a stale-first-group bug).
 app.h / app.c             # `void app_update_and_render(D_Bucket *, i32 w, i32 h)`. 3 rects speak
                           #   ONLY D_Rect2D (bg dark; orange panel r30 s2; white outlined box).
                           #   C2 PROOF: panel wrapped in D_PushTransparency(0.5f)/Pop; box in
                           #   D_PushClipRect(panel_rect)/Pop.
 draw/draw_core.h          # (USER RENAMED from plan's draw.h, mirrors ui_core.h/renderer_core.h)
-                          #   D_Bucket{rects,rect_count,rect_capacity}, D_RectParams (4-name
+                          #   D_Bucket{passes, current_stack_gen, last_cmd_stack_gen} (d7e7a4a;
+                          #   rects/rect_count/rect_capacity GONE), D_RectParams (4-name
                           #   unions: corner_radius/radius/corner/r, border_thickness/border/
                           #   thickness/t, softness/soft/s), D_CTX{active_bucket/arena,
                           #   clip_rects[16]+top, transparency_stack[16]+top}, extern d_ctx
@@ -193,10 +196,16 @@ draw/draw_core.h          # (USER RENAMED from plan's draw.h, mirrors ui_core.h/
                           #   PopBucket/D_BucketScope(arena,bucket), D_Rect2D_+macro
                           #   (default {{1,1,1,1}}), D_BeginFrame/EndFrame/Submit, clip trio +
                           #   transparency trio (external linkage for app.so binding).
-draw/draw_core.c          # d_ctx global; BucketMake cap=256 EXPLICIT (arena zeroes); PushBucket
-                          #   sets ctx; PopBucket NULLs; D_Rect2D_ = THE BAKE (see §6);
-                          #   BeginFrame resets stack tops; Submit STILL calls OLD
-                          #   R_WindowSubmit(rects,count) → --build-platform compile error.
+draw/draw_core.c          # d_ctx global; BucketMake = PushStruct only (arena zeroes → gens 0);
+                          #   D_PassFromBucket reuses passes.last if R_PassKind_UI else push;
+                          #   D_Rect2D_ = NO-BAKE GROUPING (d7e7a4a): guard `if (bucket)`;
+                          #   group-open on `last==NULL || current != last` → PushStruct node,
+                          #   snapshot D_TopClipRect()/D_TopTransparency(), QueuePush link +
+                          #   count++, THEN `last = current` (the Ryan-missing sync); inst =
+                          #   R_BatchListPushStruct(...,256,R_Rect2DInst) filled raw — NO
+                          #   intersect, NO alpha multiply (both live in R_WindowFinish now).
+                          #   Push/Pop* bump active_bucket->current_stack_gen (guarded).
+                          #   D_Submit = R_WindowSubmit(equip, &bucket->passes) (2-arg).
                           #   Compiled INTO PLATFORM TU ONLY (hot-reload wrinkle).
 ```
 
@@ -262,99 +271,45 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
 
 ## 6. Status
 
-- **C1 DONE** (5c65d48 "draw layer"): draw layer end-to-end. app.c speaks only `D_Rect2D`, loop
-  is Ryan's shape, `-export-dynamic`. Same pixels as 394aea8, zero warnings. Seam landed.
-- **C2 DONE** (2026-08-13; commits a29635e "wip: clip rects", 6826289 "better example",
-  1b90e8a "add todo"): clip + transparency stacks + **the bake** in `D_Rect2D_`: guard
-  `clip_rect_top > 0` → `rect = Rng2F32Intersect(rect, D_TopClipRect())`, cull `return` when
-  `x0 >= x1 || y0 >= y1` BEFORE `rect_count++`; multiply LOCAL `color.a *= D_TopTransparency()`.
-  All 4 review fixes landed: `D_TopClipRect` empty-stack identity = `R2F32P(-1e30f,-1e30f,1e30f,1e30f)`
-  (NOT `FLT_MIN` — a tiny positive, not a large negative); `D_PushClipRect`/`D_PushTransparency`
-  cap asserts (16/16); `D_PopClipRect`/`D_PopTransparency` clamp at 0. `D_TopTransparency` empty
-  stack → `1.0f` (it's a MULTIPLIER; 0 would zero every alpha). DoD MET: box (250,250)→(500,450)
-  clipped by panel (100,100)→(400,400) → chopped at 400,400; panel at 0.5 alpha over dark bg.
-  Proof is size-dependent (resize >~600×550 → box fits inside panel → clip invisible). Sanity:
-  bake with empty/identity stacks is a no-op.
-- **ACCEPTED DEVIATION (user decision)**: bake yields **"styled" clips** — geometry is
-  truncated but KEEPS its own radius/softness/border, so the rasterizer styles the new cut edges
-  (white box shows a rounded border at the clip line, not a hard 90° scissor cut). Kept
-  intentionally; proper scissor clipping (geometry untouched, cut in screen space) is D.2's
-  convergence target (`batch_group->params.clip`, root_basic draw.c:333).
-- **D.2 IN PROGRESS** (2026-08-13; commit c590352 "renderer contract definition"): renderer.h
-  contract landed — R_Batch/R_BatchList/R_BatchGroup2D(Params/Node/List)/R_Pass(Params_UI/
-  Node/List) types, R_PassListPush + R_BatchListPush decls, R_WindowSubmit(R_Handle,R_PassList*).
-  Review catches landed: `fist`→`first` typo; R_BatchListPush returns `void *` = new INSTANCE,
-  NOT `R_Batch *`.
-- **D.2 HELPERS LANDED + 3 REVIEW CATCHES CLOSED** (2026-08-14; on top of 15870ce "wip -
-  R_BatchListPush", NOT yet committed): ArenaPop added to base_arena.h/.c (Ryan port, §5.13);
-  PushArrayNonZero macro added; R_SoftwareWindow dropped rects/rect_count → R_PassList *passes;
-  R_WindowSubmit body matches new signature. (1) R_PassListPush NOW node-first
-  (software_renderer.c:200-224): `node = PushStruct(arena, R_PassNode); pass = &node->v` — no
-  standalone R_Pass, no `node->v = *pass` copy; returns the LINKED pass. (2) R_BatchListPush
-  NOW FULL (software_renderer.c:226-268): probe via ArenaPush, grow-in-place
-  (instance_capacity+1/byte_capacity+=size), else ArenaPop + new R_Batch (PushStruct) + value =
-  PushArrayNonZero(u8, instance_size*capacity) + NEW BATCH LINKED into list (first/last +
-  batch_count++) — the linking was a review catch; then result = value + instance_count*
-  instance_size, bumps batch+list instance/byte counts. Matches render_core.c:85-124.
-  (3) corrupt paste-escape comment (`[27;5;106~`) scrubbed. VERIFIED: `gcc -fsyntax-only -I src
-  src/linux_main.c -Wall` — both helpers clean; only the two KNOWN Phase 2/3 errors remain.
-- **R_WINDOWFINISH PORTED (2026-08-15; UNCOMMITTED working tree)**: passes→groups→batches→
-  instances walk DONE — pass_node → switch kind → batchgroup_node (params_ui->rects) → batch
-  (batches.first) → rect_index over batch->instance_count, instance = ((R_Rect2DInst*)
-  batch->value) + rect_index. Rasterizer body unchanged, present at end. Structure reviewed
-  CORRECT. **2 REVIEW GAPS OPEN**: (1) per-group scissor NOT applied — pixel bounds still clamp
-  to window only (software_renderer.c:132-135), must ALSO clamp to batchgroup_node->params.clip
-  (d3d11 ref render_d3d11.c:946-949: Min/Max of clip.x0/x1, clamped to [0,0,width,height]);
-  clip currently still works ONLY via the C2 bake — removing the bake (next stage) kills clip
-  silently; (2) group transparency NOT in src_a — src_a = cover*color.a (line 186) must be
-  cover*color.a*batchgroup_node->params.transparency; bake at draw_core.c:40 still multiplies
-  color.a, so the factor must land WITH the bake removal (double-alpha between the two).
-  Minor notes: rect_index i32 vs u64 instance_count — no -Wall warning in C (sign-compare is
-  -Wextra), harmless; no NULL guard on sw_window->passes — fine (Submit always precedes Finish).
-  **NEXT**: apply group scissor + transparency in R_WindowFinish, then the no-bake
-  stack-generation grouping in draw_core.h/.c (D_Bucket{passes,current_stack_gen,
-  last_cmd_stack_gen}; D_Push/Pop* bump gen; D_Rect2D_ opens a new group on gen change
-  snapshotting clip+transparency; D_Submit → R_WindowSubmit(equip, &bucket->passes); fixes
-  draw_core.c:64 old 3-arg call → --build-platform compiles again).
+- **C1/C2 DONE** (C1: 5c65d48 "draw layer"; C2: a29635e/6826289): draw layer + clip/
+  transparency stacks via **the bake** — D_Rect2D_ intersected geometry and multiplied
+  alpha. Bake produced "styled" clips (truncated geometry keeps radius/softness/border →
+  rounded border at the cut line). **DEAD since D.2** — proper scissor = hard 90° cut.
+  DoD anchor for clip tests: box (250,250)→(500,450) clipped by panel (100,100)→(400,400);
+  proof is size-dependent (resize >~600×550 → box fits inside panel → clip invisible).
+- **D.2 COMPLETE** (c590352 contract; adc6a6c helpers; dbb7262/d7e7a4a/ce6d9d4 finish):
+  current state = §4 file map. Durable catches: (1) **REFERENCE BUG** — Ryan's
+  `last_cmd_stack_gen` is READ (draw.c:325) but never assigned anywhere; our `last =
+  current` sync on group creation is the missing line (without it, every rect becomes its
+  own group after the first stack change). (2) x1/y1 pixel bounds MUST be ceilf — floorf
+  loses the partial edge column (visible with softness/AA). (3) Group params snapshotted
+  INSIDE the group walk loop — outside = stale-first-group bug. (4) Window clamp required —
+  identity clip ±1e30 alone lets off-window rects write OOB. (5) `--build-platform`
+  COMPILES again (first time since C2); `-fsyntax-only -Wall -DBUILD_INTERNAL
+  -DBUILD_HOT_RELOAD` clean, zero warnings. DoD met: hard 90° clip cut, panel 0.5 alpha,
+  bg fullscreen, resize correct.
 
-### Next: D.2 — growable batches/passes + Ryan's stack-generation model
+### Next: ui/ layer port
 
-Rip out the bake; store instances RAW; group by state via `bucket->current_stack_gen !=
-last_cmd_stack_gen` (draw.c:325-345); clip as per-batch-group scissor, transparency as blend
-factor. Growable arrays via `R_BatchListPush` (render_core.c:86-124).
+Port the `ui/` layer (root_basic/code/ui/) — ui_draw.c already written against `D_*`.
+UI_BeginBuild/UI_EndBuild + UI_Draw slot into the frame loop between D_BucketScope and
+D_Submit; the loop already has the Ryan shape.
 
-Then: `ui/` layer port (ui_draw.c already written against `D_*`); GPU backend behind the same
-`renderer.h`; real `os/` layer (window/events/input/memory/present) — Step D.5 splits
-linux_main.c; arena upgrades when `OS_Reserve` → real mmap reserve/commit (lazy page-commit
-branch, chaining, `OS_Release`/`ArenaRelease`, `_Thread_local` scratch arenas).
+Then: GPU backend behind the same `renderer.h`; real `os/` layer (window/events/input/
+memory/present) — Step D.5 splits linux_main.c; arena upgrades when `OS_Reserve` → real
+mmap reserve/commit (lazy page-commit branch, chaining, `OS_Release`/`ArenaRelease`,
+`_Thread_local` scratch arenas).
 
 ## 7. TODOs
 
-- `(arena)` rects from PushArray(frame_arena) per frame — DONE
 - `(chain)` single-block → chaining; `(paging)` commit-tracking branch — re-add on upgrade
-- `(OS_Release)` DONE all 3 layers (decl os_core.h, used ArenaRelease, impl free())
-- `(renderer)` software_renderer.c self-includes base_arena.h; R_WindowStart stores buffer + Assert — DONE
-- `(rasterizer)` R_WindowFinish complete — DONE
-- `(OS_layer)` user marker linux_main.c:221 → Step D.5
-- `(reserve)` R_WindowEquip lacks `Assert(pixels != NULL)` (add to match R_WindowStart)
-- `(reserve-first)` R_WindowStart releases OLD pixels before reserving NEW (user comment
-  lines 66-68); reserve-first is the safer habit
+- `(OS_layer)` linux_main.c:221 marker → Step D.5 (split OS backend from app TU)
+- `(reserve)` R_WindowEquip lacks `Assert(pixels != NULL)` (match R_WindowStart)
+- `(reserve-first)` R_WindowStart releases OLD pixels before reserving NEW; reserve-first
+  is the safer habit
 - `(mmap)` OS_Reserve/Commit/Release → real mmap/munmap
 - `(gradient)` per-corner color lerp (uses colors[0] today)
 - `(transform)` D_PushTransform/Top deferred — rect→quad needs rasterizer work
-- `(C2/C2b)` bake + identity guard + cap asserts + pop clamps + transparency stack — DONE
-- `(D.2)` base_arena.h: PushArrayNoZero macro — DONE (15870ce; user's spelling `PushArrayNonZero`,
-  consistent with ArenaPushNonZero)
-- `(D.2)` base_arena.h/.c: ArenaPop (rewind-by-amount) — DONE (15870ce, §5.13)
-- `(D.2)` software_renderer.c: R_PassListPush node-first + return &node->v — DONE (2026-08-14);
-  R_BatchListPush full port (probe/grow/new-batch/LINK/counters — render_core.c:85-124) — DONE;
-  scrub corrupt paste-escape comment — DONE; R_WindowFinish passes→groups→batches walk — DONE
-  (UNCOMMITTED; structure CORRECT); per-group scissor + transparency factor in R_WindowFinish
-  — pending (2 review gaps, §6)
-- `(D.2)` draw_core.h/.c: no-bake stack-generation grouping (D_Bucket passes + stack gens);
-  D_Submit → R_WindowSubmit(equip, &bucket->passes) — pending
-- `(build)` -lm — DONE; `(hot_reload)` -export-dynamic — DONE; `(macro_default)` {{1,1,1,1}} —
-  DONE; `(bucket_scope)` D_BucketScope(arena,bucket) — DONE
 - `(study)` software_renderer.c:135-137 "estudar melhor essa etapa de rasterization"
 - `ditch libc` (err.h/stdio.h/stdlib.h/string.h deps in base/linux)
 - cosmetic: `commited` → `committed` in struct Arena
@@ -372,9 +327,9 @@ branch, chaining, `OS_Release`/`ArenaRelease`, `_Thread_local` scratch arenas).
   `Max/Min(x, identity) == x` for every real screen coord → anything comfortably above screen
   dims and below `FLT_MAX` (~3.4e38) works identically. 1e30 leaves ~8 orders of headroom so it
   can't overflow in arithmetic. `FLT_MIN` is wrong (tiny positive ~1.17e-38).
-- **Is the rounded border at the clip line intentional?** No — bake artifact. Truncated geometry
-  keeps its styling; the rasterizer styles the new cut edges. Ryan's scissor is always a hard
-  90° cut. Accepted until D.2 scissor convergence.
+- **Is the rounded border at the clip line intentional?** Was a bake artifact (DEAD since
+  D.2): truncated geometry kept its styling, so the rasterizer styled the cut edges. Ryan's
+  scissor is always a hard 90° cut — what we have now.
 - **Is 2D text a rect or something else?** A rect — each glyph is a textured quad:
   `D_Rect2D(dst, .texture=..., .src=..., .color=...)` (draw.c:392-399, D_StyledRuns2D breaks
   runs into glyph pieces). No separate text inst in the UI pass. When text lands,
