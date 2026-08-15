@@ -105,92 +105,148 @@ internal_fn u32 PackedFromVec4F32(Vec4F32 vec) {
 void R_WindowFinish(R_Handle equip) {
 	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
 
-	for (i32 rect_index = 0; rect_index < sw_window->rect_count; rect_index++) {
-		R_Rect2DInst *rect = sw_window->rects + rect_index;
+	R_PassNode *pass_node = sw_window->passes->first;
+	while (pass_node) {
+		R_Pass *pass = &pass_node->v;
 
-		// [1] --- per-rect consts
-		Vec2F32 half = {};
-		half.x = (rect->dst_rect.max.x - rect->dst_rect.min.x) * 0.5f;
-		half.y = (rect->dst_rect.max.y - rect->dst_rect.min.y) * 0.5f;
-		Vec2F32 center = {};
-		center.x = (rect->dst_rect.min.x + rect->dst_rect.max.x) * 0.5f;
-		center.y = (rect->dst_rect.min.y + rect->dst_rect.max.y) * 0.5f;
-		f32 radius =
-			rect->corner_radii[Corner_00]; // TODO: implement gradient here
-		f32 softness = rect->softness;
-		Vec4F32 color = rect->colors[Corner_00];
-		f32 border_thickness = rect->border_thickness;
+		switch (pass->kind) {
+		case R_PassKind_UI: {
+			R_BatchGroup2DNode *batchgroup_node = pass->params_ui->rects.first;
 
-		// [2] --- pixel bounds, clamped to window. skip if empty
-		i32 x0 = Max(0.0f, (i32)floorf(rect->dst_rect.min.x));
-		i32 x1 = Min((i32)sw_window->width, (i32)ceilf(rect->dst_rect.max.x));
-		i32 y0 = Max(0.0f, (i32)floorf(rect->dst_rect.min.y));
-		i32 y1 = Min((i32)sw_window->height, (i32)ceilf(rect->dst_rect.max.y));
+			while (batchgroup_node) {
 
-		if (x1 <= x0 || y1 <= y0)
-			continue;
+				R_Batch *batch = batchgroup_node->batches.first;
 
-		// TODO: estudar melhor essa etapa
-		// de rasterization quando eu tiver saco
-		// novamente pra essa merda
-		for (i32 y = y0; y < y1; y++) {
-			for (i32 x = x0; x < x1; x++) {
-				u32 *pixel = sw_window->pixels + (y * sw_window->width + x);
+				while (batch) {
+					for (i32 rect_index = 0; rect_index < batch->instance_count;
+						 rect_index++) {
+						R_Rect2DInst *rect =
+							((R_Rect2DInst *)batch->value) + rect_index;
 
-				// [3] --- per pixel - calculate center, calculate it's distance
-				// to the rounded box's edge
+						// [1] --- per-rect consts
+						Vec2F32 half = {};
+						half.x = (rect->dst_rect.max.x - rect->dst_rect.min.x) *
+								 0.5f;
+						half.y = (rect->dst_rect.max.y - rect->dst_rect.min.y) *
+								 0.5f;
+						Vec2F32 center = {};
+						center.x =
+							(rect->dst_rect.min.x + rect->dst_rect.max.x) *
+							0.5f;
+						center.y =
+							(rect->dst_rect.min.y + rect->dst_rect.max.y) *
+							0.5f;
+						f32 radius =
+							rect->corner_radii[Corner_00]; // TODO: implement
+														   // gradient here
+						f32 softness = rect->softness;
+						Vec4F32 color = rect->colors[Corner_00];
+						f32 border_thickness = rect->border_thickness;
 
-				// p adds half to be at the center of the pixel, and subtract
-				// `center` to be relative to the rect center
-				Vec2F32 p =
-					Vec2F32Sub(Vec2F32AddF32(V2F32(x, y), 0.5f), center);
+						// [2] --- pixel bounds, clamped to window. skip if
+						// empty
+						i32 x0 = Max(0.0f, (i32)floorf(rect->dst_rect.min.x));
+						i32 x1 = Min((i32)sw_window->width,
+									 (i32)ceilf(rect->dst_rect.max.x));
+						i32 y0 = Max(0.0f, (i32)floorf(rect->dst_rect.min.y));
+						i32 y1 = Min((i32)sw_window->height,
+									 (i32)ceilf(rect->dst_rect.max.y));
 
-				// q measures how far we went past the rect center
-				/* q = abs(p) - half + radius */
-				Vec2F32 q =
-					Vec2F32AddF32(Vec2F32Sub(Vec2F32Abs(p), half), radius);
+						if (x1 <= x0 || y1 <= y0)
+							continue;
 
-				/* d = length(max(q, 0)) + min(max(q.x, q.y), 0) - radius */
+						// TODO: estudar melhor essa etapa
+						// de rasterization quando eu tiver saco
+						// novamente pra essa merda
+						for (i32 y = y0; y < y1; y++) {
+							for (i32 x = x0; x < x1; x++) {
+								u32 *pixel = sw_window->pixels +
+											 (y * sw_window->width + x);
 
-				f32 term1 = Vec2F32Length(
-					V2F32(Max(q.x, 0), Max(q.y, 0))); // outside distance
-				f32 term2 = Min(Max(q.x, q.y), 0);	  // inside distance
-				f32 d = term1 + term2 - radius;
+								// [3] --- per pixel - calculate center,
+								// calculate it's distance to the rounded box's
+								// edge
 
-				// [4] --- determine pixel coverage based on d
-				f32 cover = 0.0f;
-				if (softness > 0) {
-					cover = Clamp(0.5 - d / softness, 0, 1);
-				} else {
-					cover = (d < 0) ? 1.0f : 0.0f;
+								// p adds half to be at the center of the pixel,
+								// and subtract `center` to be relative to the
+								// rect center
+								Vec2F32 p = Vec2F32Sub(
+									Vec2F32AddF32(V2F32(x, y), 0.5f), center);
+
+								// q measures how far we went past the rect
+								// center
+								/* q = abs(p) - half + radius */
+								Vec2F32 q = Vec2F32AddF32(
+									Vec2F32Sub(Vec2F32Abs(p), half), radius);
+
+								/* d = length(max(q, 0)) + min(max(q.x, q.y), 0)
+								 * - radius */
+
+								f32 term1 = Vec2F32Length(
+									V2F32(Max(q.x, 0),
+										  Max(q.y, 0))); // outside distance
+								f32 term2 =
+									Min(Max(q.x, q.y), 0); // inside distance
+								f32 d = term1 + term2 - radius;
+
+								// [4] --- determine pixel coverage based on d
+								f32 cover = 0.0f;
+								if (softness > 0) {
+									cover = Clamp(0.5 - d / softness, 0, 1);
+								} else {
+									cover = (d < 0) ? 1.0f : 0.0f;
+								}
+
+								// [5] --- if border thickness is > 0, calculate
+								// inner coverage and subtract it from the outer
+								// coverage
+								if (rect->border_thickness > 0) {
+									Vec2F32 inner_half =
+										Vec2F32SubF32(half, border_thickness);
+									f32 inner_radius =
+										Max(radius - border_thickness, 0.0f);
+
+									Vec2F32 q_inner = Vec2F32AddF32(
+										Vec2F32Sub(Vec2F32Abs(p), inner_half),
+										inner_radius);
+
+									f32 term1_inner = Vec2F32Length(V2F32(
+										Max(q_inner.x, 0), Max(q_inner.y, 0)));
+									f32 term2_inner =
+										Min(Max(q_inner.x, q_inner.y), 0);
+									f32 d_inner = term1_inner + term2_inner -
+												  inner_radius;
+									f32 cover_inner =
+										(d_inner < 0) ? 1.0f : 0.0f;
+									cover = cover - cover_inner;
+								}
+
+								// [6] --- blend into the buffer (src-over),
+								// pack 0xAARRGGBB
+								f32 src_a = cover * color.a;
+								/* out = color * src_a + dst * (1.0f - src_a);
+								 */
+								Vec4F32 dst = Vec4F32FromPacked(*pixel);
+								Vec4F32 out =
+									Vec4F32Add(Vec4F32Scale(color, src_a),
+											   Vec4F32Scale(dst, 1.0f - src_a));
+								*pixel = PackedFromVec4F32(out);
+							}
+						}
+					}
+
+					batch = batch->next;
 				}
 
-				// [5] --- if border thickness is > 0, calculate inner coverage
-				// and subtract it from the outer coverage
-				if (rect->border_thickness > 0) {
-					Vec2F32 inner_half = Vec2F32SubF32(half, border_thickness);
-					f32 inner_radius = Max(radius - border_thickness, 0.0f);
-
-					Vec2F32 q_inner = Vec2F32AddF32(
-						Vec2F32Sub(Vec2F32Abs(p), inner_half), inner_radius);
-
-					f32 term1_inner = Vec2F32Length(
-						V2F32(Max(q_inner.x, 0), Max(q_inner.y, 0)));
-					f32 term2_inner = Min(Max(q_inner.x, q_inner.y), 0);
-					f32 d_inner = term1_inner + term2_inner - inner_radius;
-					f32 cover_inner = (d_inner < 0) ? 1.0f : 0.0f;
-					cover = cover - cover_inner;
-				}
-
-				// [6] --- blend into the buffer (src-over), pack 0xAARRGGBB
-				f32 src_a = cover * color.a;
-				/* out = color * src_a + dst * (1.0f - src_a); */
-				Vec4F32 dst = Vec4F32FromPacked(*pixel);
-				Vec4F32 out = Vec4F32Add(Vec4F32Scale(color, src_a),
-										 Vec4F32Scale(dst, 1.0f - src_a));
-				*pixel = PackedFromVec4F32(out);
+				batchgroup_node = batchgroup_node->next;
 			}
+		} break;
+		case R_PassKind_NULL:
+		case R_PassKind_COUNT: {
+		} break;
 		}
+
+		pass_node = pass_node->next;
 	}
 
 	OS_PresentPixels(sw_window->window, sw_window->pixels, sw_window->width,
