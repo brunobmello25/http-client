@@ -5,16 +5,18 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-14. Steps A/B/C + C1/C2 DONE. **D.2 IN PROGRESS** (C2 commits
-> a29635e/6826289; contract c590352; helpers WIP 15870ce "wip - R_BatchListPush").
-> **3 review catches on 15870ce LANDED** (R_PassListPush node-first + returns &node->v;
-> R_BatchListPush stub filled + new batch linked into list + corrupt paste-escape comment
-> scrubbed; both helpers verified clean via `gcc -fsyntax-only` — only the known Phase 2/3
-> errors remain). **Next session: port R_WindowFinish** (passes→groups→batches, per-group
-> scissor clamped to [0,0,width,height] + src_a = cover*color.a*transparency), then the
-> no-bake stack-generation grouping in draw_core.h/.c.
-> **NOTE: `--build-platform` DOES NOT COMPILE** (draw_core.c:64 old 3-arg Submit call;
-> software_renderer.c:108-109 R_WindowFinish still on removed rects/rect_count). Plain
+> Last updated: 2026-08-15. Steps A/B/C + C1/C2 DONE. **D.2 IN PROGRESS** (C2 commits
+> a29635e/6826289; contract c590352; helpers COMMITTED adc6a6c "R_PassListPush and
+> R_BatchListPush" on top of 15870ce). **R_WindowFinish ported (UNCOMMITTED, working tree):
+> passes→groups→batches walk DONE — structure reviewed CORRECT** (walk order, instance stride
+> via batch->value, present at end). **2 review gaps OPEN**: (1) per-group scissor
+> (`batchgroup_node->params.clip`) NOT applied — pixel bounds clamp to window only, so clip
+> dies once the bake is ripped out (d3d11 ref render_d3d11.c:946-949); (2) group transparency
+> NOT in src_a (`cover*color.a`, must be `*group->params.transparency`; bake at draw_core.c:40
+> still multiplies color.a, so the factor must land WITH the bake removal to avoid double
+> alpha). **Next session: apply group scissor + transparency factor in R_WindowFinish, then
+> the no-bake stack-generation grouping in draw_core.h/.c.**
+> **NOTE: `--build-platform` DOES NOT COMPILE** (draw_core.c:64 old 3-arg Submit call). Plain
 > `./build.sh` (app.so only) still passes — app.c untouched.
 
 ## 1. How we work (RULES — read first)
@@ -173,11 +175,11 @@ renderer/software_renderer.c  # rasterizer COMPLETE: SDF rounded rects + softnes
                           #   src-over blend + 0xAARRGGBB pack. Impl-private pack/unpack here.
                           #   15870ce: R_SoftwareWindow now {window,arena,pixels,width,height,
                           #   R_PassList *passes}; R_WindowSubmit stores passes (new sig).
-                          #   R_PassListPush = node-first, returns &node->v (catch LANDED
-                          #   2026-08-14). R_BatchListPush = full probe/grow/new-batch/LINK/
-                          #   counters port of render_core.c:85-124 (LANDED). Corrupt
-                          #   paste-escape comment scrubbed. R_WindowFinish STILL WALKS REMOVED
-                          #   rects/rect_count → platform TU broken (Phase 2 next).
+                          #   R_PassListPush = node-first, returns &node->v (LANDED). 
+                          #   R_BatchListPush = full probe/grow/new-batch/LINK/counters port of
+                          #   render_core.c:85-124 (LANDED, adc6a6c). R_WindowFinish (UNCOMMITTED):
+                          #   passes→groups→batches→instances walk DONE (structure CORRECT), but
+                          #   group clip/transparency NOT applied — 2 review gaps OPEN (§6).
 app.h / app.c             # `void app_update_and_render(D_Bucket *, i32 w, i32 h)`. 3 rects speak
                           #   ONLY D_Rect2D (bg dark; orange panel r30 s2; white outlined box).
                           #   C2 PROOF: panel wrapped in D_PushTransparency(0.5f)/Pop; box in
@@ -296,15 +298,24 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   instance_size, bumps batch+list instance/byte counts. Matches render_core.c:85-124.
   (3) corrupt paste-escape comment (`[27;5;106~`) scrubbed. VERIFIED: `gcc -fsyntax-only -I src
   src/linux_main.c -Wall` — both helpers clean; only the two KNOWN Phase 2/3 errors remain.
-  STILL OPEN: R_WindowFinish (software_renderer.c:107-198) walks removed rects/rect_count, and
-  draw_core.c D_Submit (line 64) still calls the OLD 3-arg R_WindowSubmit → `--build-platform`
-  does not compile; plain ./build.sh passes (app.c untouched).
-  REMAINING D.2: port R_WindowFinish over passes→groups→batches with per-group scissor (clip
-  clamped to [0,0,width,height], Min/Max of x0/x1 like render_d3d11.c:946-949) + src_a =
-  cover*color.a*group->params.transparency; then the no-bake stack-generation grouping in
-  draw_core.h/.c (D_Bucket{passes,current_stack_gen,last_cmd_stack_gen}; D_Push/Pop* bump gen;
-  D_Rect2D_ opens a new group on gen change snapshotting clip+transparency; D_Submit →
-  R_WindowSubmit(equip, &bucket->passes)).
+- **R_WINDOWFINISH PORTED (2026-08-15; UNCOMMITTED working tree)**: passes→groups→batches→
+  instances walk DONE — pass_node → switch kind → batchgroup_node (params_ui->rects) → batch
+  (batches.first) → rect_index over batch->instance_count, instance = ((R_Rect2DInst*)
+  batch->value) + rect_index. Rasterizer body unchanged, present at end. Structure reviewed
+  CORRECT. **2 REVIEW GAPS OPEN**: (1) per-group scissor NOT applied — pixel bounds still clamp
+  to window only (software_renderer.c:132-135), must ALSO clamp to batchgroup_node->params.clip
+  (d3d11 ref render_d3d11.c:946-949: Min/Max of clip.x0/x1, clamped to [0,0,width,height]);
+  clip currently still works ONLY via the C2 bake — removing the bake (next stage) kills clip
+  silently; (2) group transparency NOT in src_a — src_a = cover*color.a (line 186) must be
+  cover*color.a*batchgroup_node->params.transparency; bake at draw_core.c:40 still multiplies
+  color.a, so the factor must land WITH the bake removal (double-alpha between the two).
+  Minor notes: rect_index i32 vs u64 instance_count — no -Wall warning in C (sign-compare is
+  -Wextra), harmless; no NULL guard on sw_window->passes — fine (Submit always precedes Finish).
+  **NEXT**: apply group scissor + transparency in R_WindowFinish, then the no-bake
+  stack-generation grouping in draw_core.h/.c (D_Bucket{passes,current_stack_gen,
+  last_cmd_stack_gen}; D_Push/Pop* bump gen; D_Rect2D_ opens a new group on gen change
+  snapshotting clip+transparency; D_Submit → R_WindowSubmit(equip, &bucket->passes); fixes
+  draw_core.c:64 old 3-arg call → --build-platform compiles again).
 
 ### Next: D.2 — growable batches/passes + Ryan's stack-generation model
 
@@ -337,8 +348,9 @@ branch, chaining, `OS_Release`/`ArenaRelease`, `_Thread_local` scratch arenas).
 - `(D.2)` base_arena.h/.c: ArenaPop (rewind-by-amount) — DONE (15870ce, §5.13)
 - `(D.2)` software_renderer.c: R_PassListPush node-first + return &node->v — DONE (2026-08-14);
   R_BatchListPush full port (probe/grow/new-batch/LINK/counters — render_core.c:85-124) — DONE;
-  scrub corrupt paste-escape comment — DONE; port R_WindowFinish over passes→groups→batches
-  with per-group scissor + transparency blend — pending
+  scrub corrupt paste-escape comment — DONE; R_WindowFinish passes→groups→batches walk — DONE
+  (UNCOMMITTED; structure CORRECT); per-group scissor + transparency factor in R_WindowFinish
+  — pending (2 review gaps, §6)
 - `(D.2)` draw_core.h/.c: no-bake stack-generation grouping (D_Bucket passes + stack gens);
   D_Submit → R_WindowSubmit(equip, &bucket->passes) — pending
 - `(build)` -lm — DONE; `(hot_reload)` -export-dynamic — DONE; `(macro_default)` {{1,1,1,1}} —
