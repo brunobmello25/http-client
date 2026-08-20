@@ -20,6 +20,8 @@
 #include <sys/stat.h> // TODO: remove this dependency
 #endif
 
+// TODO: replace NULL with 0
+
 typedef struct {
 	Window window;
 	Display *display;
