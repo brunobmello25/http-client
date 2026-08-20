@@ -39,7 +39,7 @@ typedef struct {
 	time_t modtime;
 } AppCode;
 
-function void reload_app(AppCode *app_code) {
+void reload_app(AppCode *app_code) {
 	char *filename = "./app.so";
 
 	struct stat file_stat;
@@ -72,7 +72,7 @@ function void reload_app(AppCode *app_code) {
 	}
 }
 
-function GC create_gc(Display *display, int screen, int root) {
+GC create_gc(Display *display, int screen, int root) {
 	GC gc;
 	XGCValues xgcv;
 	u64 value_mask;
@@ -94,7 +94,7 @@ function GC create_gc(Display *display, int screen, int root) {
 	return gc;
 }
 
-function PlatformWindow create_window(int x, int y, int width, int height) {
+PlatformWindow create_window(int x, int y, int width, int height) {
 	// TODO: handle remaining error cases here
 
 	PlatformWindow result = {};

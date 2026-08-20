@@ -14,7 +14,7 @@ void D_PushBucket(Arena *arena, D_Bucket *bucket) {
 
 void D_PopBucket(void) { d_ctx.active_bucket = NULL; }
 
-function R_Pass *D_PassFromBucket(Arena *arena, D_Bucket *bucket) {
+R_Pass *D_PassFromBucket(Arena *arena, D_Bucket *bucket) {
 	R_Pass *result;
 	if (bucket->passes.last && bucket->passes.last->v.kind == R_PassKind_UI) {
 		result = &bucket->passes.last->v;

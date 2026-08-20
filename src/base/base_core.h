@@ -31,10 +31,6 @@ typedef enum Corner {
 #define true 1
 #define false 0
 
-#define global static
-#define function static
-#define local_persist static
-#define inline_function inline static
 #define per_thread __thread
 
 #if BUILD_INTERNAL
@@ -78,5 +74,17 @@ typedef enum Corner {
 #define DeferLoop(start, end)                                                  \
 	for (b32 _defer_loop_flag = ((start), true); _defer_loop_flag;             \
 		 _defer_loop_flag = ((end), false))
+
+#define QueuePush_NZ(f, l, n, next, zchk, zset)                                \
+	(zchk(f) ? (((f) = (l) = (n)), zset((n)->next))                            \
+			 : ((l)->next = (n), (l) = (n), zset((n)->next)))
+
+#define QueuePushFront_NZ(f, l, n, next, zchk, zset)                           \
+	(zchk(f) ? (((f) = (l) = (n)), zset((n)->next)) : ((n)->next = (f)),       \
+	 ((f) = (n)))
+
+#define QueuePush(f, l, n) QueuePush_NZ(f, l, n, next, CheckNull, SetNull)
+#define QueuePushFront(f, l, n)                                                \
+	QueuePushFront_NZ(f, l, n, next, CheckNull, SetNull)
 
 #endif

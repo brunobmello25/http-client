@@ -50,6 +50,12 @@ union Rng2F32 {
 	Vec2F32 v[2];
 };
 
+typedef struct Rng1U64 Rng1U64;
+struct Rng1U64 {
+	u64 min;
+	u64 max;
+};
+
 Vec2F32 V2F32(f32 x, f32 y);
 Vec2F32 Vec2F32Add(Vec2F32 a, Vec2F32 b);
 Vec2F32 Vec2F32AddF32(Vec2F32 a, f32 x);
@@ -64,5 +70,7 @@ Vec4F32 Vec4F32Scale(Vec4F32 v, f32 s);
 
 Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1);
 Rng2F32 Rng2F32Intersect(Rng2F32 a, Rng2F32 b);
+
+#define R1U64(min, max) ((Rng1U64){(min), (max)})
 
 #endif
