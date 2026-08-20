@@ -10,11 +10,13 @@
 > `function`/`internal_fn`/`root_function`/`global`/`local_persist`/`inline_function`
 > anywhere — plain extern functions, single TU. Trigger: X11 collision (Xlib.h:178
 > `int function;` under `#define function static` → parse error; GCC blamed the macro
-> DEFINITION site = red herring). **BASE STRING LAYER DONE** (base_string.h/.c — 21 funcs;
-> Rng1U64/R1U64 + QueuePush/Front landed; unwired until CmdLine). **RESTRUCTURE DECIDED**:
+> DEFINITION site = red herring). **BASE STRING + THREAD CTX LAYERS DONE** (steps 1-3:
+> base_string.h/.c 21 funcs — Rng1U64/R1U64 + QueuePush/Front landed; base_thread_ctx.h/.c
+> trimmed TCTX + Set/Get/IsMainThread + ScratchBegin/End; both unwired until CmdLine).
+> **RESTRUCTURE DECIDED**:
 > kill hot reload → Ryan platform shape: main() in OS backend (`BUILD_ENTRY_POINT_DEFINING_
 > UNIT`) → BaseMainThreadEntry → EntryPoint(CmdLine*) in src/app/main.c, single TU build.
-> 10 steps; 1-2 done; step 3 = base_thread_ctx next. gcc = **15.2.1 (Red Hat)**, default
+> 10 steps; 1-3 done; step 4 = base_command_line next. gcc = **15.2.1 (Red Hat)**, default
 > gnu23 (CONTEXT's old "11.4" was stale). Repo types are LOWERCASE (u8..u64/i8..i64/f32/
 > f64/b32). `-fsyntax-only -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD` clean, zero warnings.
 
@@ -178,7 +180,20 @@ base/base_string.h/.c     # NEW 2026-08-20 (user named it SINGULAR; Ryan: base_s
                           #   Suffix8, Str8Match, Str8Skip/Chop/SkipChopWhitespace, Str8ListFirst
                           #   macro + Str8ListPushNode/Push/ConcatInPlace. Str8SkipWhitespace =
                           #   user's improved rewrite. NOT wired into linux_main.c yet — first
-                          #   caller = CmdLine (step 4).
+                          #   caller = CmdLine (step 4), which ALSO needs 5 more helpers added
+                          #   first: FindSubstr8, StrSplit8, Str8ListJoin (+ StringJoin),
+                          #   F64FromStr8, CStyleIntFromStr8 (base_strings.h:39-40,147,168-169,
+                          #   220-221).
+base/base_thread_ctx.h/.c # NEW 2026-08-20 (step 3). TCTX{scratch_arenas[2], is_main_thread}
+                          #   (trimmed: no logging/thread_name/file-line). per_thread
+                          #   tl_tctx (base_core.h:31) + TCTXAlloc (two ArenaAlloc(MB(1),
+                          #   MB(1)))/Release/SetTCTX/GetTCTX/IsMainThread, ScratchBegin
+                          #   (conflicts, conflict_count) = user's index-loop port of Ryan
+                          #   base_thread_ctx.c:99-123; fills Temp fields manually (≡
+                          #   TempBegin); ScratchEnd = TempEnd macro (no trailing ';').
+                          #   DEVIATION: Assert(scratch.arena != 0) — Ryan silently returns
+                          #   a zeroed Temp when both scratch arenas conflict. First caller
+                          #   = CmdLineFromStringList (step 4).
 base/base_arena.h/.c      # Arena+Temp, Alloc/Release/Push/PushNonZero/PopTo/Pop/Clear,
                           #   PushArray + PushArrayNonZero (15870ce). Zero-by-default push
                           #   (§5.9). Backed by OS_Reserve/Commit/Release. ArenaPop =
@@ -319,8 +334,9 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     as a struct field; any keyword macro expanding there = parse error (GCC blames the macro
     definition site — see §3).
 16. **Port-then-wire**: ported base layers are written + standalone-checked but only
-    `#include`d into linux_main.c when their first caller lands (base_string.c waits for
-    CmdLine, step 4). Extern linkage means no unused warnings either way.
+    `#include`d into linux_main.c when their first caller lands (base_string.c AND
+    base_thread_ctx.c wait for CmdLine, step 4). Extern linkage means no unused warnings
+    either way.
 
 ## 6. Status
 
@@ -346,13 +362,21 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   catches: ChopWhitespace unsigned-wrap + off-by-one ("abc"→"ab"), total_size dropped in
   both list funcs, Str8SkipWhitespace improved rewrite. Verified: standalone fsyntax clean,
   full TU clean, zero warnings.
+- **THREAD CTX DONE** (2026-08-20; step 3): base_thread_ctx.h/.c ported + reviewed — user's
+  index-based conflict loop ≡ Ryan's pointer walk (base_thread_ctx.c:99-123); manual Temp
+  fill ≡ TempBegin; review nits fixed (misleading NOTE comment dropped, ScratchEnd macro
+  trailing ';' removed). DEVIATION: Assert(scratch.arena != 0) on both-conflict. Verified:
+  standalone `gcc -fsyntax-only -Wall -I src -x c -` clean.
 
 ### Next: platform restructure (10 steps), then ui/ layer port
 
 Restructure to Ryan's platform shape (hot reload dies): 1 base_core keywords (DONE →
-removed) → 2 base strings (DONE) → 3 base_thread_ctx (trimmed TCTX {scratch_arenas[2],
-is_main_thread} + TCTXAlloc/Release/Set/Get/IsMainThread + ScratchBegin/End; next) →
-4 base_command_line (CmdLine + CmdLineFromStringList + OptB32/String/S64/F64) →
+removed) → 2 base strings (DONE) → 3 base_thread_ctx (DONE — trimmed TCTX
+{scratch_arenas[2], is_main_thread} + TCTXAlloc/Release/Set/Get/IsMainThread +
+ScratchBegin/End) → 4 base_command_line (CmdLine + CmdLineFromStringList + OptB32/String/
+S64/F64; NEXT — CmdLineFromStringList is ScratchBegin's FIRST caller, so this step also
+wires base_string.c + base_thread_ctx.c into linux_main.c; needs 5 base_string additions
+first: FindSubstr8/StrSplit8/Str8ListJoin+StringJoin/F64FromStr8/CStyleIntFromStr8) →
 5 base_project (BaseMainThreadEntry) → 6 Vec2S64 → 7 os_core.h window API
 (OS_WindowOpen/Close/ClientRectFromWindow/ProcessEvents, from os_gfx.h:137,167) →
 8 os/os_core_linux.c (`#define BUILD_ENTRY_POINT_DEFINING_UNIT 1`, main(), PlatformWindow,
@@ -378,7 +402,8 @@ mmap reserve/commit (lazy page-commit branch, chaining, `OS_Release`/`ArenaRelea
 - `(hot_reload)` build.sh still 2-stage (app.so + `-export-dynamic` + BUILD_HOT_RELOAD) — kill
   in step 10: single TU `gcc src/app/main.c -I src -g -Wall -lX11 -lm -o data/app`; drop
   `--build-platform` and the app.c→app.so stage
-- `(wire_strings)` base_string.c not in linux_main.c yet — include when CmdLine (step 4) lands
+- `(wire_strings)` base_string.c + base_thread_ctx.c not in linux_main.c yet — step 4
+  (CmdLine) includes both + base_command_line.c
 - `(reserve)` R_WindowEquip lacks `Assert(pixels != NULL)` (match R_WindowStart)
 - `(reserve-first)` R_WindowStart releases OLD pixels before reserving NEW; reserve-first
   is the safer habit
