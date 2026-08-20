@@ -5,16 +5,18 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-15. Steps A/B/C + C1/C2 DONE. **D.2 COMPLETE** (contract c590352;
-> helpers adc6a6c; finish dbb7262/d7e7a4a/ce6d9d4). **R_WindowFinish**: passes→groups→
-> batches→instances walk, per-group scissor (clip intersect + floor/ceil + window clamp),
-> `src_a = cover*color.a*params.transparency`. **draw_core**: bake dead; D_Bucket
-> {R_PassList passes, current_stack_gen, last_cmd_stack_gen}; D_Rect2D_ opens a group on
-> gen change, snapshots stack tops, pushes instances RAW; D_Submit → R_WindowSubmit(equip,
-> &bucket->passes). **REFERENCE BUG**: Ryan's last_cmd_stack_gen is READ (draw.c:325) but
-> never assigned anywhere — our `last = current` sync on group creation is the missing line.
-> `--build-platform` compiles; `-fsyntax-only -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD`
-> clean. **Next: ui/ layer port** (ui_draw.c already written against `D_*`).
+> Last updated: 2026-08-20. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
+> dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **KEYWORD CONCEPT REMOVED** (2026-08-20): no
+> `function`/`internal_fn`/`root_function`/`global`/`local_persist`/`inline_function`
+> anywhere — plain extern functions, single TU. Trigger: X11 collision (Xlib.h:178
+> `int function;` under `#define function static` → parse error; GCC blamed the macro
+> DEFINITION site = red herring). **BASE STRING LAYER DONE** (base_string.h/.c — 21 funcs;
+> Rng1U64/R1U64 + QueuePush/Front landed; unwired until CmdLine). **RESTRUCTURE DECIDED**:
+> kill hot reload → Ryan platform shape: main() in OS backend (`BUILD_ENTRY_POINT_DEFINING_
+> UNIT`) → BaseMainThreadEntry → EntryPoint(CmdLine*) in src/app/main.c, single TU build.
+> 10 steps; 1-2 done; step 3 = base_thread_ctx next. gcc = **15.2.1 (Red Hat)**, default
+> gnu23 (CONTEXT's old "11.4" was stale). Repo types are LOWERCASE (u8..u64/i8..i64/f32/
+> f64/b32). `-fsyntax-only -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD` clean, zero warnings.
 
 ## 1. How we work (RULES — read first)
 
@@ -28,7 +30,7 @@
   -export-dynamic` → `data/app` (`-lm` = Step C, libm for sqrtf/fabsf/floorf/ceilf;
   `-export-dynamic` = C1, hot-reload binding). Every `.c` is `#include`'d into linux_main.c
   (Ryan-style single TU). `compile_flags.txt` = `-g -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD
-  -Wno-initializer-overrides` (clangd's name for `-Woverride-init`; gcc 11.4 silently accepts
+  -Wno-initializer-overrides` (clangd's name for `-Woverride-init`; gcc 15.2.1 silently accepts
   unknown `-Wno-*`, so one flag serves both).
 - **Commits**: always a `Co-Authored-By:` trailer; never `git commit --amend` (PRs squash);
   Linear team = `ISP`.
@@ -70,7 +72,7 @@ equip/start/finish (render_d3d11.c:585-646, 782-803, 1610-1619).
 → every `*_Init()` in dependency order → app's `EntryPoint(CmdLine*)` (app TU #includes all
 `[h]`/`[c]`, single TU). App never defines main, never calls R_Init/D_Init — platform swap =
 zero `#ifdef`s in app code. Our `linux_main.c` is a fused hybrid today (OS backend + app TU);
-Step D.5 splits it.
+restructure steps 8-9 split it (see §6).
 
 ## 3. Lessons & gotchas
 
@@ -102,8 +104,9 @@ Step D.5 splits it.
   Ryan reserves 128 bytes, `ARENA_HEADER_SIZE`). `Arena *current` self-ref (chain-compat:
   "which block am I in"). `ArenaAlloc` adds the header size internally — callers pass *payload*
   sizes. `OS_Reserve` returns NULL on OOM = fatal (assert).
-- **internal_fn** = `static`. **Assert(expr)** = debug-only crash (`BUILD_INTERNAL`). `-Wall`
-  does NOT flag unused function params (only unused locals/statics).
+- **internal_fn GONE** (keywords removed, 2026-08-20). **Assert(expr)** = debug-only crash
+  (`BUILD_INTERNAL`). `-Wall` does NOT flag unused function params (only unused locals/statics —
+  and unused STATIC functions; we have no statics anymore, see keywords-removed lesson).
 - **Vec4F32** uses C11 anonymous structs (`{x,y,z,w}` and `{r,g,b,a}`) — valid under gcc default.
 - **`D_Rect2D` is a macro**, not a function (C lacks default/named args): (1) injects default
   `.color = {{1,1,1,1}}` that the caller's designated init overrides (last wins); (2) named
@@ -126,29 +129,69 @@ Step D.5 splits it.
 - **Orphan-bucket bug** (C1 lesson): `D_BucketScope(arena)` alone makes a second bucket → app's
   rects land in the scope bucket while `D_Submit` gets the empty outer one (blank screen).
   ALWAYS pass the already-made bucket: `D_BucketScope(arena, bucket)`.
+- **X11 keyword collision** (2026-08-20): `#define function static` breaks Xlib.h:178
+  `int function;` (XGCValues field) → `int static;` → "expected identifier or '(' before
+  'static'". GCC attributes macro-expansion parse errors to the macro DEFINITION site + its
+  include chain — the base_core.h:33:18 error was a red herring (t6 with the identical first
+  include passed; bisect-by-content `head -n N | gcc -x c -I src -` flipped exactly at
+  `#include <X11/Xlib.h>`). FIX: system headers FIRST in the TU, project headers after.
+- **Keywords removed entirely** (user decision, 2026-08-20): `function`/`internal_fn`/
+  `root_function`/`global`/`local_persist`/`inline_function` no longer exist; plain extern
+  functions. Single TU → duplicate names = loud compile errors; -Wall can't flag unused
+  externs (the "don't wire until callers" constraint dissolved); `-export-dynamic` leaks them
+  into `.dynsym` until hot reload dies (cosmetic). `root_function ≡ internal_fn ≡ static` in C
+  (Ryan base_core.h:31 = `no_name_mangle function`); differs only C++ (`extern "C"`) / DLL
+  builds. Only `per_thread` (= `__thread`) survives.
+- **u64 `>= 0` is ALWAYS true** — unsigned wrap → infinite loop + OOB read (Str8ChopWhitespace
+  on all-whitespace input; also `size - 1` underflow on size 0). Ryan's wrap-exit idiom
+  `for (u64 i = size-1; i < size; i -= 1)` exits on wrap — port it verbatim; an early return
+  only patches one case.
+- **Chop-loop off-by-one**: a loop that exits ON the first non-ws char + `Substr8(0, i)` chops
+  it ("abc" → "ab"). Ryan's `first_ws_at_end = size` + assign-then-break yields one-past-the-end.
+  Both bites were in the same 9-line function.
+- **total_size**: Str8ListPushNode += n->string.size AND Str8ListConcatInPlace +=
+  to_push->total_size (base_strings.c:348, 391) — easy to drop when hand-rewriting QueuePush
+  (we did). Also: QueuePush zset((n)->next); our PushStruct relies on arena zeroing instead.
+- **Str8SkipWhitespace**: user's while-loop rewrite is CORRECT — better than Ryan's
+  `first_non_ws = 1` all-space quirk (base_strings.c:899-902).
 
 ## 4. Current file state
 
 ```
 src/
-base/base_core.h          # types, Corner, array/memory wrappers, AlignPow2/Of, Min/Max/Clamp,
-                          #   KB/MB/GB/TB, DeferLoop (user's spelling). NO vec types.
+base/base_core.h          # LOWERCASE types i8..i64/u8..u64/b32/f32/f64 (base_core.h:7-20), Corner,
+                          #   Memory*/AlignPow2/Of/Min/Max/Clamp/KB/MB/GB/TB, DeferLoop (user's
+                          #   spelling), QueuePush(_NZ)/QueuePushFront (84-94). KEYWORDS: only
+                          #   per_thread (31) — global/function/root_function/internal_fn REMOVED
+                          #   2026-08-20. NO vec types. Guard: BASE_TYPES_H.
 base/base_math.h/.c       # Vec2F32/Vec4F32/Rng2F32 DEFINED HERE + V2F32/V4F32, vec ops,
                           #   Vec4F32Add/Scale (for the blend), R2F32P (USER'S spelling, not
                           #   Rng2F32P), Rng2F32Intersect (RAW max/min, no emptiness check;
                           #   DEVIATION: in base_math per Ryan's Intersection2F32 base_math.c:835
                           #   — cross-layer consumers in ui/ui_draw.c:168 + ui/ui_core.c:1598).
+                          #   + Rng1U64/R1U64 (53-54, 74) — for Substr8 (2026-08-20).
+base/base_string.h/.c     # NEW 2026-08-20 (user named it SINGULAR; Ryan: base_strings).
+                          #   String8{str,size}, String8Node{next,string}, String8List{first,
+                          #   last,node_count,total_size}, MatchFlags (5 flags). 21 plain-extern
+                          #   funcs: CharIsSpace/ToLower/ToForwardSlash, CalculateCStringLength,
+                          #   Str8 + Str8C/Str8Lit macros, Substr8/Str8Skip/Str8Chop/Prefix8/
+                          #   Suffix8, Str8Match, Str8Skip/Chop/SkipChopWhitespace, Str8ListFirst
+                          #   macro + Str8ListPushNode/Push/ConcatInPlace. Str8SkipWhitespace =
+                          #   user's improved rewrite. NOT wired into linux_main.c yet — first
+                          #   caller = CmdLine (step 4).
 base/base_arena.h/.c      # Arena+Temp, Alloc/Release/Push/PushNonZero/PopTo/Pop/Clear,
                           #   PushArray + PushArrayNonZero (15870ce). Zero-by-default push
                           #   (§5.9). Backed by OS_Reserve/Commit/Release. ArenaPop =
                           #   Ryan's rewind-by-amount (base_arena.c:196-205), our single-block
                           #   port: offset arithmetic + amt<pos_old clamp, no block release.
                           #   First caller = R_BatchListPush probe rewind.
-linux_main.c              # 5 OS funcs at bottom (HandleFromPointer, Reserve=calloc, Commit=no-op,
+linux_main.c              # X11 includes FIRST (lines 1-2) — MANDATORY since 2026-08-20 (Xlib.h
+                          #   field `function` collides with keyword macros; see §3). 5 OS funcs
+                          #   at bottom (HandleFromPointer, Reserve=calloc, Commit=no-op,
                           #   Release=free, PresentPixels=XImage) + user's TODO "move to os layer"
-                          #   (D.5). Frame loop is Ryan's shape; D_BeginFrame/D_EndFrame called;
-                          #   includes "draw/draw_core.c"; BUILD_HOT_RELOAD → dlopen(app.so) else
-                          #   static call.
+                          #   (restructure steps 8-9). Frame loop is Ryan's shape;
+                          #   D_BeginFrame/D_EndFrame called; includes "draw/draw_core.c";
+                          #   BUILD_HOT_RELOAD → dlopen(app.so) else static call.
 os/os_core.h              # LOCKED: OS_Handle(u64[1]), Reserve/Commit/Release, PresentPixels.
 renderer/renderer.h       # D.2 CONTRACT LANDED (c590352), still lean: base_core.h+base_math.h+
                           #   os_core.h+base_arena.h (DECISION: arena now included — batch/pass
@@ -268,6 +311,16 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     probe rewind — it's what makes the (b) grow-in-place path read as one line instead of
     ArenaOffset/ArenaPopTo bookkeeping. R_PassListPush must return the LINKED pass (`&node->v`),
     never a standalone copy (draw.c:295-305 D_PassFromBucket relies on identity).
+14. **NO static-function keywords** (2026-08-20, user decision): `function`/`internal_fn`/
+    `root_function`/`global`/`local_persist`/`inline_function` don't exist — plain extern
+    linkage everywhere. Single TU → duplicate names are loud compile errors; -Wall can't flag
+    unused externs. Only `per_thread` (= `__thread`) survives.
+15. **System headers FIRST** in any TU (X11 before project headers) — Xlib.h uses `function`
+    as a struct field; any keyword macro expanding there = parse error (GCC blames the macro
+    definition site — see §3).
+16. **Port-then-wire**: ported base layers are written + standalone-checked but only
+    `#include`d into linux_main.c when their first caller lands (base_string.c waits for
+    CmdLine, step 4). Extern linkage means no unused warnings either way.
 
 ## 6. Status
 
@@ -288,12 +341,30 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   COMPILES again (first time since C2); `-fsyntax-only -Wall -DBUILD_INTERNAL
   -DBUILD_HOT_RELOAD` clean, zero warnings. DoD met: hard 90° clip cut, panel 0.5 alpha,
   bg fullscreen, resize correct.
+- **BASE STRING LAYER DONE** (2026-08-20; restructure steps 1-2): keyword experiment →
+  concept removed entirely (see §3/§5.14); base_string.h/.c ported — 21 funcs, review
+  catches: ChopWhitespace unsigned-wrap + off-by-one ("abc"→"ab"), total_size dropped in
+  both list funcs, Str8SkipWhitespace improved rewrite. Verified: standalone fsyntax clean,
+  full TU clean, zero warnings.
 
-### Next: ui/ layer port
+### Next: platform restructure (10 steps), then ui/ layer port
 
-Port the `ui/` layer (root_basic/code/ui/) — ui_draw.c already written against `D_*`.
+Restructure to Ryan's platform shape (hot reload dies): 1 base_core keywords (DONE →
+removed) → 2 base strings (DONE) → 3 base_thread_ctx (trimmed TCTX {scratch_arenas[2],
+is_main_thread} + TCTXAlloc/Release/Set/Get/IsMainThread + ScratchBegin/End; next) →
+4 base_command_line (CmdLine + CmdLineFromStringList + OptB32/String/S64/F64) →
+5 base_project (BaseMainThreadEntry) → 6 Vec2S64 → 7 os_core.h window API
+(OS_WindowOpen/Close/ClientRectFromWindow/ProcessEvents, from os_gfx.h:137,167) →
+8 os/os_core_linux.c (`#define BUILD_ENTRY_POINT_DEFINING_UNIT 1`, main(), PlatformWindow,
+X11) → 9 src/app/main.c (renamed linux_main.c, stripped; EntryPoint with the frame loop;
+app.c/app.h move to src/app/) → 10 build.sh + compile_flags.txt single TU
+(`gcc src/app/main.c -I src -g -Wall -lX11 -lm -o data/app`; drop app.so/-fPIC/-shared/
+-export-dynamic/--build-platform/-DBUILD_HOT_RELOAD).
+
+Then: `ui/` layer port (root_basic/code/ui/) — ui_draw.c already written against `D_*`.
 UI_BeginBuild/UI_EndBuild + UI_Draw slot into the frame loop between D_BucketScope and
-D_Submit; the loop already has the Ryan shape.
+D_Submit; the loop already has the Ryan shape. Generated ui.meta.h/.c: box property stacks
+(load-bearing but mechanical), UI_IconKind (widgets only), fonts/embed table (skip).
 
 Then: GPU backend behind the same `renderer.h`; real `os/` layer (window/events/input/
 memory/present) — Step D.5 splits linux_main.c; arena upgrades when `OS_Reserve` → real
@@ -303,7 +374,11 @@ mmap reserve/commit (lazy page-commit branch, chaining, `OS_Release`/`ArenaRelea
 ## 7. TODOs
 
 - `(chain)` single-block → chaining; `(paging)` commit-tracking branch — re-add on upgrade
-- `(OS_layer)` linux_main.c:221 marker → Step D.5 (split OS backend from app TU)
+- `(OS_layer)` linux_main.c:221 marker → restructure steps 8-9 (split OS backend from app TU)
+- `(hot_reload)` build.sh still 2-stage (app.so + `-export-dynamic` + BUILD_HOT_RELOAD) — kill
+  in step 10: single TU `gcc src/app/main.c -I src -g -Wall -lX11 -lm -o data/app`; drop
+  `--build-platform` and the app.c→app.so stage
+- `(wire_strings)` base_string.c not in linux_main.c yet — include when CmdLine (step 4) lands
 - `(reserve)` R_WindowEquip lacks `Assert(pixels != NULL)` (match R_WindowStart)
 - `(reserve-first)` R_WindowStart releases OLD pixels before reserving NEW; reserve-first
   is the safer habit
@@ -343,3 +418,8 @@ mmap reserve/commit (lazy page-commit branch, chaining, `OS_Release`/`ArenaRelea
   symbols; includes become mandatory when the frame loop calls the renderer API.
 - **Does `void *pixels` lock us to software?** Yes — banned from renderer.h; renderer owns its
   framebuffer, present is backend-internal.
+- **Why did `#define function static` fail with "expected identifier or '(' before 'static'"
+  at base_core.h:33:18 when the include chain looked fine?** Xlib.h:178 `int function;`
+  (XGCValues) expanded to `int static;`. GCC reports macro-expansion parse errors at the macro
+  DEFINITION site with its include chain — the error line was the definition, not the use.
+  Bisect by content (`head -n N | gcc -x c -I src -`) to find the real trigger line.
