@@ -13,7 +13,7 @@ struct R_SoftwareWindow {
 	R_PassList *passes;
 };
 
-internal_fn R_SoftwareWindow *R_SoftwareWindowFromHandle(R_Handle handle) {
+function R_SoftwareWindow *R_SoftwareWindowFromHandle(R_Handle handle) {
 	return (R_SoftwareWindow *)handle.u64[0];
 }
 
@@ -79,7 +79,7 @@ void R_WindowSubmit(R_Handle equip, R_PassList *passes) {
 	sw_window->passes = passes;
 }
 
-internal_fn Vec4F32 Vec4F32FromPacked(u32 packed) {
+function Vec4F32 Vec4F32FromPacked(u32 packed) {
 	// packed 0xAARRGGBB
 
 	Vec4F32 result = {};
@@ -92,7 +92,7 @@ internal_fn Vec4F32 Vec4F32FromPacked(u32 packed) {
 	return result;
 }
 
-internal_fn u32 PackedFromVec4F32(Vec4F32 vec) {
+function u32 PackedFromVec4F32(Vec4F32 vec) {
 	// packed 0xAARRGGBB
 	u32 result = 0;
 	result |= (u32)(Clamp(vec.a, 0.0f, 1.0f) * 255.0f) << 24;

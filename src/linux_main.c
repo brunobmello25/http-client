@@ -1,3 +1,6 @@
+#include <X11/Xlib.h>
+#include <X11/keysym.h>
+
 #include "base/base_arena.h"
 #include "draw/draw_core.h"
 #include "os/os_core.h"
@@ -9,8 +12,6 @@
 #include "draw/draw_core.c"
 #include "renderer/software_renderer.c"
 
-#include <X11/Xlib.h>
-#include <X11/keysym.h>
 #include <stdlib.h>
 
 #ifdef BUILD_INTERNAL
@@ -38,7 +39,7 @@ typedef struct {
 	time_t modtime;
 } AppCode;
 
-internal_fn void reload_app(AppCode *app_code) {
+function void reload_app(AppCode *app_code) {
 	char *filename = "./app.so";
 
 	struct stat file_stat;
@@ -71,7 +72,7 @@ internal_fn void reload_app(AppCode *app_code) {
 	}
 }
 
-internal_fn GC create_gc(Display *display, int screen, int root) {
+function GC create_gc(Display *display, int screen, int root) {
 	GC gc;
 	XGCValues xgcv;
 	u64 value_mask;
@@ -93,7 +94,7 @@ internal_fn GC create_gc(Display *display, int screen, int root) {
 	return gc;
 }
 
-internal_fn PlatformWindow create_window(int x, int y, int width, int height) {
+function PlatformWindow create_window(int x, int y, int width, int height) {
 	// TODO: handle remaining error cases here
 
 	PlatformWindow result = {};
@@ -149,7 +150,7 @@ int main() {
 	R_Handle window_equip = R_WindowEquip(OS_HandleFromPointer(&window),
 										  window.width, window.height);
 
-	bool running = true;
+	b32 running = true;
 	while (running) {
 		reload_app(&app);
 		while (XPending(window.display)) {

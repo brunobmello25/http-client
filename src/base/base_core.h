@@ -1,7 +1,6 @@
 #ifndef BASE_TYPES_H
 #define BASE_TYPES_H
 
-#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -15,10 +14,10 @@ typedef uint16_t u16;
 typedef uint32_t u32;
 typedef uint64_t u64;
 
+typedef u32 b32;
+
 typedef float f32;
 typedef double f64;
-
-typedef size_t usize;
 
 typedef enum Corner {
 	Corner_Invalid = -1,
@@ -29,7 +28,14 @@ typedef enum Corner {
 	Corner_COUNT,
 } Corner;
 
-#define internal_fn static
+#define true 1
+#define false 0
+
+#define global static
+#define function static
+#define local_persist static
+#define inline_function inline static
+#define per_thread __thread
 
 #if BUILD_INTERNAL
 #define Assert(expr)                                                           \
@@ -70,7 +76,7 @@ typedef enum Corner {
 	} while (0)
 
 #define DeferLoop(start, end)                                                  \
-	for (bool _defer_loop_flag = ((start), true); _defer_loop_flag;            \
+	for (b32 _defer_loop_flag = ((start), true); _defer_loop_flag;             \
 		 _defer_loop_flag = ((end), false))
 
 #endif
