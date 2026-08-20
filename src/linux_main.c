@@ -123,7 +123,7 @@ PlatformWindow create_window(int x, int y, int width, int height) {
 					  InputOutput, visual, attributes_mask, &window_attributes);
 	XMapWindow(display, window);
 
-	Atom wm_delete_window = XInternAtom(display, "WM_DELETE_WINDOW", false);
+	Atom wm_delete_window = XInternAtom(display, "WM_DELETE_WINDOW", 0);
 
 	XSetWMProtocols(display, window, &wm_delete_window, 1);
 
@@ -150,7 +150,7 @@ int main() {
 	R_Handle window_equip = R_WindowEquip(OS_HandleFromPointer(&window),
 										  window.width, window.height);
 
-	b32 running = true;
+	b32 running = 1;
 	while (running) {
 		reload_app(&app);
 		while (XPending(window.display)) {
@@ -165,7 +165,7 @@ int main() {
 			case KeyPress: {
 				KeySym sym = XLookupKeysym(&event.xkey, 0);
 				if (sym == XK_Escape) {
-					running = false;
+					running = 0;
 				}
 			} break;
 			case ConfigureNotify: {
@@ -180,7 +180,7 @@ int main() {
 			} break;
 			case ClientMessage: {
 				if ((Atom)event.xclient.data.l[0] == window.wm_delete_window) {
-					running = false;
+					running = 0;
 				}
 			} break;
 			}

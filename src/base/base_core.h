@@ -28,9 +28,6 @@ typedef enum Corner {
 	Corner_COUNT,
 } Corner;
 
-#define true 1
-#define false 0
-
 #define per_thread __thread
 
 #if BUILD_INTERNAL
@@ -72,8 +69,8 @@ typedef enum Corner {
 	} while (0)
 
 #define DeferLoop(start, end)                                                  \
-	for (b32 _defer_loop_flag = ((start), true); _defer_loop_flag;             \
-		 _defer_loop_flag = ((end), false))
+	for (b32 _defer_loop_flag = ((start), 1); _defer_loop_flag;                \
+		 _defer_loop_flag = ((end), 0))
 
 #define QueuePush_NZ(f, l, n, next, zchk, zset)                                \
 	(zchk(f) ? (((f) = (l) = (n)), zset((n)->next))                            \
