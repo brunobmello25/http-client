@@ -5,18 +5,15 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-20. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
+> Last updated: 2026-08-21. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
 > dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **KEYWORD CONCEPT REMOVED** (2026-08-20): no
 > `function`/`internal_fn`/`root_function`/`global`/`local_persist`/`inline_function`
 > anywhere — plain extern functions, single TU. Trigger: X11 collision (Xlib.h:178
 > `int function;` under `#define function static` → parse error; GCC blamed the macro
-> DEFINITION site = red herring). **BASE STRING + THREAD CTX LAYERS DONE** (steps 1-3:
-> base_string.h/.c 21 funcs — Rng1U64/R1U64 + QueuePush/Front landed; base_thread_ctx.h/.c
-> trimmed TCTX + Set/Get/IsMainThread + ScratchBegin/End; both unwired until CmdLine).
-> **RESTRUCTURE DECIDED**:
+> DEFINITION site = red herring). **RESTRUCTURE DECIDED**:
 > kill hot reload → Ryan platform shape: main() in OS backend (`BUILD_ENTRY_POINT_DEFINING_
 > UNIT`) → BaseMainThreadEntry → EntryPoint(CmdLine*) in src/app/main.c, single TU build.
-> 10 steps; 1-3 done; step 4 = base_command_line next. gcc = **15.2.1 (Red Hat)**, default
+> 10 steps; 1-5 done; step 6 = Vec2S64 next. gcc = **15.2.1 (Red Hat)**, default
 > gnu23 (CONTEXT's old "11.4" was stale). Repo types are LOWERCASE (u8..u64/i8..i64/f32/
 > f64/b32). `-fsyntax-only -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD` clean, zero warnings.
 
@@ -172,19 +169,17 @@ base/base_math.h/.c       # Vec2F32/Vec4F32/Rng2F32 DEFINED HERE + V2F32/V4F32, 
                           #   DEVIATION: in base_math per Ryan's Intersection2F32 base_math.c:835
                           #   — cross-layer consumers in ui/ui_draw.c:168 + ui/ui_core.c:1598).
                           #   + Rng1U64/R1U64 (53-54, 74) — for Substr8 (2026-08-20).
-base/base_string.h/.c     # NEW 2026-08-20 (user named it SINGULAR; Ryan: base_strings).
-                          #   String8{str,size}, String8Node{next,string}, String8List{first,
-                          #   last,node_count,total_size}, MatchFlags (5 flags). 21 plain-extern
-                          #   funcs: CharIsSpace/ToLower/ToForwardSlash, CalculateCStringLength,
-                          #   Str8 + Str8C/Str8Lit macros, Substr8/Str8Skip/Str8Chop/Prefix8/
-                          #   Suffix8, Str8Match, Str8Skip/Chop/SkipChopWhitespace, Str8ListFirst
-                          #   macro + Str8ListPushNode/Push/ConcatInPlace. Str8SkipWhitespace =
-                          #   user's improved rewrite. NOT wired into linux_main.c yet — first
-                          #   caller = CmdLine (step 4), which ALSO needs 6 more helpers added
-                          #   first: FindSubstr8, StrSplit8, Str8ListJoin (+ StringJoin),
-                          #   U64FromStr8, CStyleIntFromStr8, F64FromStr8 (base_strings.h:39-40,
-                          #   147,168-169,220-221).
-base/base_thread_ctx.h/.c # NEW 2026-08-20 (step 3). TCTX{scratch_arenas[2], is_main_thread}
+base/base_string.h/.c     # DONE (steps 1-2, 2026-08-20; user named it SINGULAR; Ryan:
+                          #   base_strings). String8{str,size}, String8Node{next,string},
+                          #   String8List{first,last,node_count,total_size}, MatchFlags (5 flags),
+                          #   StringJoin{pre,sep,post}. 21+ plain-extern funcs: CharIsSpace/
+                          #   ToLower/ToForwardSlash, CalculateCStringLength, Str8 + Str8C/Str8Lit
+                          #   macros, Substr8/Str8Skip/Str8Chop/Prefix8/Suffix8, FindSubstr8,
+                          #   Str8Match, Str8Split, Str8ListJoin, Str8Skip/Chop/SkipChopWhitespace,
+                          #   Str8ListFirst macro + Str8ListPushNode/Push/ConcatInPlace,
+                          #   U64FromStr8/CStyleIntFromStr8/F64FromStr8. Wired into linux_main.c
+                          #   (step 4). Standalone fsyntax clean, zero warnings.
+base/base_thread_ctx.h/.c # DONE (step 3). TCTX{scratch_arenas[2], is_main_thread}
                           #   (trimmed: no logging/thread_name/file-line). per_thread
                           #   tl_tctx (base_core.h:31) + TCTXAlloc (two ArenaAlloc(MB(1),
                           #   MB(1)))/Release/SetTCTX/GetTCTX/IsMainThread, ScratchBegin
@@ -200,6 +195,13 @@ base/base_arena.h/.c      # Arena+Temp, Alloc/Release/Push/PushNonZero/PopTo/Pop
                           #   Ryan's rewind-by-amount (base_arena.c:196-205), our single-block
                           #   port: offset arithmetic + amt<pos_old clamp, no block release.
                           #   First caller = R_BatchListPush probe rewind.
+base/base_project.h/.c    # DONE (step 5). BaseMainThreadEntry(entry, argc, argv): TCTXAlloc
+                          #   + is_main_thread + SetTCTX → String8List from argv[1..N] →
+                          #   CmdLineFromStringList → entry(&cmdline) → TCTXRelease. Function
+                          #   pointer pattern: OS backend passes EntryPoint, base_project calls
+                          #   through it — keeps OS layer agnostic of app. No *_Init() calls
+                          #   yet (layers don't exist). Not wired into linux_main.c yet —
+                          #   step 8 (OS backend main()) calls it.
 linux_main.c              # X11 includes FIRST (lines 1-2) — MANDATORY since 2026-08-20 (Xlib.h
                           #   field `function` collides with keyword macros; see §3). 5 OS funcs
                           #   at bottom (HandleFromPointer, Reserve=calloc, Commit=no-op,
@@ -336,7 +338,7 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
 16. **Port-then-wire**: ported base layers are written + standalone-checked but only
     `#include`d into linux_main.c when their first caller lands (base_string.c AND
     base_thread_ctx.c wait for CmdLine, step 4). Extern linkage means no unused warnings
-    either way.
+    either way. Wired as of step 4 (base_command_line.c is their first caller).
 
 ## 6. Status
 
@@ -367,17 +369,21 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   fill ≡ TempBegin; review nits fixed (misleading NOTE comment dropped, ScratchEnd macro
   trailing ';' removed). DEVIATION: Assert(scratch.arena != 0) on both-conflict. Verified:
   standalone `gcc -fsyntax-only -Wall -I src -x c -` clean.
+- **BASE COMMAND LINE DONE** (2026-08-20; step 4): base_command_line.h/.c ported — CmdLine
+  hash-table parser + OptB32/String/F64/I64 accessors. CmdLineFromStringList is ScratchBegin's
+  FIRST caller — step 4 also wired base_string.c + base_thread_ctx.c + base_command_line.c
+  into linux_main.c (lines 11-14). Verified: standalone fsyntax clean.
+- **BASE PROJECT DONE** (2026-08-21; step 5): base_project.h/.c — BaseMainThreadEntry
+  (function-pointer bridge between OS backend and app). TCTX setup + CmdLine parse + entry
+  call + teardown. No *_Init() calls yet (layers don't exist). Not wired into linux_main.c
+  yet — step 8 (OS backend main()) calls it.
 
 ### Next: platform restructure (10 steps), then ui/ layer port
 
 Restructure to Ryan's platform shape (hot reload dies): 1 base_core keywords (DONE →
-removed) → 2 base strings (DONE) → 3 base_thread_ctx (DONE — trimmed TCTX
-{scratch_arenas[2], is_main_thread} + TCTXAlloc/Release/Set/Get/IsMainThread +
-ScratchBegin/End) → 4 base_command_line (CmdLine + CmdLineFromStringList + OptB32/String/
-S64/F64; NEXT — CmdLineFromStringList is ScratchBegin's FIRST caller, so this step also
-wires base_string.c + base_thread_ctx.c into linux_main.c; needs 6 base_string additions
-first: FindSubstr8/StrSplit8/Str8ListJoin+StringJoin/U64FromStr8/CStyleIntFromStr8/F64FromStr8) →
-5 base_project (BaseMainThreadEntry) → 6 Vec2S64 → 7 os_core.h window API
+removed) → 2 base strings (DONE) → 3 base_thread_ctx (DONE) → 4 base_command_line
+(DONE) → 5 base_project (DONE — BaseMainThreadEntry; function pointer bridge) →
+6 Vec2S64 (NEXT) → 7 os_core.h window API
 (OS_WindowOpen/Close/ClientRectFromWindow/ProcessEvents, from os_gfx.h:137,167) →
 8 os/os_core_linux.c (`#define BUILD_ENTRY_POINT_DEFINING_UNIT 1`, main(), PlatformWindow,
 X11) → 9 src/app/main.c (renamed linux_main.c, stripped; EntryPoint with the frame loop;
@@ -400,10 +406,6 @@ mmap reserve/commit (lazy page-commit branch, chaining, `OS_Release`/`ArenaRelea
 - `(chain)` single-block → chaining; `(paging)` commit-tracking branch — re-add on upgrade
 - `(OS_layer)` linux_main.c:221 marker → restructure steps 8-9 (split OS backend from app TU)
 - `(hot_reload)` build.sh still 2-stage (app.so + `-export-dynamic` + BUILD_HOT_RELOAD) — kill
-  in step 10: single TU `gcc src/app/main.c -I src -g -Wall -lX11 -lm -o data/app`; drop
-  `--build-platform` and the app.c→app.so stage
-- `(wire_strings)` base_string.c + base_thread_ctx.c not in linux_main.c yet — step 4
-  (CmdLine) includes both + base_command_line.c
 - `(reserve)` R_WindowEquip lacks `Assert(pixels != NULL)` (match R_WindowStart)
 - `(reserve-first)` R_WindowStart releases OLD pixels before reserving NEW; reserve-first
   is the safer habit
