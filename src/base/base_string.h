@@ -60,8 +60,8 @@ u64 FindSubstr8(String8 haystack, String8 needle, u64 start_pos,
 b32 Str8Match(String8 a, String8 b, MatchFlags flags);
 u64 FindSubstr8(String8 haystack, String8 needle, u64 start_pos,
 				MatchFlags flags);
-String8List Str8Split(Arena *arena, String8 string, u64 split_coun,
-					  u64 split_count, String8 *splits);
+String8List Str8Split(Arena *arena, String8 string, u64 split_count,
+					  String8 *splits);
 String8 Str8ListJoin(Arena *arena, String8List list,
 					 StringJoin *optional_params);
 

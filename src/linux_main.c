@@ -8,7 +8,10 @@
 
 #include "app.c"
 #include "base/base_arena.c"
+#include "base/base_command_line.c"
 #include "base/base_math.c"
+#include "base/base_string.c"
+#include "base/base_thread_ctx.c"
 #include "draw/draw_core.c"
 #include "renderer/software_renderer.c"
 

@@ -81,6 +81,8 @@ typedef enum Corner {
 	(zchk(f) ? (((f) = (l) = (n)), zset((n)->next)) : ((n)->next = (f)),       \
 	 ((f) = (n)))
 
+#define CheckNull(p) ((p) == 0)
+#define SetNull(p) ((p) = 0)
 #define QueuePush(f, l, n) QueuePush_NZ(f, l, n, next, CheckNull, SetNull)
 #define QueuePushFront(f, l, n)                                                \
 	QueuePushFront_NZ(f, l, n, next, CheckNull, SetNull)

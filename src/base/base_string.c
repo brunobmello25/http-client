@@ -165,8 +165,8 @@ u64 FindSubstr8(String8 haystack, String8 needle, u64 start_pos,
 	return found_index;
 }
 
-String8List Str8Split(Arena *arena, String8 string, u64 split_coun,
-					  u64 split_count, String8 *splits) {
+String8List Str8Split(Arena *arena, String8 string, u64 split_count,
+					  String8 *splits) {
 
 	String8List list = {0};
 
