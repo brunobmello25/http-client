@@ -13,7 +13,7 @@
 > DEFINITION site = red herring). **RESTRUCTURE DECIDED**:
 > kill hot reload → Ryan platform shape: main() in OS backend (`BUILD_ENTRY_POINT_DEFINING_
 > UNIT`) → BaseMainThreadEntry → EntryPoint(CmdLine*) in src/app/main.c, single TU build.
-> 10 steps; 1-5 done; step 6 = Vec2S64 next. gcc = **15.2.1 (Red Hat)**, default
+> 10 steps; 1-8 done; step 9 = src/app/main.c next. gcc = **15.2.1 (Red Hat)**, default
 > gnu23 (CONTEXT's old "11.4" was stale). Repo types are LOWERCASE (u8..u64/i8..i64/f32/
 > f64/b32). `-fsyntax-only -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD` clean, zero warnings.
 
@@ -153,6 +153,28 @@ restructure steps 8-9 split it (see §6).
   (we did). Also: QueuePush zset((n)->next); our PushStruct relies on arena zeroing instead.
 - **Str8SkipWhitespace**: user's while-loop rewrite is CORRECT — better than Ryan's
   `first_non_ws = 1` all-space quirk (base_strings.c:899-902).
+- **Rng2I64 flat view field order** (2026-08-21): `{x0, x1, y0, y1}` is WRONG — must be
+  `{x0, y0, x1, y1}` to alias `{min.x, min.y, max.x, max.y}`. Rng2F32 had it right;
+  Rng2I64 was a copy-paste error. Always verify flat views match the min/max struct layout.
+- **`global` keyword** (2026-08-21): `#define global static` exists in base_core.h:32.
+  CONTEXT §3/§5.14 were stale — user added it back. `per_thread`, `local_persist`, and
+  `global` all survive; `function`/`internal_fn`/`root_function`/`inline_function` remain
+  removed.
+- **`OS_GetEvents` is display-scoped** (2026-08-21): takes `Arena *arena`, no window handle.
+  The implementation drains the X11 Display connection (all windows). Each OS_Event carries a
+  window field to identify its source. Ryan's Win32 backend uses the same pattern —
+  `PeekMessage(0, 0, 0, 0, PM_REMOVE)` pumps all thread messages.
+- **PlatformWindow = static global** (2026-08-21): one window, no arena/free-list needed yet.
+  Allocated as `static X11Window g_x11_window` inside os_core_linux.c. Private to the OS
+  implementation — callers only see `OS_Handle`. Ryan's Win32 backend uses a full
+  `OS_W32_GfxState` with `window_arena` + free list + linked list — upgrade when a second
+  window is needed.
+- **`OS_ClientRectFromWindow` returns client-relative** (2026-08-21): `{0, 0, width, height}`,
+  NOT absolute screen coords. Ryan's `GetClientRect` returns client-relative (top-left = 0,0).
+  Our X11 impl must match — not `{x, y, x+w, y+h}`.
+- **Resize = poll, not event** (2026-08-21): Ryan has no `OS_EventKind_Resize`. App polls
+  `OS_ClientRectFromWindow` each frame and compares to last known size. ConfigureNotify updates
+  the internal X11Window dims but generates no OS_Event.
 
 ## 4. Current file state
 
@@ -169,6 +191,8 @@ base/base_math.h/.c       # Vec2F32/Vec4F32/Rng2F32 DEFINED HERE + V2F32/V4F32, 
                           #   DEVIATION: in base_math per Ryan's Intersection2F32 base_math.c:835
                           #   — cross-layer consumers in ui/ui_draw.c:168 + ui/ui_core.c:1598).
                           #   + Rng1U64/R1U64 (53-54, 74) — for Substr8 (2026-08-20).
+                          #   + Vec2I64 (34-41) + Rng2I64 (68-85) + V2I64/Add2I64/Sub2I64
+                          #   (step 6, 2026-08-21). Rng2I64 flat view fixed: {x0,y0,x1,y1}.
 base/base_string.h/.c     # DONE (steps 1-2, 2026-08-20; user named it SINGULAR; Ryan:
                           #   base_strings). String8{str,size}, String8Node{next,string},
                           #   String8List{first,last,node_count,total_size}, MatchFlags (5 flags),
@@ -204,12 +228,26 @@ base/base_project.h/.c    # DONE (step 5). BaseMainThreadEntry(entry, argc, argv
                           #   step 8 (OS backend main()) calls it.
 linux_main.c              # X11 includes FIRST (lines 1-2) — MANDATORY since 2026-08-20 (Xlib.h
                           #   field `function` collides with keyword macros; see §3). 5 OS funcs
-                          #   at bottom (HandleFromPointer, Reserve=calloc, Commit=no-op,
-                          #   Release=free, PresentPixels=XImage) + user's TODO "move to os layer"
-                          #   (restructure steps 8-9). Frame loop is Ryan's shape;
+                          #   moved to os_core_linux.c (step 8). Frame loop is Ryan's shape;
                           #   D_BeginFrame/D_EndFrame called; includes "draw/draw_core.c";
                           #   BUILD_HOT_RELOAD → dlopen(app.so) else static call.
+                          #   NEXT: rename to src/app/main.c (step 9), strip OS funcs, kill
+                          #   hot reload, use OS_GetEvents + OS_WindowOpen/Close.
 os/os_core.h              # LOCKED: OS_Handle(u64[1]), Reserve/Commit/Release, PresentPixels.
+os/os_gfx.h               # DONE (step 7, 2026-08-21). Window/event types: OS_Modifiers (u32
+                          #   bitmask), OS_Key (enum ~80 values), OS_EventKind (6 values),
+                          #   OS_WindowFlags, OS_Event{next,prev,window,kind,modifiers,key,
+                          #   character,position,scroll,path}, OS_EventList. Declarations:
+                          #   OS_InitGfx, OS_WindowOpen, OS_WindowClose, OS_ClientRectFromWindow,
+                          #   OS_GetEvents, OS_MouseFromWindow. Includes os_core.h + base_arena.h
+                          #   + base_math.h + base_string.h.
+os/os_core_linux.c         # DONE (step 8, 2026-08-21). X11 implementations: static global
+                          #   X11Window g_x11_window (one window, no arena/free-list). Functions:
+                          #   OS_HandleFromPointer, OS_Reserve(calloc)/Commit(no-op)/Release(free),
+                          #   OS_PresentPixels(XPutImage), OS_InitGfx(no-op), OS_WindowOpen(X11),
+                          #   OS_WindowClose, OS_GetEvents(XNextEvent→OS_EventList),
+                          #   OS_MouseFromWindow(XQueryPointer),
+                          #   OS_ClientRectFromWindow({0,0,w,h}). Key mapping FIXME'd.
 renderer/renderer.h       # D.2 CONTRACT LANDED (c590352), still lean: base_core.h+base_math.h+
                           #   os_core.h+base_arena.h (DECISION: arena now included — batch/pass
                           #   helpers take the CALLER's arena; amends the old no-arena lock, §5.11).
@@ -279,6 +317,14 @@ void   OS_Commit(void *ptr, u64 bytes); // no-op with calloc
 void   OS_Release(void *ptr, u64 bytes);// free(ptr) today
 void   OS_PresentPixels(OS_Handle window, void *pixels, i32 width, i32 height);
 
+// os/os_gfx.h
+void      OS_InitGfx(void);
+OS_Handle OS_WindowOpen(OS_WindowFlags flags, Vec2I64 size, String8 title);
+void      OS_WindowClose(OS_Handle handle);
+Rng2F32   OS_ClientRectFromWindow(OS_Handle handle);  // client-relative {0,0,w,h}
+OS_EventList OS_GetEvents(Arena *arena);               // display-scoped, no window handle
+Vec2F32   OS_MouseFromWindow(OS_Handle handle);
+
 // renderer.h — no pixels, no backbuffer
 R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height);
 void     R_WindowUnequip(OS_Handle window, R_Handle equip);
@@ -329,9 +375,10 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     ArenaOffset/ArenaPopTo bookkeeping. R_PassListPush must return the LINKED pass (`&node->v`),
     never a standalone copy (draw.c:295-305 D_PassFromBucket relies on identity).
 14. **NO static-function keywords** (2026-08-20, user decision): `function`/`internal_fn`/
-    `root_function`/`global`/`local_persist`/`inline_function` don't exist — plain extern
-    linkage everywhere. Single TU → duplicate names are loud compile errors; -Wall can't flag
-    unused externs. Only `per_thread` (= `__thread`) survives.
+    `root_function`/`inline_function` don't exist — plain extern linkage everywhere.
+    `global` (= `static`) was added back (2026-08-21). Single TU → duplicate names are loud
+    compile errors; -Wall can't flag unused externs. `per_thread` (= `__thread`) and
+    `local_persist` (= `static`) also survive.
 15. **System headers FIRST** in any TU (X11 before project headers) — Xlib.h uses `function`
     as a struct field; any keyword macro expanding there = parse error (GCC blames the macro
     definition site — see §3).
@@ -339,6 +386,20 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     `#include`d into linux_main.c when their first caller lands (base_string.c AND
     base_thread_ctx.c wait for CmdLine, step 4). Extern linkage means no unused warnings
     either way. Wired as of step 4 (base_command_line.c is their first caller).
+17. **`global` keyword** (2026-08-21): `#define global static` exists in base_core.h:32.
+    Used for file-scope state (e.g. `global X11Window g_x11_window` in os_core_linux.c).
+    The keyword is NOT dead — only `function`/`internal_fn`/`root_function`/`inline_function`
+    were removed. `per_thread`, `local_persist`, and `global` all survive.
+18. **OS split: core vs gfx** (2026-08-21): `os_core.h` = memory/handles/present (backend-
+    agnostic); `os_gfx.h` = windows/events/input (platform-specific). Matches Ryan's
+    `os/core/` vs `os/gfx/` split. os_gfx.h includes os_core.h + base_arena.h + base_math.h
+    + base_string.h.
+19. **Resize = poll, not event** (2026-08-21): no `OS_EventKind_Resize`. App polls
+    `OS_ClientRectFromWindow` each frame and compares to last known size. Ryan's pattern.
+20. **One window = static global** (2026-08-21): `X11Window g_x11_window` is file-scope
+    static inside os_core_linux.c. No arena/free-list needed for one window. Upgrade to
+    `LinuxGfxState` with `window_arena` when a second window is needed (Ryan's
+    `OS_W32_GfxState` pattern).
 
 ## 6. Status
 
@@ -377,17 +438,28 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   (function-pointer bridge between OS backend and app). TCTX setup + CmdLine parse + entry
   call + teardown. No *_Init() calls yet (layers don't exist). Not wired into linux_main.c
   yet — step 8 (OS backend main()) calls it.
+- **VECI2I64 DONE** (2026-08-21; step 6): Vec2I64 + Rng2I64 + V2I64/Add2I64/Sub2I64 in
+  base_math.h. Rng2I64 flat view bug caught during review: {x0,x1,y0,y1} → fixed to
+  {x0,y0,x1,y1}. Matches Rng2F32 pattern.
+- **OS_GFX.H DONE** (2026-08-21; step 7): os_gfx.h — OS_Modifiers, OS_Key (~80 values),
+  OS_EventKind, OS_WindowFlags, OS_Event, OS_EventList. Declarations: OS_InitGfx,
+  OS_WindowOpen, OS_WindowClose, OS_ClientRectFromWindow, OS_GetEvents, OS_MouseFromWindow.
+  Includes os_core.h + base_arena.h + base_math.h + base_string.h.
+- **OS_CORE_LINUX.C DONE** (2026-08-21; step 8): X11 implementations — static global
+  X11Window g_x11_window, OS_HandleFromPointer, OS_Reserve/Commit/Release,
+  OS_PresentPixels, OS_InitGfx(no-op), OS_WindowOpen, OS_WindowClose, OS_GetEvents
+  (XNextEvent→OS_EventList), OS_MouseFromWindow, OS_ClientRectFromWindow({0,0,w,h}).
+  Key mapping FIXME'd.
 
 ### Next: platform restructure (10 steps), then ui/ layer port
 
 Restructure to Ryan's platform shape (hot reload dies): 1 base_core keywords (DONE →
 removed) → 2 base strings (DONE) → 3 base_thread_ctx (DONE) → 4 base_command_line
 (DONE) → 5 base_project (DONE — BaseMainThreadEntry; function pointer bridge) →
-6 Vec2S64 (NEXT) → 7 os_core.h window API
-(OS_WindowOpen/Close/ClientRectFromWindow/ProcessEvents, from os_gfx.h:137,167) →
-8 os/os_core_linux.c (`#define BUILD_ENTRY_POINT_DEFINING_UNIT 1`, main(), PlatformWindow,
-X11) → 9 src/app/main.c (renamed linux_main.c, stripped; EntryPoint with the frame loop;
-app.c/app.h move to src/app/) → 10 build.sh + compile_flags.txt single TU
+6 Vec2S64 (DONE) → 7 os_gfx.h window API (DONE) →
+8 os/os_core_linux.c (DONE — X11 implementations) →
+9 src/app/main.c (NEXT — rename linux_main.c, strip OS funcs, kill hot reload, use
+OS_GetEvents + OS_WindowOpen/Close) → 10 build.sh + compile_flags.txt single TU
 (`gcc src/app/main.c -I src -g -Wall -lX11 -lm -o data/app`; drop app.so/-fPIC/-shared/
 -export-dynamic/--build-platform/-DBUILD_HOT_RELOAD).
 
