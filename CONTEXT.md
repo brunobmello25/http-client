@@ -180,10 +180,10 @@ base/base_string.h/.c     # NEW 2026-08-20 (user named it SINGULAR; Ryan: base_s
                           #   Suffix8, Str8Match, Str8Skip/Chop/SkipChopWhitespace, Str8ListFirst
                           #   macro + Str8ListPushNode/Push/ConcatInPlace. Str8SkipWhitespace =
                           #   user's improved rewrite. NOT wired into linux_main.c yet — first
-                          #   caller = CmdLine (step 4), which ALSO needs 5 more helpers added
+                          #   caller = CmdLine (step 4), which ALSO needs 6 more helpers added
                           #   first: FindSubstr8, StrSplit8, Str8ListJoin (+ StringJoin),
-                          #   F64FromStr8, CStyleIntFromStr8 (base_strings.h:39-40,147,168-169,
-                          #   220-221).
+                          #   U64FromStr8, CStyleIntFromStr8, F64FromStr8 (base_strings.h:39-40,
+                          #   147,168-169,220-221).
 base/base_thread_ctx.h/.c # NEW 2026-08-20 (step 3). TCTX{scratch_arenas[2], is_main_thread}
                           #   (trimmed: no logging/thread_name/file-line). per_thread
                           #   tl_tctx (base_core.h:31) + TCTXAlloc (two ArenaAlloc(MB(1),
@@ -375,8 +375,8 @@ removed) → 2 base strings (DONE) → 3 base_thread_ctx (DONE — trimmed TCTX
 {scratch_arenas[2], is_main_thread} + TCTXAlloc/Release/Set/Get/IsMainThread +
 ScratchBegin/End) → 4 base_command_line (CmdLine + CmdLineFromStringList + OptB32/String/
 S64/F64; NEXT — CmdLineFromStringList is ScratchBegin's FIRST caller, so this step also
-wires base_string.c + base_thread_ctx.c into linux_main.c; needs 5 base_string additions
-first: FindSubstr8/StrSplit8/Str8ListJoin+StringJoin/F64FromStr8/CStyleIntFromStr8) →
+wires base_string.c + base_thread_ctx.c into linux_main.c; needs 6 base_string additions
+first: FindSubstr8/StrSplit8/Str8ListJoin+StringJoin/U64FromStr8/CStyleIntFromStr8/F64FromStr8) →
 5 base_project (BaseMainThreadEntry) → 6 Vec2S64 → 7 os_core.h window API
 (OS_WindowOpen/Close/ClientRectFromWindow/ProcessEvents, from os_gfx.h:137,167) →
 8 os/os_core_linux.c (`#define BUILD_ENTRY_POINT_DEFINING_UNIT 1`, main(), PlatformWindow,
