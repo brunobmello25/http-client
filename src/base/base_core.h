@@ -2,7 +2,6 @@
 #define BASE_TYPES_H
 
 #include <stdint.h>
-#include <string.h>
 
 typedef int8_t i8;
 typedef int16_t i16;
@@ -30,6 +29,7 @@ typedef enum Corner {
 
 #define per_thread __thread
 #define local_persist static
+#define global static
 
 #if BUILD_INTERNAL
 #define Assert(expr)                                                           \
