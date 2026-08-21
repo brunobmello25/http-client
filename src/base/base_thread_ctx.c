@@ -5,7 +5,7 @@
 per_thread TCTX *tl_tctx = 0;
 
 TCTX TCTXAlloc(void) {
-	TCTX tctx = {};
+	TCTX tctx = {0};
 	for (u64 arena_index = 0; arena_index < ArrayCount(tctx.scratch_arenas);
 		 arena_index += 1) {
 		tctx.scratch_arenas[arena_index] = ArenaAlloc(MB(1), MB(1));
@@ -30,7 +30,7 @@ b32 IsMainThread(void) {
 }
 
 Temp ScratchBegin(Arena **conflicts, u64 conflict_count) {
-	Temp scratch = {};
+	Temp scratch = {0};
 	TCTX *tctx = GetTCTX();
 	for (u64 arena_index = 0; arena_index < ArrayCount(tctx->scratch_arenas);
 		 arena_index += 1) {

@@ -55,7 +55,7 @@ void ArenaPop(Arena *arena, u64 amount) {
 void ArenaClear(Arena *arena) { ArenaPopTo(arena, sizeof(Arena)); }
 
 Temp TempBegin(Arena *arena) {
-	Temp temp = {};
+	Temp temp = {0};
 	temp.arena = arena;
 	temp.original_offset = ArenaOffset(arena);
 	return temp;

@@ -1,6 +1,6 @@
 #include "draw_core.h"
 
-D_CTX d_ctx = {}; // TODO: make this not global
+D_CTX d_ctx = {0}; // TODO: make this not global
 
 D_Bucket *D_BucketMake(Arena *arena) {
 	D_Bucket *bucket = PushStruct(arena, D_Bucket);

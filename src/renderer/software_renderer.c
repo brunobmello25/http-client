@@ -18,7 +18,7 @@ R_SoftwareWindow *R_SoftwareWindowFromHandle(R_Handle handle) {
 }
 
 R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height) {
-	R_Handle handle = {};
+	R_Handle handle = {0};
 
 	Arena *arena =
 		ArenaAlloc(sizeof(R_SoftwareWindow), sizeof(R_SoftwareWindow));
@@ -82,7 +82,7 @@ void R_WindowSubmit(R_Handle equip, R_PassList *passes) {
 Vec4F32 Vec4F32FromPacked(u32 packed) {
 	// packed 0xAARRGGBB
 
-	Vec4F32 result = {};
+	Vec4F32 result = {0};
 	result.r = ((packed & 0x00FF0000) >> 16) / 255.0f;
 	result.g = ((packed & 0x0000FF00) >> 8) / 255.0f;
 	result.b = ((packed & 0x000000FF)) / 255.0f;
@@ -125,12 +125,12 @@ void R_WindowFinish(R_Handle equip) {
 							((R_Rect2DInst *)batch->value) + rect_index;
 
 						// [1] --- per-rect consts
-						Vec2F32 half = {};
+						Vec2F32 half = {0};
 						half.x = (rect->dst_rect.max.x - rect->dst_rect.min.x) *
 								 0.5f;
 						half.y = (rect->dst_rect.max.y - rect->dst_rect.min.y) *
 								 0.5f;
-						Vec2F32 center = {};
+						Vec2F32 center = {0};
 						center.x =
 							(rect->dst_rect.min.x + rect->dst_rect.max.x) *
 							0.5f;

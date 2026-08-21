@@ -102,7 +102,7 @@ GC create_gc(Display *display, int screen, int root) {
 PlatformWindow create_window(int x, int y, int width, int height) {
 	// TODO: handle remaining error cases here
 
-	PlatformWindow result = {};
+	PlatformWindow result = {0};
 
 	Display *display = XOpenDisplay(NULL);
 	if (display == NULL) {
@@ -149,7 +149,7 @@ PlatformWindow create_window(int x, int y, int width, int height) {
 
 int main() {
 	PlatformWindow window = create_window(500, 500, 500, 500);
-	AppCode app = {};
+	AppCode app = {0};
 
 	Arena *frame_arena = ArenaAlloc(MB(1), MB(1));
 	R_Handle window_equip = R_WindowEquip(OS_HandleFromPointer(&window),
@@ -219,7 +219,7 @@ int main() {
 // TODO: move these OS functions to os layer as platform specific stuff
 
 OS_Handle OS_HandleFromPointer(void *p) {
-	OS_Handle result = {};
+	OS_Handle result = {0};
 	result.u64[0] = (u64)p;
 	return result;
 }
@@ -243,7 +243,7 @@ void OS_PresentPixels(OS_Handle window_handle, void *pixels, i32 width,
 					  i32 height) {
 	PlatformWindow *window = (PlatformWindow *)window_handle.u64[0];
 
-	XImage img = {};
+	XImage img = {0};
 	img.width = width;
 	img.height = height;
 	img.format = ZPixmap;

@@ -18,7 +18,7 @@ Vec4F32 Vec4F32Scale(Vec4F32 v, f32 s) {
 }
 
 Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1) {
-	Rng2F32 result = {};
+	Rng2F32 result = {0};
 	result.x0 = x0;
 	result.y0 = y0;
 	result.x1 = x1;
