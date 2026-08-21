@@ -30,3 +30,6 @@ Rng2F32 Rng2F32Intersect(Rng2F32 a, Rng2F32 b) {
 	return R2F32P(Max(a.x0, b.x0), Max(a.y0, b.y0), Min(a.x1, b.x1),
 				  Min(a.y1, b.y1));
 }
+
+Vec2I64 Add2I64(Vec2I64 a, Vec2I64 b) { return V2I64(a.x + b.x, a.y + b.y); }
+Vec2I64 Sub2I64(Vec2I64 a, Vec2I64 b) { return V2I64(a.x - b.x, a.y - b.y); }
