@@ -33,6 +33,11 @@ enum { // TODO: clang-format this
 	MatchFlag_KeepEmpties = (1 << 4),
 };
 
+typedef struct StringJoin StringJoin;
+struct StringJoin {
+	String8 pre, sep, post;
+};
+
 // basic constructors
 b32 CharIsSpace(u8 ch);
 u8 CharToLower(u8 ch);
@@ -48,9 +53,17 @@ String8 Str8Skip(String8 string, u64 min);
 String8 Str8Chop(String8 string, u64 nmax);
 String8 Prefix8(String8 string, u64 size);
 String8 Suffix8(String8 string, u64 size);
+u64 FindSubstr8(String8 haystack, String8 needle, u64 start_pos,
+				MatchFlags flags);
 
 // matching
 b32 Str8Match(String8 a, String8 b, MatchFlags flags);
+u64 FindSubstr8(String8 haystack, String8 needle, u64 start_pos,
+				MatchFlags flags);
+String8List Str8Split(Arena *arena, String8 string, u64 split_coun,
+					  u64 split_count, String8 *splits);
+String8 Str8ListJoin(Arena *arena, String8List list,
+					 StringJoin *optional_params);
 
 // skip/chop helpers
 String8 Str8SkipWhitespace(String8 string);
@@ -63,5 +76,10 @@ String8 Str8SkipChopWhitespace(String8 string);
 void Str8ListPushNode(String8List *list, String8Node *n);
 void Str8ListPush(Arena *arena, String8List *list, String8 string);
 void Str8ListConcatInPlace(String8List *list, String8List *to_push);
+
+// numeric conversions
+u64 U64FromStr8(String8 string, u32 radix);
+i64 CStyleIntFromStr8(String8 string);
+f64 F64FromStr8(String8 string);
 
 #endif

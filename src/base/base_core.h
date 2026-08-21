@@ -29,6 +29,7 @@ typedef enum Corner {
 } Corner;
 
 #define per_thread __thread
+#define local_persist static
 
 #if BUILD_INTERNAL
 #define Assert(expr)                                                           \
