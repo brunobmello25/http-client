@@ -1,7 +1,7 @@
 #include "base_arena.h"
+#include "base_core.h"
 
 #include "../os/os_core.h"
-#include "base_core.h"
 
 Arena *ArenaAlloc(u64 reserve_size, u64 commit_size) {
 	// reserve size should consider size of arena struct

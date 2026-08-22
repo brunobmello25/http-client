@@ -2,6 +2,7 @@
 #define BASE_TYPES_H
 
 #include <stdint.h>
+#include <string.h>
 
 typedef int8_t i8;
 typedef int16_t i16;

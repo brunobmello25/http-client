@@ -123,6 +123,7 @@ OS_Handle OS_WindowOpen(OS_WindowFlags flags, Vec2I64 size, String8 title) {
 		XCreateWindow(display, root, x, y, width, height, border, depth,
 					  InputOutput, visual, attributes_mask, &window_attributes);
 	XMapWindow(display, window);
+	XFlush(display);
 
 	Atom wm_delete_window = XInternAtom(display, "WM_DELETE_WINDOW", 0);
 
