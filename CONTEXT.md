@@ -7,15 +7,14 @@
 >
 > Last updated: 2026-08-21. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
 > dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **KEYWORD CONCEPT REMOVED** (2026-08-20): no
-> `function`/`internal_fn`/`root_function`/`global`/`local_persist`/`inline_function`
+> `function`/`internal_fn`/`root_function`/`inline_function`
 > anywhere — plain extern functions, single TU. Trigger: X11 collision (Xlib.h:178
 > `int function;` under `#define function static` → parse error; GCC blamed the macro
-> DEFINITION site = red herring). **RESTRUCTURE DECIDED**:
-> kill hot reload → Ryan platform shape: main() in OS backend (`BUILD_ENTRY_POINT_DEFINING_
-> UNIT`) → BaseMainThreadEntry → EntryPoint(CmdLine*) in src/app/main.c, single TU build.
-> 10 steps; 1-8 done; step 9 = src/app/main.c next. gcc = **15.2.1 (Red Hat)**, default
-> gnu23 (CONTEXT's old "11.4" was stale). Repo types are LOWERCASE (u8..u64/i8..i64/f32/
-> f64/b32). `-fsyntax-only -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD` clean, zero warnings.
+> DEFINITION site = red herring). **RESTRUCTURE COMPLETE** (2026-08-21):
+> 10 steps DONE — single TU build (`gcc src/app/main.c -I src -g -Wall -lX11 -lm -o data/app`),
+> hot reload killed, app.c/app.h dead, linux_main.c → src/app/main.c.
+> gcc = **15.2.1 (Red Hat)**, default gnu23. Repo types are LOWERCASE (u8..u64/i8..i64/f32/
+> f64/b32). `-fsyntax-only -Wall -DBUILD_INTERNAL` clean, zero warnings.
 
 ## 1. How we work (RULES — read first)
 
@@ -25,10 +24,9 @@
   files after each step.
 - **Usage-first**: write helpers only at the exact moment their first caller lands (no
   plumbing ahead of use).
-- **Build**: `build.sh` compiles ONE TU — `gcc src/linux_main.c -g -Wall -lX11 -lm
-  -export-dynamic` → `data/app` (`-lm` = Step C, libm for sqrtf/fabsf/floorf/ceilf;
-  `-export-dynamic` = C1, hot-reload binding). Every `.c` is `#include`'d into linux_main.c
-  (Ryan-style single TU). `compile_flags.txt` = `-g -Wall -DBUILD_INTERNAL -DBUILD_HOT_RELOAD
+- **Build**: `build.sh` compiles ONE TU — `gcc src/app/main.c -I src -g -Wall -lX11 -lm
+  → `data/app` (`-lm` = libm for sqrtf/fabsf/floorf/ceilf). Every `.c` is `#include`'d into
+  main.c (Ryan-style single TU). `compile_flags.txt` = `-g -Wall -DBUILD_INTERNAL
   -Wno-initializer-overrides` (clangd's name for `-Woverride-init`; gcc 15.2.1 silently accepts
   unknown `-Wno-*`, so one flag serves both).
 - **Commits**: always a `Co-Authored-By:` trailer; never `git commit --amend` (PRs squash);
@@ -175,6 +173,14 @@ restructure steps 8-9 split it (see §6).
 - **Resize = poll, not event** (2026-08-21): Ryan has no `OS_EventKind_Resize`. App polls
   `OS_ClientRectFromWindow` each frame and compares to last known size. ConfigureNotify updates
   the internal X11Window dims but generates no OS_Event.
+- **`R_WindowStart` is per-frame, not resize-gated** (2026-08-21): Ryan calls
+  `R_WindowStart` every frame unconditionally. Resize detection lives INSIDE the
+  implementation (D3D11: `render_d3d11.c:782-803` compares `wnd->last_resolution`). On normal
+  frames it's a no-op. Our software backend should follow the same pattern.
+- **XFlush after XMapWindow** (2026-08-21): X11 batches requests client-side. `XMapWindow`
+  won't show the window until the buffer flushes (via `XFlush`, `XSync`, or any server query
+  like `XPending`). Without it, window appears one frame late. Add `XFlush(display)` after
+  `XMapWindow` in `OS_WindowOpen`.
 
 ## 4. Current file state
 
@@ -226,13 +232,15 @@ base/base_project.h/.c    # DONE (step 5). BaseMainThreadEntry(entry, argc, argv
                           #   through it — keeps OS layer agnostic of app. No *_Init() calls
                           #   yet (layers don't exist). Not wired into linux_main.c yet —
                           #   step 8 (OS backend main()) calls it.
-linux_main.c              # X11 includes FIRST (lines 1-2) — MANDATORY since 2026-08-20 (Xlib.h
-                          #   field `function` collides with keyword macros; see §3). 5 OS funcs
-                          #   moved to os_core_linux.c (step 8). Frame loop is Ryan's shape;
-                          #   D_BeginFrame/D_EndFrame called; includes "draw/draw_core.c";
-                          #   BUILD_HOT_RELOAD → dlopen(app.so) else static call.
-                          #   NEXT: rename to src/app/main.c (step 9), strip OS funcs, kill
-                          #   hot reload, use OS_GetEvents + OS_WindowOpen/Close.
+src/app/main.c             # Single TU entrypoint (step 9, 2026-08-21). Replaces linux_main.c.
+                          #   X11 includes FIRST (lines 1-2) — MANDATORY (Xlib.h field
+                          #   `function` collides with keyword macros; see §3). Includes ALL
+                          #   base/draw/os/renderer .c files. Frame loop is Ryan's shape:
+                          #   OS_GetEvents → poll OS_ClientRectFromWindow → R_WindowStart
+                          #   (every frame, resize detection is inside the impl) →
+                          #   R_BeginFrame → D_BeginFrame → D_BucketMake → D_BucketScope { app }
+                          #   → D_Submit → R_WindowFinish → D_EndFrame → R_EndFrame →
+                          #   ArenaClear. No hot reload, no dlopen, no app.so.
 os/os_core.h              # LOCKED: OS_Handle(u64[1]), Reserve/Commit/Release, PresentPixels.
 os/os_gfx.h               # DONE (step 7, 2026-08-21). Window/event types: OS_Modifiers (u32
                           #   bitmask), OS_Key (enum ~80 values), OS_EventKind (6 values),
@@ -280,8 +288,8 @@ renderer/software_renderer.c  # rasterizer COMPLETE: SDF rounded rects + softnes
                           #   CEIL (floorf there = lost partial edge column, a past review
                           #   catch); group params snapshotted per-group INSIDE the walk
                           #   loop (was a stale-first-group bug).
-app.h / app.c             # `void app_update_and_render(D_Bucket *, i32 w, i32 h)`. 3 rects speak
-                          #   ONLY D_Rect2D (bg dark; orange panel r30 s2; white outlined box).
+app.h / app.c             # DEAD — `app_update_and_render` moved into src/app/main.c (step 9).
+                          #   3 rects: bg dark; orange panel r30 s2; white outlined box.
                           #   C2 PROOF: panel wrapped in D_PushTransparency(0.5f)/Pop; box in
                           #   D_PushClipRect(panel_rect)/Pop.
 draw/draw_core.h          # (USER RENAMED from plan's draw.h, mirrors ui_core.h/renderer_core.h)
@@ -329,7 +337,7 @@ Vec2F32   OS_MouseFromWindow(OS_Handle handle);
 R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height);
 void     R_WindowUnequip(OS_Handle window, R_Handle equip);
 void     R_BeginFrame(void); void R_EndFrame(void);
-void     R_WindowStart(R_Handle equip, i32 width, i32 height);   // resize
+void     R_WindowStart(R_Handle equip, i32 width, i32 height);   // per-frame
 void     R_WindowSubmit(R_Handle equip, R_PassList *passes);     // D.2 (was rects, count)
 void     R_WindowFinish(R_Handle equip);
 
@@ -396,7 +404,10 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     + base_string.h.
 19. **Resize = poll, not event** (2026-08-21): no `OS_EventKind_Resize`. App polls
     `OS_ClientRectFromWindow` each frame and compares to last known size. Ryan's pattern.
-20. **One window = static global** (2026-08-21): `X11Window g_x11_window` is file-scope
+20. **`R_WindowStart` is per-frame, not resize-gated** (2026-08-21): Ryan calls
+    `R_WindowStart` every frame unconditionally. Resize detection lives INSIDE the
+    implementation (D3D11: `render_d3d11.c:782-803`). On normal frames it's a no-op.
+21. **One window = static global** (2026-08-21): `X11Window g_x11_window` is file-scope
     static inside os_core_linux.c. No arena/free-list needed for one window. Upgrade to
     `LinuxGfxState` with `window_arena` when a second window is needed (Ryan's
     `OS_W32_GfxState` pattern).
@@ -450,34 +461,27 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   OS_PresentPixels, OS_InitGfx(no-op), OS_WindowOpen, OS_WindowClose, OS_GetEvents
   (XNextEvent→OS_EventList), OS_MouseFromWindow, OS_ClientRectFromWindow({0,0,w,h}).
   Key mapping FIXME'd.
+- **RESTRUCTURE COMPLETE** (2026-08-21): all 10 steps DONE. Single TU build
+  (`gcc src/app/main.c -I src -g -Wall -lX11 -lm → data/app`), hot reload killed,
+  app.c/app.h dead, linux_main.c → src/app/main.c. `-fsyntax-only -Wall -DBUILD_INTERNAL`
+  clean, zero warnings. Review: R_WindowStart per-frame (matches Ryan), XFlush added after
+  XMapWindow, teardown order correct (R_WindowUnequip → OS_WindowClose).
 
-### Next: platform restructure (10 steps), then ui/ layer port
+### Next: ui/ layer port
 
-Restructure to Ryan's platform shape (hot reload dies): 1 base_core keywords (DONE →
-removed) → 2 base strings (DONE) → 3 base_thread_ctx (DONE) → 4 base_command_line
-(DONE) → 5 base_project (DONE — BaseMainThreadEntry; function pointer bridge) →
-6 Vec2S64 (DONE) → 7 os_gfx.h window API (DONE) →
-8 os/os_core_linux.c (DONE — X11 implementations) →
-9 src/app/main.c (NEXT — rename linux_main.c, strip OS funcs, kill hot reload, use
-OS_GetEvents + OS_WindowOpen/Close) → 10 build.sh + compile_flags.txt single TU
-(`gcc src/app/main.c -I src -g -Wall -lX11 -lm -o data/app`; drop app.so/-fPIC/-shared/
--export-dynamic/--build-platform/-DBUILD_HOT_RELOAD).
-
-Then: `ui/` layer port (root_basic/code/ui/) — ui_draw.c already written against `D_*`.
-UI_BeginBuild/UI_EndBuild + UI_Draw slot into the frame loop between D_BucketScope and
-D_Submit; the loop already has the Ryan shape. Generated ui.meta.h/.c: box property stacks
-(load-bearing but mechanical), UI_IconKind (widgets only), fonts/embed table (skip).
+Platform restructure DONE. Next: `ui/` layer port (root_basic/code/ui/) — ui_draw.c already
+written against `D_*`. UI_BeginBuild/UI_EndBuild + UI_Draw slot into the frame loop between
+D_BucketScope and D_Submit; the loop already has the Ryan shape. Generated ui.meta.h/.c: box
+property stacks (load-bearing but mechanical), UI_IconKind (widgets only), fonts/embed table
+(skip).
 
 Then: GPU backend behind the same `renderer.h`; real `os/` layer (window/events/input/
-memory/present) — Step D.5 splits linux_main.c; arena upgrades when `OS_Reserve` → real
-mmap reserve/commit (lazy page-commit branch, chaining, `OS_Release`/`ArenaRelease`,
-`_Thread_local` scratch arenas).
+memory/present) — arena upgrades when `OS_Reserve` → real mmap reserve/commit (lazy
+page-commit branch, chaining, `OS_Release`/`ArenaRelease`, `_Thread_local` scratch arenas).
 
 ## 7. TODOs
 
 - `(chain)` single-block → chaining; `(paging)` commit-tracking branch — re-add on upgrade
-- `(OS_layer)` linux_main.c:221 marker → restructure steps 8-9 (split OS backend from app TU)
-- `(hot_reload)` build.sh still 2-stage (app.so + `-export-dynamic` + BUILD_HOT_RELOAD) — kill
 - `(reserve)` R_WindowEquip lacks `Assert(pixels != NULL)` (match R_WindowStart)
 - `(reserve-first)` R_WindowStart releases OLD pixels before reserving NEW; reserve-first
   is the safer habit
