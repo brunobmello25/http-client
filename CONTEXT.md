@@ -5,7 +5,7 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-21. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
+> Last updated: 2026-08-23. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
 > dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **KEYWORD CONCEPT REMOVED** (2026-08-20): no
 > `function`/`internal_fn`/`root_function`/`inline_function`
 > anywhere — plain extern functions, single TU. Trigger: X11 collision (Xlib.h:178
@@ -181,6 +181,18 @@ restructure steps 8-9 split it (see §6).
   won't show the window until the buffer flushes (via `XFlush`, `XSync`, or any server query
   like `XPending`). Without it, window appears one frame late. Add `XFlush(display)` after
   `XMapWindow` in `OS_WindowOpen`.
+- **mmap backing** (2026-08-23): `OS_Reserve` → `mmap(PROT_NONE)`, `OS_Commit` →
+  `mprotect(PROT_READ|PROT_WRITE)`, `OS_Release` → `munmap`. Page size from
+  `sysconf(_SC_PAGESIZE)`. `ArenaPushNonZero` now commits incrementally (checks `end >
+  arena->commited`, calls `OS_Commit` for the delta). Reserve is free virtual address
+  space; commit is free flags; physical RAM is consumed on first write via demand paging.
+  `OS_Commit`/`OS_Decommit` handle non-page-aligned pointers by rounding down the address
+  and up the size. `OS_Decommit` → `mprotect(PROT_NONE)`.
+- **Font pipeline** (2026-08-23): Ryan embeds TTF bytes at build time via metagen
+  (`EmbedFile` macro → byte arrays in `ui.meta.c`). Runtime uses DirectWrite (Windows) to
+  open from memory. No FreeType. For Linux: stub first (hardcoded metrics, empty runs),
+  FreeType port later. `F_MetricsFromFontSize`/`F_DimFromString`/`F_PushRunFromString` all
+  stubbable — UI layout works without real text rendering.
 
 ## 4. Current file state
 
@@ -221,10 +233,14 @@ base/base_thread_ctx.h/.c # DONE (step 3). TCTX{scratch_arenas[2], is_main_threa
                           #   = CmdLineFromStringList (step 4).
 base/base_arena.h/.c      # Arena+Temp, Alloc/Release/Push/PushNonZero/PopTo/Pop/Clear,
                           #   PushArray + PushArrayNonZero (15870ce). Zero-by-default push
-                          #   (§5.9). Backed by OS_Reserve/Commit/Release. ArenaPop =
-                          #   Ryan's rewind-by-amount (base_arena.c:196-205), our single-block
-                          #   port: offset arithmetic + amt<pos_old clamp, no block release.
-                          #   First caller = R_BatchListPush probe rewind.
+                          #   (§5.9). Backed by mmap (OS_Reserve→mmap PROT_NONE,
+                          #   OS_Commit→mprotect RW, OS_Release→munmap). ArenaPushNonZero
+                          #   commits incrementally (checks end>commited, mprotect delta).
+                          #   Bounds check before commit → Assert + return 0 on OOM.
+                          #   ArenaPop = Ryan's rewind-by-amount (base_arena.c:196-205),
+                          #   our single-block port: offset arithmetic + amt<pos_old clamp,
+                          #   no block release, no decommit. First caller = R_BatchListPush
+                          #   probe rewind.
 base/base_project.h/.c    # DONE (step 5). BaseMainThreadEntry(entry, argc, argv): TCTXAlloc
                           #   + is_main_thread + SetTCTX → String8List from argv[1..N] →
                           #   CmdLineFromStringList → entry(&cmdline) → TCTXRelease. Function
@@ -241,7 +257,8 @@ src/app/main.c             # Single TU entrypoint (step 9, 2026-08-21). Replaces
                           #   R_BeginFrame → D_BeginFrame → D_BucketMake → D_BucketScope { app }
                           #   → D_Submit → R_WindowFinish → D_EndFrame → R_EndFrame →
                           #   ArenaClear. No hot reload, no dlopen, no app.so.
-os/os_core.h              # LOCKED: OS_Handle(u64[1]), Reserve/Commit/Release, PresentPixels.
+os/os_core.h              # OS_Handle(u64[1]), OS_PageSize, Reserve/Commit/Decommit/Release,
+                          #   PresentPixels. mmap-backed (2026-08-23).
 os/os_gfx.h               # DONE (step 7, 2026-08-21). Window/event types: OS_Modifiers (u32
                           #   bitmask), OS_Key (enum ~80 values), OS_EventKind (6 values),
                           #   OS_WindowFlags, OS_Event{next,prev,window,kind,modifiers,key,
@@ -249,11 +266,12 @@ os/os_gfx.h               # DONE (step 7, 2026-08-21). Window/event types: OS_Mo
                           #   OS_InitGfx, OS_WindowOpen, OS_WindowClose, OS_ClientRectFromWindow,
                           #   OS_GetEvents, OS_MouseFromWindow. Includes os_core.h + base_arena.h
                           #   + base_math.h + base_string.h.
-os/os_core_linux.c         # DONE (step 8, 2026-08-21). X11 implementations: static global
-                          #   X11Window g_x11_window (one window, no arena/free-list). Functions:
-                          #   OS_HandleFromPointer, OS_Reserve(calloc)/Commit(no-op)/Release(free),
-                          #   OS_PresentPixels(XPutImage), OS_InitGfx(no-op), OS_WindowOpen(X11),
-                          #   OS_WindowClose, OS_GetEvents(XNextEvent→OS_EventList),
+os/os_core_linux.c         # DONE (step 8, 2026-08-21; mmap 2026-08-23). X11 implementations:
+                          #   static global X11Window g_x11_window (one window, no arena/free-list).
+                          #   Functions: OS_HandleFromPointer, OS_PageSize(sysconf),
+                          #   OS_Reserve(mmap PROT_NONE)/Commit(mprotect RW)/Decommit(mprotect
+                          #   NONE)/Release(munmap), OS_PresentPixels(XPutImage), OS_InitGfx(no-op),
+                          #   OS_WindowOpen(X11), OS_WindowClose, OS_GetEvents(XNextEvent→OS_EventList),
                           #   OS_MouseFromWindow(XQueryPointer),
                           #   OS_ClientRectFromWindow({0,0,w,h}). Key mapping FIXME'd.
 renderer/renderer.h       # D.2 CONTRACT LANDED (c590352), still lean: base_core.h+base_math.h+
@@ -319,10 +337,12 @@ draw/draw_core.c          # d_ctx global; BucketMake = PushStruct only (arena ze
 
 ```c
 // os/os_core.h
+u64      OS_PageSize(void);                     // sysconf(_SC_PAGESIZE)
 OS_Handle OS_HandleFromPointer(void *p);
-void *OS_Reserve(u64 bytes);            // calloc for now; // TODO(mmap)
-void   OS_Commit(void *ptr, u64 bytes); // no-op with calloc
-void   OS_Release(void *ptr, u64 bytes);// free(ptr) today
+void *OS_Reserve(u64 bytes);                    // mmap(PROT_NONE), page-aligned
+void   OS_Commit(void *ptr, u64 bytes);         // mprotect(PROT_READ|PROT_WRITE), page-aligned
+void   OS_Decommit(void *ptr, u64 bytes);       // mprotect(PROT_NONE), page-aligned
+void   OS_Release(void *ptr, u64 bytes);        // munmap, page-aligned
 void   OS_PresentPixels(OS_Handle window, void *pixels, i32 width, i32 height);
 
 // os/os_gfx.h
@@ -357,7 +377,9 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
 5. **One state struct, no loose statics** — future: per-window equip structs + handles,
    shared device global + mutex, per-thread `_Thread_local` ctxs (Ryan's `per_thread D_TCTX`,
    draw.c:9-194).
-6. **Arena: minimal single-block** for now (no chaining/paging yet).
+6. **Arena: minimal single-block, mmap-backed** (2026-08-23). Reserve is free virtual
+   address space; commit is incremental via mprotect. No chaining yet (§7 TODO). No
+   decommit on pop — pages stay committed, OS reclaims under pressure.
 7. **App signature `void app_update_and_render(D_Bucket*, i32, i32)`** — supersedes the old
    `(rects, max_rects, w, h)`; count lives in the bucket. DONE in C1.
 8. **NO auto-clear in the renderer** — full-screen bg rect is explicit (every pixel accountable
@@ -466,6 +488,12 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   app.c/app.h dead, linux_main.c → src/app/main.c. `-fsyntax-only -Wall -DBUILD_INTERNAL`
   clean, zero warnings. Review: R_WindowStart per-frame (matches Ryan), XFlush added after
   XMapWindow, teardown order correct (R_WindowUnequip → OS_WindowClose).
+- **MMAP DONE** (2026-08-23): `OS_Reserve` → `mmap(PROT_NONE)`, `OS_Commit` →
+  `mprotect(PROT_READ|PROT_WRITE)`, `OS_Decommit` → `mprotect(PROT_NONE)`,
+  `OS_Release` → `munmap`. `OS_PageSize` → `sysconf(_SC_PAGESIZE)`. Arena incremental
+  commit: `ArenaPushNonZero` checks bounds, commits page-aligned delta on demand. Review
+  catch: guard `if (end > arena->commited)` before commit to avoid syscall on every push.
+  `OS_Commit`/`OS_Decommit` handle non-page-aligned ptrs via offset rounding.
 
 ### Next: ui/ layer port
 
@@ -476,8 +504,8 @@ property stacks (load-bearing but mechanical), UI_IconKind (widgets only), fonts
 (skip).
 
 Then: GPU backend behind the same `renderer.h`; real `os/` layer (window/events/input/
-memory/present) — arena upgrades when `OS_Reserve` → real mmap reserve/commit (lazy
-page-commit branch, chaining, `OS_Release`/`ArenaRelease`, `_Thread_local` scratch arenas).
+memory/present) — arena upgrades (chaining, `OS_Release`/`ArenaRelease`, `_Thread_local`
+scratch arenas).
 
 ## 7. TODOs
 
@@ -485,7 +513,7 @@ page-commit branch, chaining, `OS_Release`/`ArenaRelease`, `_Thread_local` scrat
 - `(reserve)` R_WindowEquip lacks `Assert(pixels != NULL)` (match R_WindowStart)
 - `(reserve-first)` R_WindowStart releases OLD pixels before reserving NEW; reserve-first
   is the safer habit
-- `(mmap)` OS_Reserve/Commit/Release → real mmap/munmap
+- ~~`(mmap)` OS_Reserve/Commit/Release → real mmap/munmap~~ DONE (2026-08-23)
 - `(gradient)` per-corner color lerp (uses colors[0] today)
 - `(transform)` D_PushTransform/Top deferred — rect→quad needs rasterizer work
 - `(study)` software_renderer.c:135-137 "estudar melhor essa etapa de rasterization"
