@@ -18,8 +18,5 @@ gcc $(realpath ../src/app/main.c) \
 	-lm \
 	-o app
 
-# generate tags at project root (editor auto-detect)
-ctags -R -o ../tags ../src
-
 popd
 
