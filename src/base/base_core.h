@@ -19,6 +19,25 @@ typedef u32 b32;
 typedef float f32;
 typedef double f64;
 
+typedef struct u128 u128;
+struct u128 {
+	u64 u64[2];
+};
+
+#if COMPILER_MSVC && COMPILER_MSVC_YEAR < 2015
+#define inline_function static
+#else
+#define inline_function inline static
+#endif
+
+inline_function b32 U128Match(u128 a, u128 b) {
+	return a.u64[0] == b.u64[0] && a.u64[1] == b.u64[1];
+}
+inline_function u128 U128Zero(void) {
+	u128 v = {0};
+	return v;
+}
+
 typedef enum Corner {
 	Corner_Invalid = -1,
 	Corner_00,
@@ -28,9 +47,20 @@ typedef enum Corner {
 	Corner_COUNT,
 } Corner;
 
+typedef struct MemberOffset MemberOffset;
+struct MemberOffset {
+	u64 v;
+};
+
 #define per_thread __thread
 #define local_persist static
 #define global static
+#define read_only const
+
+read_only global i64 i64Min = -1 - 0x7FFFFFFFFFFFFFFF;
+read_only global i64 i64Max = 0x7FFFFFFFFFFFFFFF;
+
+read_only global u32 SignF32 = 0x80000000;
 
 #if BUILD_INTERNAL
 #define Assert(expr)                                                           \
@@ -74,6 +104,10 @@ typedef enum Corner {
 	for (b32 _defer_loop_flag = ((start), 1); _defer_loop_flag;                \
 		 _defer_loop_flag = ((end), 0))
 
+#define DeferLoopChecked(begin, end)                                           \
+	for (int _i_ = 2 * !(begin); (_i_ == 2 ? ((end), 0) : !_i_);               \
+		 _i_ += 1, (end))
+
 #define QueuePush_NZ(f, l, n, next, zchk, zset)                                \
 	(zchk(f) ? (((f) = (l) = (n)), zset((n)->next))                            \
 			 : ((l)->next = (n), (l) = (n), zset((n)->next)))
@@ -87,5 +121,59 @@ typedef enum Corner {
 #define QueuePush(f, l, n) QueuePush_NZ(f, l, n, next, CheckNull, SetNull)
 #define QueuePushFront(f, l, n)                                                \
 	QueuePushFront_NZ(f, l, n, next, CheckNull, SetNull)
+
+#define DLLInsert_NPZ(f, l, p, n, next, prev, zchk, zset)                      \
+	(zchk(f)   ? (((f) = (l) = (n)), zset((n)->next), zset((n)->prev))         \
+	 : zchk(p) ? (zset((n)->prev), (n)->next = (f),                            \
+				  (zchk(f) ? (0) : ((f)->prev = (n))), (f) = (n))              \
+			   : ((zchk((p)->next) ? (0) : (((p)->next->prev) = (n))),         \
+				  (n)->next = (p)->next, (n)->prev = (p), (p)->next = (n),     \
+				  ((p) == (l) ? (l) = (n) : (0))))
+#define DLLPushBack_NPZ(f, l, n, next, prev, zchk, zset)                       \
+	DLLInsert_NPZ(f, l, l, n, next, prev, zchk, zset)
+#define DLLRemove_NPZ(f, l, n, next, prev, zchk, zset)                         \
+	(((f) == (n)) ? ((f) = (f)->next, (zchk(f) ? (zset(l)) : zset((f)->prev))) \
+	 : ((l) == (n))                                                            \
+		 ? ((l) = (l)->prev, (zchk(l) ? (zset(f)) : zset((l)->next)))          \
+		 : ((zchk((n)->next) ? (0) : ((n)->next->prev = (n)->prev)),           \
+			(zchk((n)->prev) ? (0) : ((n)->prev->next = (n)->next))))
+
+#define DLLPushBack(f, l, n)                                                   \
+	DLLPushBack_NPZ(f, l, n, next, prev, CheckNull, SetNull)
+#define DLLPushFront(f, l, n)                                                  \
+	DLLPushBack_NPZ(l, f, n, prev, next, CheckNull, SetNull)
+#define DLLInsert(f, l, p, n)                                                  \
+	DLLInsert_NPZ(f, l, p, n, next, prev, CheckNull, SetNull)
+#define DLLRemove(f, l, n)                                                     \
+	DLLRemove_NPZ(f, l, n, next, prev, CheckNull, SetNull)
+
+#define StackPush_N(f, n, next) ((n)->next = (f), (f) = (n))
+#define StackPop_NZ(f, next, zchk) (zchk(f) ? 0 : ((f) = (f)->next))
+
+#define StackPush(f, n) StackPush_N(f, n, next)
+#define StackPop(f) StackPop_NZ(f, next, CheckNull)
+
+#define IntFromPtr(p) (U64)(((U8 *)p) - 0)
+
+#define Member(type, member_name) ((type *)0)->member_name
+#define OffsetOf(type, member_name) IntFromPtr(&Member(type, member_name))
+#define MemberOff(S, member)                                                   \
+	(MemberOffset) { OffsetOf(S, member) }
+#define MemberFromOff(ptr, type, memoff) (*(type *)((U8 *)ptr + memoff.v))
+#define BaseFromMember(type, member_name, ptr)                                 \
+	(type *)((U8 *)(ptr) - OffsetOf(type, member_name))
+
+#define EachEnumVal(it, type)                                                  \
+	(type it = (type)0; it < type##_COUNT; it = (type)(it + 1))
+
+inline_function f32 AbsoluteValueF32(f32 f) {
+	union {
+		u32 u;
+		f32 f;
+	} x;
+	x.f = f;
+	x.u = x.u & ~SignF32;
+	return x.f;
+}
 
 #endif

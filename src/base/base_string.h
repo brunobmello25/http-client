@@ -5,6 +5,18 @@
 #include "base_core.h"
 #include "base_math.h"
 
+#include <stdarg.h>
+
+#define STB_SPRINTF_IMPLEMENTATION
+#define STB_SPRINTF_DECORATE(name) ts_stbsp_##name
+#include "../third_party/stb_sprintf.h"
+
+typedef struct String32 String32;
+struct String32 {
+	u32 *str;
+	u64 size;
+};
+
 typedef struct String8 String8;
 struct String8 {
 	u8 *str;
@@ -38,6 +50,12 @@ struct StringJoin {
 	String8 pre, sep, post;
 };
 
+typedef struct DecodedCodepoint DecodedCodepoint;
+struct DecodedCodepoint {
+	u32 codepoint;
+	u32 advance;
+};
+
 // basic constructors
 b32 CharIsSpace(u8 ch);
 u8 CharToLower(u8 ch);
@@ -46,6 +64,8 @@ u64 CalculateCStringLength(char *cstring);
 String8 Str8(u8 *str, u64 size);
 #define Str8C(cstr) Str8((u8 *)(cstr), CalculateCStringLength(cstr))
 #define Str8Lit(s) Str8((u8 *)(s), sizeof(s) - 1)
+String32 Str32(u32 *str, u64 size);
+String32 Str32From8(Arena *arena, String8 str);
 
 // substrings
 String8 Substr8(String8 string, Rng1U64 rng);
@@ -81,5 +101,14 @@ void Str8ListConcatInPlace(String8List *list, String8List *to_push);
 u64 U64FromStr8(String8 string, u32 radix);
 i64 CStyleIntFromStr8(String8 string);
 f64 F64FromStr8(String8 string);
+
+//
+//- rjf: Allocation
+String8 PushStr8Copy(Arena *arena, String8 string);
+String8 PushStr8FillByte(Arena *arena, u64 size, u8 byte);
+String8 PushStr8FV(Arena *arena, char *fmt, va_list args);
+String8 PushStr8F(Arena *arena, char *fmt, ...);
+
+DecodedCodepoint DecodeCodepointFromUtf8(u8 *str, u64 max);
 
 #endif

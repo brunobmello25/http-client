@@ -3,6 +3,10 @@
 
 #include "base_core.h"
 
+typedef enum Axis2 { Axis2_Invalid = -1, Axis2_X, Axis2_Y, Axis2_COUNT } Axis2;
+
+#define Axis2_Flip(a) ((Axis2)(!(a)))
+
 typedef union Vec2F32 Vec2F32;
 union Vec2F32 {
 	struct {
@@ -11,6 +15,19 @@ union Vec2F32 {
 	};
 	f32 elements[2];
 	f32 e[2];
+	f32 v[2];
+};
+
+typedef union Vec3F32 Vec3F32;
+union Vec3F32 {
+	struct {
+		f32 x;
+		f32 y;
+		f32 z;
+	};
+	f32 elements[3];
+	f32 e[3];
+	f32 v[3];
 };
 
 typedef union Vec4F32 Vec4F32;
@@ -59,6 +76,12 @@ union Rng2F32 {
 	Vec2F32 v[2];
 };
 
+typedef struct Rng1F32 Rng1F32;
+struct Rng1F32 {
+	f32 min;
+	f32 max;
+};
+
 typedef struct Rng1U64 Rng1U64;
 struct Rng1U64 {
 	u64 min;
@@ -84,6 +107,15 @@ union Rng2I64 {
 	Vec2I64 v[2];
 };
 
+////////////////////////////////////////////////////////////////
+//- constructors
+#define V2(x, y) V2F32((x), (y))
+#define V3(x, y, z) V3F32((x), (y), (z))
+#define V4(x, y, z, w) V4F32((x), (y), (z), (w))
+
+////////////////////////////////////////////////////////////////
+//-
+
 Vec2F32 V2F32(f32 x, f32 y);
 Vec2F32 Vec2F32Add(Vec2F32 a, Vec2F32 b);
 Vec2F32 Vec2F32AddF32(Vec2F32 a, f32 x);
@@ -93,8 +125,7 @@ Vec2F32 Vec2F32Abs(Vec2F32 a);
 f32 Vec2F32Length(Vec2F32 a);
 #define V2I64(x, y) ((Vec2I64){{x, y}})
 
-Vec2I64 Add2I64(Vec2I64 a, Vec2I64 b);
-Vec2I64 Sub2I64(Vec2I64 a, Vec2I64 b);
+Vec3F32 V3F32(f32 x, f32 y, f32 z);
 
 Vec4F32 V4F32(f32 x, f32 y, f32 z, f32 w);
 Vec4F32 Vec4F32Add(Vec4F32 a, Vec4F32 b);
@@ -103,5 +134,27 @@ Vec4F32 Vec4F32Scale(Vec4F32 v, f32 s);
 Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1);
 Rng2F32 Rng2F32Intersect(Rng2F32 a, Rng2F32 b);
 #define R1U64(min, max) ((Rng1U64){(min), (max)})
+
+Vec2F32 Dim2F32(Rng2F32 r);
+Rng2F32 Pad2F32(Rng2F32 r, f32 x);
+Rng2F32 Shift2F32(Rng2F32 r, Vec2F32 v);
+b32 Contains2F32(Rng2F32 r, Vec2F32 v);
+f32 Clamp1F32(Rng1F32 r, f32 v);
+
+////////////////////////////////////////////////////////////////
+//~ Constants
+
+#define PiF32 (3.1415926535897f)
+#define InfinityF32 ((F32)INFINITY)
+
+////////////////////////////////////////////////////////////////
+//- floating point operations
+
+#define FloorF32(f) floorf(f)
+#define CeilF32(f) ceilf(f)
+#define RoundF32(f) roundf(f)
+#define PowF32(b, exp) powf(b, exp)
+#define RadFromTurnsF32(v) ((v) * (2 * PiF32))
+#define CosF32(v) cosf(RadFromTurnsF32(v))
 
 #endif

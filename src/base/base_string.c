@@ -1,9 +1,29 @@
 #include "base_string.h"
 #include "base_arena.h"
+#include "base_core.h"
 #include "base_math.h"
 
 #include <stdlib.h>
 
+////////////////////////////////////////////////////////////////
+// Unicode Conversions
+
+read_only global u8 utf8_class[32] = {
+	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+	0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 3, 3, 4, 5,
+};
+#define bitmask1 0x01
+#define bitmask2 0x03
+#define bitmask3 0x07
+#define bitmask4 0x0F
+#define bitmask5 0x1F
+#define bitmask6 0x3F
+#define bitmask7 0x7F
+#define bitmask8 0xFF
+#define bitmask9 0x01FF
+#define bitmask10 0x03FF
+
+////////////////////////////////////////////////////////////////
 // basic constructors
 b32 CharIsSpace(u8 ch) {
 	return ch == ' ' || ch == '\r' || ch == '\t' || ch == '\f' || ch == '\v' ||
@@ -318,4 +338,114 @@ f64 F64FromStr8(String8 string) {
 	MemoryCopy(str, string.str, str_size);
 	str[str_size] = 0;
 	return atof(str);
+}
+
+String32 Str32(u32 *str, u64 size) { return (String32){str, size}; }
+
+String32 Str32From8(Arena *arena, String8 in) {
+	u64 cap = in.size;
+	u32 *str = PushArrayNonZero(arena, u32, cap + 1);
+	u8 *ptr = in.str;
+	u8 *opl = ptr + in.size;
+	u64 size = 0;
+	DecodedCodepoint consume;
+	for (; ptr < opl;) {
+		consume = DecodeCodepointFromUtf8(ptr, opl - ptr);
+		ptr += consume.advance;
+		str[size] = consume.codepoint;
+		size += 1;
+	}
+	str[size] = 0;
+	ArenaPop(arena, 4 * (cap - size)); // := 4*((cap + 1) - (size + 1))
+	String32 result = {str, size};
+	return result;
+}
+
+String8 PushStr8Copy(Arena *arena, String8 string) {
+	String8 res;
+	res.size = string.size;
+	res.str = PushArrayNonZero(arena, u8, string.size + 1);
+	MemoryCopy(res.str, string.str, string.size);
+	res.str[string.size] = 0;
+	return res;
+}
+
+String8 PushStr8FillByte(Arena *arena, u64 size, u8 byte) {
+	String8 result = {0};
+	result.str = PushArrayNonZero(arena, u8, size);
+	MemorySet(result.str, byte, size);
+	result.size = size;
+	return result;
+}
+
+String8 PushStr8FV(Arena *arena, char *fmt, va_list args) {
+	String8 result = {0};
+	va_list args2;
+	va_copy(args2, args);
+	u64 needed_bytes = ts_stbsp_vsnprintf(0, 0, fmt, args) + 1;
+	result.str = PushArrayNonZero(arena, u8, needed_bytes);
+	result.size = needed_bytes - 1;
+	ts_stbsp_vsnprintf((char *)result.str, needed_bytes, fmt, args2);
+	return result;
+}
+
+String8 PushStr8F(Arena *arena, char *fmt, ...) {
+	String8 result = {0};
+	va_list args;
+	va_start(args, fmt);
+	result = PushStr8FV(arena, fmt, args);
+	va_end(args);
+	return result;
+}
+
+DecodedCodepoint DecodeCodepointFromUtf8(u8 *str, u64 max) {
+	DecodedCodepoint result = {~((u32)0), 1};
+	u8 byte = str[0];
+	u8 byte_class = utf8_class[byte >> 3];
+	switch (byte_class) {
+	case 1: {
+		result.codepoint = byte;
+	} break;
+
+	case 2: {
+		if (2 <= max) {
+			u8 cont_byte = str[1];
+			if (utf8_class[cont_byte >> 3] == 0) {
+				result.codepoint = (byte & bitmask5) << 6;
+				result.codepoint |= (cont_byte & bitmask6);
+				result.advance = 2;
+			}
+		}
+	} break;
+
+	case 3: {
+		if (3 <= max) {
+			u8 cont_byte[2] = {str[1], str[2]};
+			if (utf8_class[cont_byte[0] >> 3] == 0 &&
+				utf8_class[cont_byte[1] >> 3] == 0) {
+				result.codepoint = (byte & bitmask4) << 12;
+				result.codepoint |= ((cont_byte[0] & bitmask6) << 6);
+				result.codepoint |= (cont_byte[1] & bitmask6);
+				result.advance = 3;
+			}
+		}
+	} break;
+
+	case 4: {
+		if (4 <= max) {
+			u8 cont_byte[3] = {str[1], str[2], str[3]};
+			if (utf8_class[cont_byte[0] >> 3] == 0 &&
+				utf8_class[cont_byte[1] >> 3] == 0 &&
+				utf8_class[cont_byte[2] >> 3] == 0) {
+				result.codepoint = (byte & bitmask3) << 18;
+				result.codepoint |= ((cont_byte[0] & bitmask6) << 12);
+				result.codepoint |= ((cont_byte[1] & bitmask6) << 6);
+				result.codepoint |= (cont_byte[2] & bitmask6);
+				result.advance = 4;
+			}
+		}
+	} break;
+	}
+
+	return result;
 }
