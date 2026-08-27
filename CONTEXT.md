@@ -5,7 +5,7 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-23. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
+> Last updated: 2026-08-27. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
 > dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **KEYWORD CONCEPT REMOVED** (2026-08-20): no
 > `function`/`internal_fn`/`root_function`/`inline_function`
 > anywhere — plain extern functions, single TU. Trigger: X11 collision (Xlib.h:178
@@ -188,6 +188,12 @@ restructure steps 8-9 split it (see §6).
   space; commit is free flags; physical RAM is consumed on first write via demand paging.
   `OS_Commit`/`OS_Decommit` handle non-page-aligned pointers by rounding down the address
   and up the size. `OS_Decommit` → `mprotect(PROT_NONE)`.
+- **stb_sprintf vendor** (2026-08-27): Ryan's reference modifies stb_sprintf.h (line 1: "NOTE(rjf):
+  This library has been modified"). We vendor stock stb_sprintf.h into `src/third_party/` and
+  use `STB_SPRINTF_DECORATE(name) ts_stbsp_##name` to prefix all symbols (`ts_stbsp_vsnprintf`,
+  etc.) — avoids collisions with any libc printf. `base_string.c` defines
+  `STB_SPRINTF_IMPLEMENTATION` before `#include "stb_sprintf.h"`; `base_string.h` includes the
+  header (no implementation) for declaration only.
 - **Font pipeline** (2026-08-23): Ryan embeds TTF bytes at build time via metagen
   (`EmbedFile` macro → byte arrays in `ui.meta.c`). Runtime uses DirectWrite (Windows) to
   open from memory. No FreeType. For Linux: stub first (hardcoded metrics, empty runs),
@@ -203,6 +209,10 @@ base/base_core.h          # LOWERCASE types i8..i64/u8..u64/b32/f32/f64 (base_co
                           #   spelling), QueuePush(_NZ)/QueuePushFront (84-94). KEYWORDS: only
                           #   per_thread (31) — global/function/root_function/internal_fn REMOVED
                           #   2026-08-20. NO vec types. Guard: BASE_TYPES_H.
+                          #   + u128/U128Match/U128Zero, inline_function, AbsoluteValueF32/SignF32,
+                          #   i64Min/i64Max, MemberOffset/MemberOff/MemberFromOff/BaseFromMember,
+                          #   EachEnumVal, DLLPushBack/DLLRemove(_NPZ)/StackPush/StackPop,
+                          #   DeferLoopChecked, read_only (Phase 0, 2026-08-27).
 base/base_math.h/.c       # Vec2F32/Vec4F32/Rng2F32 DEFINED HERE + V2F32/V4F32, vec ops,
                           #   Vec4F32Add/Scale (for the blend), R2F32P (USER'S spelling, not
                           #   Rng2F32P), Rng2F32Intersect (RAW max/min, no emptiness check;
@@ -211,6 +221,10 @@ base/base_math.h/.c       # Vec2F32/Vec4F32/Rng2F32 DEFINED HERE + V2F32/V4F32, 
                           #   + Rng1U64/R1U64 (53-54, 74) — for Substr8 (2026-08-20).
                           #   + Vec2I64 (34-41) + Rng2I64 (68-85) + V2I64/Add2I64/Sub2I64
                           #   (step 6, 2026-08-21). Rng2I64 flat view fixed: {x0,y0,x1,y1}.
+                          #   Phase 0 (2026-08-27): Axis2 enum + Axis2_Flip, Vec2F32.v[2],
+                          #   Vec3F32, Rng1F32, Dim2F32/Pad2F32/Shift2F32/Contains2F32/Clamp1F32
+                          #   declared, V2/V3/V4 compat aliases, FloorF32/CeilF32/RoundF32/
+                          #   PowF32/RadFromTurnsF32/CosF32/InfinityF32/PiF32, R2F32/Intersect.
 base/base_string.h/.c     # DONE (steps 1-2, 2026-08-20; user named it SINGULAR; Ryan:
                           #   base_strings). String8{str,size}, String8Node{next,string},
                           #   String8List{first,last,node_count,total_size}, MatchFlags (5 flags),
@@ -221,6 +235,10 @@ base/base_string.h/.c     # DONE (steps 1-2, 2026-08-20; user named it SINGULAR;
                           #   Str8ListFirst macro + Str8ListPushNode/Push/ConcatInPlace,
                           #   U64FromStr8/CStyleIntFromStr8/F64FromStr8. Wired into linux_main.c
                           #   (step 4). Standalone fsyntax clean, zero warnings.
+                          #   Phase 0 (2026-08-27): String32 type, DecodedCodepoint,
+                          #   #include <stdarg.h> + vendored stb_sprintf.h (STB_SPRINTF_DECORATE
+                          #   prefix ts_stbsp_*), Str32/Str32From8/Str8From32, PushStr8Copy/
+                          #   PushStr8FillByte/PushStr8FV/PushStr8F, DecodeCodepointFromUtf8.
 base/base_thread_ctx.h/.c # DONE (step 3). TCTX{scratch_arenas[2], is_main_thread}
                           #   (trimmed: no logging/thread_name/file-line). per_thread
                           #   tl_tctx (base_core.h:31) + TCTXAlloc (two ArenaAlloc(MB(1),
@@ -494,14 +512,27 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   commit: `ArenaPushNonZero` checks bounds, commits page-aligned delta on demand. Review
   catch: guard `if (end > arena->commited)` before commit to avoid syscall on every push.
   `OS_Commit`/`OS_Decommit` handle non-page-aligned ptrs via offset rounding.
+- **PHASE 0 DONE** (2026-08-27): base prerequisites for ui/ port. base_core.h: u128,
+  U128Match/Zero, inline_function, i64Min/i64Max, SignF32, AbsoluteValueF32,
+  MemberOffset/MemberOff/MemberFromOff/BaseFromMember, EachEnumVal, DLL/Stack macros,
+  DeferLoopChecked, read_only. base_math.h/.c: Axis2+Flip, Vec2F32.v[2], Vec3F32,
+  Rng1F32, Dim2F32/Pad2F32/Shift2F32/Contains2F32/Clamp1F32, V2/V3/V4 aliases,
+  FloorF32/CeilF32/RoundF32/PowF32/RadFromTurnsF32/CosF32/InfinityF32/PiF32, R2F32,
+  Add2F32, Sub2F32, V3F32. base_string.h/.c: String32, DecodedCodepoint, vendored
+  stb_sprintf (ts_stbsp_* prefix), Str32/Str32From8/Str8From32, PushStr8Copy/
+  PushStr8FillByte/PushStr8FV/PushStr8F, DecodeCodepointFromUtf8. Verified: full TU
+  `-fsyntax-only -Wall -DBUILD_INTERNAL` clean, zero warnings.
 
-### Next: ui/ layer port
+### Next: Phase 1 — font stubs + D_StyledRun types
 
-Platform restructure DONE. Next: `ui/` layer port (root_basic/code/ui/) — ui_draw.c already
-written against `D_*`. UI_BeginBuild/UI_EndBuild + UI_Draw slot into the frame loop between
-D_BucketScope and D_Submit; the loop already has the Ryan shape. Generated ui.meta.h/.c: box
-property stacks (load-bearing but mechanical), UI_IconKind (widgets only), fonts/embed table
-(skip).
+Phase 0 done. Phase 1: font stub layer (`src/font/font_core.h/.c` — hardcoded metrics,
+zero-dim runs, `F_RasterFlag_*`, `F_DimFromString` stub, `ui_g_mono_font_hash`) + draw
+additions (`D_StyledRun`/`D_StyledRunList`/`D_StyledString*` types, stub helpers,
+`D_ActiveArena()` + no-op `D_StyledRuns2D` in `draw_core.h/.c`).
+
+Then: Phase 2 (draw_core tweaks — D_Rect2D return inst*, clip renames), Phase 3 (OS
+additions — OS_HandleMatch, OS_CursorKind, OS_DPIFromWindow), Phase 4 (generated
+ui.meta.h/.c), Phase 5 (ui_core), Phase 6 (ui_draw), Phase 7 (wire-up + proof).
 
 Then: GPU backend behind the same `renderer.h`; real `os/` layer (window/events/input/
 memory/present) — arena upgrades (chaining, `OS_Release`/`ArenaRelease`, `_Thread_local`
