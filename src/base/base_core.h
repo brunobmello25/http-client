@@ -4,6 +4,13 @@
 #include <stdint.h>
 #include <string.h>
 
+#define per_thread __thread
+#define local_persist static
+#define global static
+#define read_only const
+#define inline_function inline static
+#define internal_function inline static
+
 typedef int8_t i8;
 typedef int16_t i16;
 typedef int32_t i32;
@@ -24,12 +31,6 @@ struct u128 {
 	u64 u64[2];
 };
 
-#if COMPILER_MSVC && COMPILER_MSVC_YEAR < 2015
-#define inline_function static
-#else
-#define inline_function inline static
-#endif
-
 inline_function b32 U128Match(u128 a, u128 b) {
 	return a.u64[0] == b.u64[0] && a.u64[1] == b.u64[1];
 }
@@ -47,15 +48,18 @@ typedef enum Corner {
 	Corner_COUNT,
 } Corner;
 
+typedef enum Side {
+	Side_Invalid = -1,
+	Side_Min,
+	Side_Max,
+	Side_COUNT,
+} Side;
+#define Side_Flip(s) ((Side)(!(s)))
+
 typedef struct MemberOffset MemberOffset;
 struct MemberOffset {
 	u64 v;
 };
-
-#define per_thread __thread
-#define local_persist static
-#define global static
-#define read_only const
 
 read_only global i64 i64Min = -1 - 0x7FFFFFFFFFFFFFFF;
 read_only global i64 i64Max = 0x7FFFFFFFFFFFFFFF;

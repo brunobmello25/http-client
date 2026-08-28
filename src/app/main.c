@@ -9,6 +9,7 @@
 #include "../base/base_string.c"
 #include "../base/base_thread_ctx.c"
 #include "../draw/draw_core.c"
+#include "../font/font_core.c"
 #include "../os/os_core_linux.c"
 #include "../renderer/software_renderer.c"
 
@@ -28,7 +29,7 @@ void app_update_and_render(D_Bucket *bucket, i32 width, i32 height) {
 	// Rect 1: a big rounded, fuzzy panel — exercises corner_radii + softness
 	f32 margin = 100.0f;
 	Rng2F32 cliprect = R2F32P(margin, margin, width - margin, height - margin);
-	D_PushClipRect(cliprect);
+	D_PushClip(cliprect);
 	D_PushTransparency(0.5f);
 	D_Rect2D(cliprect, .color = V4F32(0.85f, 0.50f, 0.18f, 1.0f),
 			 .radius = 30.0f, .soft = 2.0f, .thickness = 0.0f);
@@ -38,7 +39,7 @@ void app_update_and_render(D_Bucket *bucket, i32 width, i32 height) {
 	D_Rect2D(R2F32P(250, 250, 500, 450), .color = V4F32(1.0f, 1.0f, 1.0f, 1.0f),
 			 .radius = 10.0f, .soft = 1.0f, .thickness = 4.0f);
 
-	D_PopClipRect();
+	D_PopClip();
 }
 
 int main() {
@@ -47,6 +48,8 @@ int main() {
 	/* R_Handle window_equip = R_WindowEquip(OS_HandleFromPointer(&window), */
 	/* 									  window.width, window.height); */
 	Vec2I64 window_size = V2I64(500, 500);
+	OS_InitGfx();
+	F_Init();
 	OS_Handle handle = OS_WindowOpen(0, window_size, Str8Lit(""));
 	R_Handle r_handle = R_WindowEquip(handle, window_size.x, window_size.y);
 

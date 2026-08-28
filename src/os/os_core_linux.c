@@ -3,6 +3,7 @@
 
 #include <X11/X.h>
 #include <X11/Xlib.h>
+#include <X11/cursorfont.h>
 #include <X11/keysym.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -28,6 +29,33 @@ struct X11Window {
 };
 
 global X11Window g_x11_window = {0};
+global Cursor g_x11_cursors[OS_CursorKind_COUNT] = {0};
+global b32 g_x11_cursors_initialized = 0;
+
+internal_function void x11_cursors_init(Display *display) {
+	if (g_x11_cursors_initialized)
+		return;
+
+	g_x11_cursors[OS_CursorKind_Pointer] =
+		XCreateFontCursor(display, XC_left_ptr);
+	g_x11_cursors[OS_CursorKind_Hand] = XCreateFontCursor(display, XC_hand1);
+	g_x11_cursors[OS_CursorKind_WestEast] =
+		XCreateFontCursor(display, XC_sb_h_double_arrow);
+	g_x11_cursors[OS_CursorKind_NorthSouth] =
+		XCreateFontCursor(display, XC_sb_v_double_arrow);
+	g_x11_cursors[OS_CursorKind_NorthEastSouthWest] =
+		XCreateFontCursor(display, XC_top_right_corner);
+	g_x11_cursors[OS_CursorKind_NorthWestSouthEast] =
+		XCreateFontCursor(display, XC_top_left_corner);
+	g_x11_cursors[OS_CursorKind_AllCardinalDirections] =
+		XCreateFontCursor(display, XC_fleur);
+	g_x11_cursors[OS_CursorKind_IBar] = XCreateFontCursor(display, XC_xterm);
+	g_x11_cursors[OS_CursorKind_Blocked] = XCreateFontCursor(display, XC_cross);
+	g_x11_cursors[OS_CursorKind_Loading] = XCreateFontCursor(display, XC_watch);
+	g_x11_cursors[OS_CursorKind_Pan] = XCreateFontCursor(display, XC_fleur);
+
+	g_x11_cursors_initialized = 1;
+}
 
 u64 OS_PageSize(void) { return (u64)sysconf(_SC_PAGESIZE); }
 
@@ -147,6 +175,8 @@ OS_Handle OS_WindowOpen(OS_WindowFlags flags, Vec2I64 size, String8 title) {
 	XMapWindow(display, window);
 	XFlush(display);
 
+	x11_cursors_init(display);
+
 	Atom wm_delete_window = XInternAtom(display, "WM_DELETE_WINDOW", 0);
 
 	XSetWMProtocols(display, window, &wm_delete_window, 1);
@@ -255,4 +285,59 @@ Rng2F32 OS_ClientRectFromWindow(OS_Handle handle) {
 	result.max.x = window->width;
 	result.max.y = window->height;
 	return result;
+}
+
+b32 OS_HandleMatch(OS_Handle a, OS_Handle b) { return a.u64[0] == b.u64[0]; }
+
+void OS_SetCursor(OS_CursorKind kind) {
+	X11Window *window = (X11Window *)(&g_x11_window);
+
+	if (!g_x11_cursors_initialized)
+		x11_cursors_init(window->display);
+
+	if (kind == OS_CursorKind_Hidden || kind == OS_CursorKind_Null) {
+		XUndefineCursor(window->display, window->window);
+	} else {
+		XDefineCursor(window->display, window->window, g_x11_cursors[kind]);
+	}
+
+	XFlush(window->display);
+}
+
+OS_CursorKind OS_CursorKindFromResizeSides(Side x, Side y) {
+	OS_CursorKind kind = OS_CursorKind_Pointer;
+
+	if (x != Side_Invalid && y == Side_Invalid) {
+		kind = OS_CursorKind_WestEast;
+	} else if (x == Side_Invalid && y != Side_Invalid) {
+		kind = OS_CursorKind_NorthSouth;
+	} else if (x == Side_Min && y == Side_Min) {
+		kind = OS_CursorKind_NorthWestSouthEast;
+	} else if (x == Side_Min && y == Side_Max) {
+		kind = OS_CursorKind_NorthEastSouthWest;
+	} else if (x == Side_Max && y == Side_Min) {
+		kind = OS_CursorKind_NorthEastSouthWest;
+	} else if (x == Side_Max && y == Side_Max) {
+		kind = OS_CursorKind_NorthWestSouthEast;
+	}
+
+	return kind;
+}
+
+f32 OS_DPIFromWindow(OS_Handle handle) {
+	X11Window *window = (X11Window *)handle.u64[0];
+	Display *display = window->display;
+	int screen = window->screen;
+
+	int width_mm = DisplayWidthMM(display, screen);
+	int height_mm = DisplayHeightMM(display, screen);
+	int width_px = DisplayWidth(display, screen);
+	int height_px = DisplayHeight(display, screen);
+
+	if (width_mm > 0 && height_mm > 0) {
+		f32 dpi_x = (f32)width_px / (width_mm / 25.4f);
+		f32 dpi_y = (f32)height_px / (height_mm / 25.4f);
+		return (dpi_x + dpi_y) * 0.5f;
+	}
+	return 96.0f; // fallback
 }

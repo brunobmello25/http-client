@@ -4,10 +4,6 @@ vim.keymap.set("n", "<M-m>", function()
 	vim.cmd("Compile ./build.sh")
 end, {})
 
-vim.keymap.set("n", "<M-M>", function()
-	vim.cmd("Compile ./build.sh --build-platform")
-end, {})
-
 local cconfig = {
 	{
 		name = "Debug Game (codelldb)",
