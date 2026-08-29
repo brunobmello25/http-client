@@ -11,6 +11,9 @@
 #define inline_function inline static
 #define internal_function inline static
 
+#define root_global // NOTE: if we have c++ builds, define no_name_mangle as
+					// extern "C" and use it here
+
 typedef int8_t i8;
 typedef int16_t i16;
 typedef int32_t i32;

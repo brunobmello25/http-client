@@ -529,22 +529,11 @@ class MDeskCodegen:
     def generate(self):
         guard = f'GENERATED_{self.layer_name.upper()}_META_H'
         self.h_lines += [
-            '// The Digital Grove Codebase',
-            '// Copyright (c) 2024 Ryan Fleury. All rights reserved.',
-            '',
-            '//- GENERATED CODE',
-            '',
             f'#ifndef {guard}',
             f'#define {guard}',
             '',
         ]
-        self.c_lines += [
-            '// The Digital Grove Codebase',
-            '// Copyright (c) 2024 Ryan Fleury. All rights reserved.',
-            '',
-            '//- GENERATED CODE',
-            '',
-        ]
+        self.c_lines += []
 
         for e in self.mdesk.enums:
             self._gen_enum(e)
@@ -681,23 +670,35 @@ class MDeskCodegen:
 
 def main():
     ap = argparse.ArgumentParser(description='Simplified metadesk code generator')
-    ap.add_argument('input', help='Input .mdesk file')
-    ap.add_argument('-o', '--output', help='Output directory')
+    ap.add_argument('src_dir', help='Source directory to scan for .mdesk files', nargs='?', default='src')
     args = ap.parse_args()
 
-    with open(args.input, 'r') as f:
-        text = f.read()
+    src_dir = args.src_dir
+    mdesk_files = []
+    for root, dirs, files in os.walk(src_dir):
+        for f in files:
+            if f.endswith('.mdesk'):
+                mdesk_files.append(os.path.join(root, f))
 
-    parser = MDeskParser(text)
-    parser.parse()
+    mdesk_files.sort()
+    if not mdesk_files:
+        print(f'No .mdesk files found in {src_dir}')
+        return
 
-    layer_name = os.path.splitext(os.path.basename(args.input))[0]
-    output_dir = args.output or os.path.join(os.path.dirname(args.input), 'generated')
+    for mdesk_path in mdesk_files:
+        with open(mdesk_path, 'r') as f:
+            text = f.read()
 
-    gen = MDeskCodegen(parser.result, layer_name)
-    gen.generate()
-    gen.write(output_dir)
-    print(f'Generated {layer_name}.meta.h and {layer_name}.meta.c in {output_dir}')
+        parser = MDeskParser(text)
+        parser.parse()
+
+        layer_name = os.path.splitext(os.path.basename(mdesk_path))[0]
+        output_dir = os.path.join(os.path.dirname(mdesk_path), 'generated')
+
+        gen = MDeskCodegen(parser.result, layer_name)
+        gen.generate()
+        gen.write(output_dir)
+        print(f'Generated {layer_name}.meta.h and {layer_name}.meta.c in {output_dir}')
 
 
 if __name__ == '__main__':

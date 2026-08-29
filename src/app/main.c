@@ -11,6 +11,7 @@
 #include "../draw/draw_core.c"
 #include "../font/font_core.c"
 #include "../os/os_core_linux.c"
+#include "../os/os_gfx.c"
 #include "../renderer/software_renderer.c"
 
 #ifdef BUILD_INTERNAL

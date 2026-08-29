@@ -64,6 +64,7 @@ u64 CalculateCStringLength(char *cstring);
 String8 Str8(u8 *str, u64 size);
 #define Str8C(cstr) Str8((u8 *)(cstr), CalculateCStringLength(cstr))
 #define Str8Lit(s) Str8((u8 *)(s), sizeof(s) - 1)
+#define Str8LitComp(s) {(u8 *)(s), sizeof(s) - 1}
 String32 Str32(u32 *str, u64 size);
 String32 Str32From8(Arena *arena, String8 str);
 
