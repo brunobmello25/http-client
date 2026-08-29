@@ -7,6 +7,11 @@ while IFS= read -r line; do
 	shared_flags+=("$line")
 done < compile_flags.txt
 
+pushd tools
+python ./metadesk.py ../src
+popd
+
+## -------------------------------------
 ## setup entrypoint folder if not exists
 mkdir -p data
 pushd data
