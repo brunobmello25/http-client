@@ -8,13 +8,14 @@ struct OS_Handle {
 	u64 u64[1];
 };
 
-u64 OS_PageSize(void);
-OS_Handle OS_HandleFromPointer(void *p);
-void *OS_Reserve(u64 bytes);
-void OS_Commit(void *ptr, u64 bytes);
-void OS_Decommit(void *ptr, u64 bytes);
-void OS_Release(void *ptr, u64 bytes);
-void OS_PresentPixels(OS_Handle window, void *pixels, i32 width, i32 height);
-b32 OS_HandleMatch(OS_Handle a, OS_Handle b);
+root_function u64 OS_PageSize(void);
+root_function OS_Handle OS_HandleFromPointer(void *p);
+root_function void *OS_Reserve(u64 bytes);
+root_function void OS_Commit(void *ptr, u64 bytes);
+root_function void OS_Decommit(void *ptr, u64 bytes);
+root_function void OS_Release(void *ptr, u64 bytes);
+root_function void OS_PresentPixels(OS_Handle window, void *pixels, i32 width,
+									i32 height);
+root_function b32 OS_HandleMatch(OS_Handle a, OS_Handle b);
 
 #endif

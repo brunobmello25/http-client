@@ -1,8 +1,8 @@
 #include "base_project.h"
 #include "base_thread_ctx.h"
 
-void BaseMainThreadEntry(void (*entry)(CmdLine *cmdln), u64 argument_count,
-						 char **arguments) {
+root_function void BaseMainThreadEntry(void (*entry)(CmdLine *cmdln),
+									   u64 argument_count, char **arguments) {
 	// 1. main thread context
 	TCTX tctx = TCTXAlloc();
 	tctx.is_main_thread = 1;

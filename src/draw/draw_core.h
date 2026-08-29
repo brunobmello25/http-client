@@ -98,23 +98,23 @@ struct D_StyledRunList {
 
 extern D_CTX d_ctx; // TODO: figure out how to make this not global
 
-Arena *D_ActiveArena(void);
+root_function Arena *D_ActiveArena(void);
 
-void D_StyledRuns2D(Vec2F32 pos, D_StyledRunList *runs, f32 max_x);
+root_function void D_StyledRuns2D(Vec2F32 pos, D_StyledRunList *runs, f32 max_x);
 
-D_Bucket *D_BucketMake(Arena *arena);
-void D_PushBucket(Arena *arena, D_Bucket *bucket);
-void D_PopBucket(void);
+root_function D_Bucket *D_BucketMake(Arena *arena);
+root_function void D_PushBucket(Arena *arena, D_Bucket *bucket);
+root_function void D_PopBucket(void);
 #define D_BucketScope(arena, bucket)                                           \
 	DeferLoop(D_PushBucket((arena), (bucket)), D_PopBucket())
 
-R_Rect2DInst *D_Rect2D_(Rng2F32 rect, D_RectParams *params);
+root_function R_Rect2DInst *D_Rect2D_(Rng2F32 rect, D_RectParams *params);
 #define D_Rect2D(rect, ...)                                                    \
 	D_Rect2D_(rect, &(D_RectParams){.color = {{1, 1, 1, 1}}, __VA_ARGS__})
 
-void D_BeginFrame(void);
-void D_EndFrame(void);
-void D_Submit(R_Handle equip, D_Bucket *bucket);
+root_function void D_BeginFrame(void);
+root_function void D_EndFrame(void);
+root_function void D_Submit(R_Handle equip, D_Bucket *bucket);
 
 #define D_Clip(v) DeferLoop(D_PushClip(v), D_PopClip())
 #define D_Transparency(v) DeferLoop(D_PushTransparency(v), D_PopTransparency())
@@ -122,15 +122,15 @@ void D_Submit(R_Handle equip, D_Bucket *bucket);
 // ========================================================
 // CLIP RECTS
 // ========================================================
-Rng2F32 D_PushClip(Rng2F32 rect);
-Rng2F32 D_PopClip(void);
-Rng2F32 D_TopClip(void);
+root_function Rng2F32 D_PushClip(Rng2F32 rect);
+root_function Rng2F32 D_PopClip(void);
+root_function Rng2F32 D_TopClip(void);
 
 // ========================================================
 // TRANSPARENCY CONTEXT
 // ========================================================
-f32 D_PushTransparency(f32 transparency);
-f32 D_PopTransparency(void);
-f32 D_TopTransparency(void);
+root_function f32 D_PushTransparency(f32 transparency);
+root_function f32 D_PopTransparency(void);
+root_function f32 D_TopTransparency(void);
 
 #endif

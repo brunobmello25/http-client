@@ -13,11 +13,11 @@ struct R_SoftwareWindow {
 	R_PassList *passes;
 };
 
-R_SoftwareWindow *R_SoftwareWindowFromHandle(R_Handle handle) {
+root_function R_SoftwareWindow *R_SoftwareWindowFromHandle(R_Handle handle) {
 	return (R_SoftwareWindow *)handle.u64[0];
 }
 
-R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height) {
+root_function R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height) {
 	R_Handle handle = {0};
 
 	Arena *arena =
@@ -39,7 +39,7 @@ R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height) {
 	return handle;
 }
 
-void R_WindowUnequip(OS_Handle window, R_Handle equip) {
+root_function void R_WindowUnequip(OS_Handle window, R_Handle equip) {
 	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
 
 	OS_Release(sw_window->pixels,
@@ -48,11 +48,11 @@ void R_WindowUnequip(OS_Handle window, R_Handle equip) {
 	ArenaRelease(sw_window->arena);
 }
 
-void R_BeginFrame(void) {}
+root_function void R_BeginFrame(void) {}
 
-void R_EndFrame(void) {}
+root_function void R_EndFrame(void) {}
 
-void R_WindowStart(R_Handle equip, i32 width, i32 height) {
+root_function void R_WindowStart(R_Handle equip, i32 width, i32 height) {
 	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
 
 	if (width != sw_window->width || height != sw_window->height) {
@@ -73,13 +73,13 @@ void R_WindowStart(R_Handle equip, i32 width, i32 height) {
 	}
 }
 
-void R_WindowSubmit(R_Handle equip, R_PassList *passes) {
+root_function void R_WindowSubmit(R_Handle equip, R_PassList *passes) {
 	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
 
 	sw_window->passes = passes;
 }
 
-Vec4F32 Vec4F32FromPacked(u32 packed) {
+root_function Vec4F32 Vec4F32FromPacked(u32 packed) {
 	// packed 0xAARRGGBB
 
 	Vec4F32 result = {0};
@@ -92,7 +92,7 @@ Vec4F32 Vec4F32FromPacked(u32 packed) {
 	return result;
 }
 
-u32 PackedFromVec4F32(Vec4F32 vec) {
+root_function u32 PackedFromVec4F32(Vec4F32 vec) {
 	// packed 0xAARRGGBB
 	u32 result = 0;
 	result |= (u32)(Clamp(vec.a, 0.0f, 1.0f) * 255.0f) << 24;
@@ -102,7 +102,7 @@ u32 PackedFromVec4F32(Vec4F32 vec) {
 	return result;
 }
 
-void R_WindowFinish(R_Handle equip) {
+root_function void R_WindowFinish(R_Handle equip) {
 	R_SoftwareWindow *sw_window = R_SoftwareWindowFromHandle(equip);
 
 	R_PassNode *pass_node = sw_window->passes->first;
@@ -260,7 +260,8 @@ void R_WindowFinish(R_Handle equip) {
 					 sw_window->height);
 }
 
-R_Pass *R_PassListPush(Arena *arena, R_PassList *list, R_PassKind pass_kind) {
+root_function R_Pass *R_PassListPush(Arena *arena, R_PassList *list,
+									R_PassKind pass_kind) {
 	R_PassNode *node = PushStruct(arena, R_PassNode);
 	R_Pass *pass = &node->v;
 
@@ -286,8 +287,8 @@ R_Pass *R_PassListPush(Arena *arena, R_PassList *list, R_PassKind pass_kind) {
 	return pass;
 }
 
-void *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity,
-					  u64 instance_size) {
+root_function void *R_BatchListPush(Arena *arena, R_BatchList *list,
+								   u64 capacity, u64 instance_size) {
 	R_Batch *batch = list->last;
 
 	if (batch == NULL || batch->byte_count >= batch->byte_capacity) {

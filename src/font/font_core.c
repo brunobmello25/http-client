@@ -2,7 +2,7 @@
 
 u128 ui_g_mono_font_hash = {{0x722bd4ddab2e3f81, 0x5823f44d6d645746}};
 
-F_Metrics F_MetricsFromFontSize(u128 font_hash, f32 size) {
+root_function F_Metrics F_MetricsFromFontSize(u128 font_hash, f32 size) {
 	// TODO: stub until we implement actual font rasterization and metrics
 	// extraction
 	F_Metrics m = {0};
@@ -13,13 +13,13 @@ F_Metrics F_MetricsFromFontSize(u128 font_hash, f32 size) {
 	return m;
 }
 
-Vec2F32 F_DimFromString(u128 font_hash, f32 size, f32 base_align_px,
-						f32 tab_size_px, String8 string) {
+root_function Vec2F32 F_DimFromString(u128 font_hash, f32 size, f32 base_align_px,
+									  f32 tab_size_px, String8 string) {
 	// TODO: stub until we implement actual font rasterization and metrics
 	return V2(0, 0);
 }
 
-void F_Init(void) {
+root_function void F_Init(void) {
 	// TODO: no-op init until we implement actual font rasterization and metrics
 	// extraction
 }

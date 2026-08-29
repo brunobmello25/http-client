@@ -11,14 +11,14 @@ struct Arena {
 	u64 reserved;
 };
 
-Arena *ArenaAlloc(u64 reserve_size, u64 commit_size);
-void ArenaRelease(Arena *arena);
-void *ArenaPush(Arena *arena, u64 size, u64 align);
-void *ArenaPushNonZero(Arena *arena, u64 size, u64 align);
-u64 ArenaOffset(Arena *arena);
-void ArenaPopTo(Arena *arena, u64 offset);
-void ArenaPop(Arena *arena, u64 amount);
-void ArenaClear(Arena *arena);
+root_function Arena *ArenaAlloc(u64 reserve_size, u64 commit_size);
+root_function void ArenaRelease(Arena *arena);
+root_function void *ArenaPush(Arena *arena, u64 size, u64 align);
+root_function void *ArenaPushNonZero(Arena *arena, u64 size, u64 align);
+root_function u64 ArenaOffset(Arena *arena);
+root_function void ArenaPopTo(Arena *arena, u64 offset);
+root_function void ArenaPop(Arena *arena, u64 amount);
+root_function void ArenaClear(Arena *arena);
 
 typedef struct Temp Temp;
 struct Temp {
@@ -26,8 +26,8 @@ struct Temp {
 	u64 original_offset;
 };
 
-Temp TempBegin(Arena *arena);
-void TempEnd(Temp temp);
+root_function Temp TempBegin(Arena *arena);
+root_function void TempEnd(Temp temp);
 
 #define PushArray(a, T, c) (T *)ArenaPush(a, sizeof(T) * (c), AlignOf(T))
 #define PushArrayNonZero(a, T, c)                                              \

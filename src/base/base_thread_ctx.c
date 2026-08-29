@@ -4,7 +4,7 @@
 
 per_thread TCTX *tl_tctx = 0;
 
-TCTX TCTXAlloc(void) {
+root_function TCTX TCTXAlloc(void) {
 	TCTX tctx = {0};
 	for (u64 arena_index = 0; arena_index < ArrayCount(tctx.scratch_arenas);
 		 arena_index += 1) {
@@ -13,23 +13,23 @@ TCTX TCTXAlloc(void) {
 	return tctx;
 }
 
-void TCTXRelease(TCTX *tctx) {
+root_function void TCTXRelease(TCTX *tctx) {
 	for (u64 arena_index = 0; arena_index < ArrayCount(tctx->scratch_arenas);
 		 arena_index += 1) {
 		ArenaRelease(tctx->scratch_arenas[arena_index]);
 	}
 }
 
-void SetTCTX(TCTX *tctx) { tl_tctx = tctx; }
+root_function void SetTCTX(TCTX *tctx) { tl_tctx = tctx; }
 
-TCTX *GetTCTX(void) { return tl_tctx; }
+root_function TCTX *GetTCTX(void) { return tl_tctx; }
 
-b32 IsMainThread(void) {
+root_function b32 IsMainThread(void) {
 	TCTX *tctx = GetTCTX();
 	return tctx->is_main_thread;
 }
 
-Temp ScratchBegin(Arena **conflicts, u64 conflict_count) {
+root_function Temp ScratchBegin(Arena **conflicts, u64 conflict_count) {
 	Temp scratch = {0};
 	TCTX *tctx = GetTCTX();
 	for (u64 arena_index = 0; arena_index < ArrayCount(tctx->scratch_arenas);

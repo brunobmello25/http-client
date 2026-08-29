@@ -25,12 +25,12 @@ struct CmdLine {
 	String8List inputs;
 };
 
-u64 CmdLineHashFromString(String8 string);
-CmdLine CmdLineFromStringList(Arena *arena, String8List list);
-String8List CmdLineOptStrings(CmdLine *cmdline, String8 name);
-String8 CmdLineOptString(CmdLine *cmdline, String8 name);
-b32 CmdLineOptB32(CmdLine *cmdline, String8 name);
-f64 CmdLineOptF64(CmdLine *cmdline, String8 name);
-i64 CmdLineOptI64(CmdLine *cmdline, String8 name);
+root_function u64 CmdLineHashFromString(String8 string);
+root_function CmdLine CmdLineFromStringList(Arena *arena, String8List list);
+root_function String8List CmdLineOptStrings(CmdLine *cmdline, String8 name);
+root_function String8 CmdLineOptString(CmdLine *cmdline, String8 name);
+root_function b32 CmdLineOptB32(CmdLine *cmdline, String8 name);
+root_function f64 CmdLineOptF64(CmdLine *cmdline, String8 name);
+root_function i64 CmdLineOptI64(CmdLine *cmdline, String8 name);
 
 #endif

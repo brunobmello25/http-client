@@ -89,20 +89,21 @@ struct R_PassList {
 	u64 count;
 };
 
-R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height);
-void R_WindowUnequip(OS_Handle window, R_Handle equip);
+root_function R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height);
+root_function void R_WindowUnequip(OS_Handle window, R_Handle equip);
 
-void R_BeginFrame(void);
-void R_EndFrame(void);
+root_function void R_BeginFrame(void);
+root_function void R_EndFrame(void);
 
-R_Pass *R_PassListPush(Arena *arena, R_PassList *list, R_PassKind pass_kind);
-void *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity,
-					  u64 instance_size);
+root_function R_Pass *R_PassListPush(Arena *arena, R_PassList *list,
+									 R_PassKind pass_kind);
+root_function void *R_BatchListPush(Arena *arena, R_BatchList *list,
+									u64 capacity, u64 instance_size);
 #define R_BatchListPushStruct(arena, list, capacity, type)                     \
 	(type *)R_BatchListPush((arena), (list), (capacity), sizeof(type))
 
-void R_WindowStart(R_Handle equip, i32 width, i32 height);
-void R_WindowSubmit(R_Handle equip, R_PassList *passes);
-void R_WindowFinish(R_Handle equip);
+root_function void R_WindowStart(R_Handle equip, i32 width, i32 height);
+root_function void R_WindowSubmit(R_Handle equip, R_PassList *passes);
+root_function void R_WindowFinish(R_Handle equip);
 
 #endif

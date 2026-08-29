@@ -2,17 +2,17 @@
 
 D_CTX d_ctx = {0}; // TODO: make this not global
 
-D_Bucket *D_BucketMake(Arena *arena) {
+root_function D_Bucket *D_BucketMake(Arena *arena) {
 	D_Bucket *bucket = PushStruct(arena, D_Bucket);
 	return bucket;
 }
 
-void D_PushBucket(Arena *arena, D_Bucket *bucket) {
+root_function void D_PushBucket(Arena *arena, D_Bucket *bucket) {
 	d_ctx.active_arena = arena;
 	d_ctx.active_bucket = bucket;
 }
 
-void D_PopBucket(void) { d_ctx.active_bucket = NULL; }
+root_function void D_PopBucket(void) { d_ctx.active_bucket = NULL; }
 
 R_Pass *D_PassFromBucket(Arena *arena, D_Bucket *bucket) {
 	R_Pass *result;
@@ -24,7 +24,7 @@ R_Pass *D_PassFromBucket(Arena *arena, D_Bucket *bucket) {
 	return result;
 }
 
-R_Rect2DInst *D_Rect2D_(Rng2F32 rect, D_RectParams *params) {
+root_function R_Rect2DInst *D_Rect2D_(Rng2F32 rect, D_RectParams *params) {
 	D_Bucket *bucket = d_ctx.active_bucket;
 	Arena *arena = d_ctx.active_arena;
 	Vec4F32 color = params->color;
@@ -71,14 +71,14 @@ R_Rect2DInst *D_Rect2D_(Rng2F32 rect, D_RectParams *params) {
 	return inst;
 }
 
-void D_BeginFrame(void) {
+root_function void D_BeginFrame(void) {
 	d_ctx.clip_rect_top = 0;
 	d_ctx.transparency_stack_top = 0;
 }
 
-void D_EndFrame(void) {}
+root_function void D_EndFrame(void) {}
 
-void D_Submit(R_Handle equip, D_Bucket *bucket) {
+root_function void D_Submit(R_Handle equip, D_Bucket *bucket) {
 	R_WindowSubmit(equip, &bucket->passes);
 }
 
@@ -86,7 +86,7 @@ void D_Submit(R_Handle equip, D_Bucket *bucket) {
 // CLIP RECTS
 // ========================================================
 
-Rng2F32 D_PushClip(Rng2F32 rect) {
+root_function Rng2F32 D_PushClip(Rng2F32 rect) {
 	Assert(d_ctx.clip_rect_top < D_MAX_CLIP_RECTS);
 
 	Rng2F32 prev = d_ctx.clip_rects[d_ctx.clip_rect_top];
@@ -100,7 +100,7 @@ Rng2F32 D_PushClip(Rng2F32 rect) {
 	return prev;
 }
 
-Rng2F32 D_PopClip(void) {
+root_function Rng2F32 D_PopClip(void) {
 	Rng2F32 prev = D_TopClip();
 
 	if (d_ctx.clip_rect_top > 0) {
@@ -113,7 +113,7 @@ Rng2F32 D_PopClip(void) {
 	return prev;
 }
 
-Rng2F32 D_TopClip(void) {
+root_function Rng2F32 D_TopClip(void) {
 	if (d_ctx.clip_rect_top == 0) {
 		return R2F32P(-1e30f, -1e30f, 1e30f, 1e30f);
 	}
@@ -124,7 +124,7 @@ Rng2F32 D_TopClip(void) {
 // TRANSPARENCY CONTEXT
 // ========================================================
 
-f32 D_PushTransparency(f32 transparency) {
+root_function f32 D_PushTransparency(f32 transparency) {
 	Assert(d_ctx.transparency_stack_top < D_MAX_TRANSPARENCY_STACK);
 
 	f32 prev = D_TopTransparency();
@@ -137,7 +137,7 @@ f32 D_PushTransparency(f32 transparency) {
 	return prev;
 }
 
-f32 D_PopTransparency(void) {
+root_function f32 D_PopTransparency(void) {
 	f32 top = D_TopTransparency();
 
 	if (d_ctx.transparency_stack_top > 0) {
@@ -150,16 +150,16 @@ f32 D_PopTransparency(void) {
 	return top;
 }
 
-f32 D_TopTransparency(void) {
+root_function f32 D_TopTransparency(void) {
 	if (d_ctx.transparency_stack_top == 0) {
 		return 1.0f;
 	}
 	return d_ctx.transparency_stack[d_ctx.transparency_stack_top - 1];
 }
 
-Arena *D_ActiveArena(void) { return d_ctx.active_arena; }
+root_function Arena *D_ActiveArena(void) { return d_ctx.active_arena; }
 
-void D_StyledRuns2D(Vec2F32 pos, D_StyledRunList *runs, f32 max_x) {
+root_function void D_StyledRuns2D(Vec2F32 pos, D_StyledRunList *runs, f32 max_x) {
 	// TODO: stub: walk runs but don't push any rects yet
 	// real implementation will iterate pieces and call D_Rect2D per glyph
 }

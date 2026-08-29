@@ -116,30 +116,30 @@ union Rng2I64 {
 ////////////////////////////////////////////////////////////////
 //-
 
-Vec2F32 V2F32(f32 x, f32 y);
-Vec2F32 Vec2F32Add(Vec2F32 a, Vec2F32 b);
-Vec2F32 Vec2F32AddF32(Vec2F32 a, f32 x);
-Vec2F32 Vec2F32Sub(Vec2F32 a, Vec2F32 b);
-Vec2F32 Vec2F32SubF32(Vec2F32 a, f32 x);
-Vec2F32 Vec2F32Abs(Vec2F32 a);
-f32 Vec2F32Length(Vec2F32 a);
+root_function Vec2F32 V2F32(f32 x, f32 y);
+root_function Vec2F32 Vec2F32Add(Vec2F32 a, Vec2F32 b);
+root_function Vec2F32 Vec2F32AddF32(Vec2F32 a, f32 x);
+root_function Vec2F32 Vec2F32Sub(Vec2F32 a, Vec2F32 b);
+root_function Vec2F32 Vec2F32SubF32(Vec2F32 a, f32 x);
+root_function Vec2F32 Vec2F32Abs(Vec2F32 a);
+root_function f32 Vec2F32Length(Vec2F32 a);
 #define V2I64(x, y) ((Vec2I64){{x, y}})
 
-Vec3F32 V3F32(f32 x, f32 y, f32 z);
+root_function Vec3F32 V3F32(f32 x, f32 y, f32 z);
 
-Vec4F32 V4F32(f32 x, f32 y, f32 z, f32 w);
-Vec4F32 Vec4F32Add(Vec4F32 a, Vec4F32 b);
-Vec4F32 Vec4F32Scale(Vec4F32 v, f32 s);
+root_function Vec4F32 V4F32(f32 x, f32 y, f32 z, f32 w);
+root_function Vec4F32 Vec4F32Add(Vec4F32 a, Vec4F32 b);
+root_function Vec4F32 Vec4F32Scale(Vec4F32 v, f32 s);
 
-Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1);
-Rng2F32 Rng2F32Intersect(Rng2F32 a, Rng2F32 b);
+root_function Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1);
+root_function Rng2F32 Rng2F32Intersect(Rng2F32 a, Rng2F32 b);
 #define R1U64(min, max) ((Rng1U64){(min), (max)})
 
-Vec2F32 Dim2F32(Rng2F32 r);
-Rng2F32 Pad2F32(Rng2F32 r, f32 x);
-Rng2F32 Shift2F32(Rng2F32 r, Vec2F32 v);
-b32 Contains2F32(Rng2F32 r, Vec2F32 v);
-f32 Clamp1F32(Rng1F32 r, f32 v);
+root_function Vec2F32 Dim2F32(Rng2F32 r);
+root_function Rng2F32 Pad2F32(Rng2F32 r, f32 x);
+root_function Rng2F32 Shift2F32(Rng2F32 r, Vec2F32 v);
+root_function b32 Contains2F32(Rng2F32 r, Vec2F32 v);
+root_function f32 Clamp1F32(Rng1F32 r, f32 v);
 
 ////////////////////////////////////////////////////////////////
 //~ Constants

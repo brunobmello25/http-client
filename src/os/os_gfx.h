@@ -72,17 +72,18 @@ typedef enum OS_CursorKind {
 	OS_CursorKind_COUNT,
 } OS_CursorKind;
 
-void OS_InitGfx(void);
-OS_Handle OS_WindowOpen(OS_WindowFlags flags, Vec2I64 size, String8 title);
-void OS_WindowClose(OS_Handle handle);
-Rng2F32 OS_ClientRectFromWindow(OS_Handle handle);
-OS_EventList OS_GetEvents(Arena *arena);
-Vec2F32 OS_MouseFromWindow(OS_Handle handle);
-f32 OS_DPIFromWindow(OS_Handle handle);
+root_function void OS_InitGfx(void);
+root_function OS_Handle OS_WindowOpen(OS_WindowFlags flags, Vec2I64 size,
+									 String8 title);
+root_function void OS_WindowClose(OS_Handle handle);
+root_function Rng2F32 OS_ClientRectFromWindow(OS_Handle handle);
+root_function OS_EventList OS_GetEvents(Arena *arena);
+root_function Vec2F32 OS_MouseFromWindow(OS_Handle handle);
+root_function f32 OS_DPIFromWindow(OS_Handle handle);
 
-OS_CursorKind OS_CursorKindFromResizeSides(Side x, Side y);
-void OS_SetCursor(OS_CursorKind kind);
+root_function OS_CursorKind OS_CursorKindFromResizeSides(Side x, Side y);
+root_function void OS_SetCursor(OS_CursorKind kind);
 
-String8 OS_StringFromKey(OS_Key key);
+root_function String8 OS_StringFromKey(OS_Key key);
 
 #endif

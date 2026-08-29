@@ -3,7 +3,7 @@
 
 #include "base_command_line.h"
 
-void BaseMainThreadEntry(void (*entry)(CmdLine *cmdln), u64 argument_count,
-						 char **arguments);
+root_function void BaseMainThreadEntry(void (*entry)(CmdLine *cmdln),
+									   u64 argument_count, char **arguments);
 
 #endif

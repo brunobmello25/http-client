@@ -57,15 +57,15 @@ internal_function void x11_cursors_init(Display *display) {
 	g_x11_cursors_initialized = 1;
 }
 
-u64 OS_PageSize(void) { return (u64)sysconf(_SC_PAGESIZE); }
+root_function u64 OS_PageSize(void) { return (u64)sysconf(_SC_PAGESIZE); }
 
-OS_Handle OS_HandleFromPointer(void *p) {
+root_function OS_Handle OS_HandleFromPointer(void *p) {
 	OS_Handle result = {0};
 	result.u64[0] = (u64)p;
 	return result;
 }
 
-void *OS_Reserve(u64 bytes) {
+root_function void *OS_Reserve(u64 bytes) {
 	u64 page = OS_PageSize();
 	bytes = AlignPow2(bytes, page);
 	void *ptr = mmap(0, bytes, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -74,7 +74,7 @@ void *OS_Reserve(u64 bytes) {
 	return ptr;
 }
 
-void OS_Commit(void *ptr, u64 bytes) {
+root_function void OS_Commit(void *ptr, u64 bytes) {
 	u64 page = OS_PageSize();
 	u64 offset = (u64)ptr % page;
 	u64 aligned_ptr = (u64)ptr - offset;
@@ -83,7 +83,7 @@ void OS_Commit(void *ptr, u64 bytes) {
 	mprotect((void *)aligned_ptr, aligned_bytes, PROT_READ | PROT_WRITE);
 }
 
-void OS_Decommit(void *ptr, u64 bytes) {
+root_function void OS_Decommit(void *ptr, u64 bytes) {
 	u64 page = OS_PageSize();
 	u64 offset = (u64)ptr % page;
 	u64 aligned_ptr = (u64)ptr - offset;
@@ -92,14 +92,14 @@ void OS_Decommit(void *ptr, u64 bytes) {
 	mprotect((void *)aligned_ptr, aligned_bytes, PROT_NONE);
 }
 
-void OS_Release(void *ptr, u64 bytes) {
+root_function void OS_Release(void *ptr, u64 bytes) {
 	u64 page = OS_PageSize();
 	bytes = AlignPow2(bytes, page);
 	munmap(ptr, bytes);
 }
 
-void OS_PresentPixels(OS_Handle window_handle, void *pixels, i32 width,
-					  i32 height) {
+root_function void OS_PresentPixels(OS_Handle window_handle, void *pixels,
+									i32 width, i32 height) {
 	X11Window *window = (X11Window *)window_handle.u64[0];
 
 	XImage img = {0};
@@ -118,11 +118,11 @@ void OS_PresentPixels(OS_Handle window_handle, void *pixels, i32 width,
 			  width, height);
 }
 
-void OS_InitGfx(void) {
+root_function void OS_InitGfx(void) {
 	// TODO: no-op for now
 }
 
-GC x11_create_gc(Display *display, int screen, int root) {
+root_function GC x11_create_gc(Display *display, int screen, int root) {
 	GC gc;
 	XGCValues xgcv;
 	u64 value_mask;
@@ -144,7 +144,8 @@ GC x11_create_gc(Display *display, int screen, int root) {
 	return gc;
 }
 
-OS_Handle OS_WindowOpen(OS_WindowFlags flags, Vec2I64 size, String8 title) {
+root_function OS_Handle OS_WindowOpen(OS_WindowFlags flags, Vec2I64 size,
+									 String8 title) {
 	// TODO: handle remaining error cases here
 
 	Display *display = XOpenDisplay(NULL);
@@ -198,7 +199,7 @@ OS_Handle OS_WindowOpen(OS_WindowFlags flags, Vec2I64 size, String8 title) {
 	return OS_HandleFromPointer(&g_x11_window);
 }
 
-void OS_WindowClose(OS_Handle handle) {
+root_function void OS_WindowClose(OS_Handle handle) {
 	X11Window *window = (X11Window *)handle.u64[0];
 
 	XFreeGC(window->display, window->gc);
@@ -206,7 +207,7 @@ void OS_WindowClose(OS_Handle handle) {
 	XCloseDisplay(window->display);
 }
 
-OS_EventList OS_GetEvents(Arena *arena) {
+root_function OS_EventList OS_GetEvents(Arena *arena) {
 	OS_EventList list = {};
 
 	while (XPending(g_x11_window.display)) {
@@ -257,7 +258,7 @@ OS_EventList OS_GetEvents(Arena *arena) {
 	return list;
 }
 
-Vec2F32 OS_MouseFromWindow(OS_Handle handle) {
+root_function Vec2F32 OS_MouseFromWindow(OS_Handle handle) {
 	X11Window *window = (X11Window *)handle.u64[0];
 
 	Vec2F32 result = {0};
@@ -276,7 +277,7 @@ Vec2F32 OS_MouseFromWindow(OS_Handle handle) {
 	return result;
 }
 
-Rng2F32 OS_ClientRectFromWindow(OS_Handle handle) {
+root_function Rng2F32 OS_ClientRectFromWindow(OS_Handle handle) {
 	X11Window *window = (X11Window *)handle.u64[0];
 
 	Rng2F32 result = {0};
@@ -287,9 +288,9 @@ Rng2F32 OS_ClientRectFromWindow(OS_Handle handle) {
 	return result;
 }
 
-b32 OS_HandleMatch(OS_Handle a, OS_Handle b) { return a.u64[0] == b.u64[0]; }
+root_function b32 OS_HandleMatch(OS_Handle a, OS_Handle b) { return a.u64[0] == b.u64[0]; }
 
-void OS_SetCursor(OS_CursorKind kind) {
+root_function void OS_SetCursor(OS_CursorKind kind) {
 	X11Window *window = (X11Window *)(&g_x11_window);
 
 	if (!g_x11_cursors_initialized)
@@ -304,7 +305,7 @@ void OS_SetCursor(OS_CursorKind kind) {
 	XFlush(window->display);
 }
 
-OS_CursorKind OS_CursorKindFromResizeSides(Side x, Side y) {
+root_function OS_CursorKind OS_CursorKindFromResizeSides(Side x, Side y) {
 	OS_CursorKind kind = OS_CursorKind_Pointer;
 
 	if (x != Side_Invalid && y == Side_Invalid) {
@@ -324,7 +325,7 @@ OS_CursorKind OS_CursorKindFromResizeSides(Side x, Side y) {
 	return kind;
 }
 
-f32 OS_DPIFromWindow(OS_Handle handle) {
+root_function f32 OS_DPIFromWindow(OS_Handle handle) {
 	X11Window *window = (X11Window *)handle.u64[0];
 	Display *display = window->display;
 	int screen = window->screen;

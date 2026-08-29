@@ -13,6 +13,7 @@
 
 #define root_global // NOTE: if we have c++ builds, define no_name_mangle as
 					// extern "C" and use it here
+#define root_function static
 
 typedef int8_t i8;
 typedef int16_t i16;

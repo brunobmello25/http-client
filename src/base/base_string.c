@@ -25,25 +25,25 @@ read_only global u8 utf8_class[32] = {
 
 ////////////////////////////////////////////////////////////////
 // basic constructors
-b32 CharIsSpace(u8 ch) {
+root_function b32 CharIsSpace(u8 ch) {
 	return ch == ' ' || ch == '\r' || ch == '\t' || ch == '\f' || ch == '\v' ||
 		   ch == '\n';
 }
 
-u8 CharToLower(u8 ch) {
+root_function u8 CharToLower(u8 ch) {
 	return (ch >= 'A' && ch <= 'Z') ? ('a' + (ch - 'A')) : (ch);
 }
 
-u8 CharToForwardSlash(u8 ch) { return (ch == '\\' ? '/' : ch); }
+root_function u8 CharToForwardSlash(u8 ch) { return (ch == '\\' ? '/' : ch); }
 
-u64 CalculateCStringLength(char *cstr) {
+root_function u64 CalculateCStringLength(char *cstr) {
 	u64 length = 0;
 	for (; cstr[length]; length += 1) {
 	}
 	return length;
 }
 
-String8 Str8(u8 *str, u64 size) {
+root_function String8 Str8(u8 *str, u64 size) {
 	String8 string;
 	string.size = size;
 	string.str = str;
@@ -51,7 +51,7 @@ String8 Str8(u8 *str, u64 size) {
 }
 
 // substrings
-String8 Substr8(String8 string, Rng1U64 rng) {
+root_function String8 Substr8(String8 string, Rng1U64 rng) {
 	u64 min = rng.min;
 	u64 max = rng.max;
 	if (max > string.size) {
@@ -70,24 +70,24 @@ String8 Substr8(String8 string, Rng1U64 rng) {
 	return string;
 }
 
-String8 Str8Skip(String8 string, u64 min) {
+root_function String8 Str8Skip(String8 string, u64 min) {
 	return Substr8(string, R1U64(min, string.size));
 }
 
-String8 Str8Chop(String8 string, u64 nmax) {
+root_function String8 Str8Chop(String8 string, u64 nmax) {
 	return Substr8(string, R1U64(0, string.size - nmax));
 }
 
-String8 Prefix8(String8 string, u64 size) {
+root_function String8 Prefix8(String8 string, u64 size) {
 	return Substr8(string, R1U64(0, size));
 }
 
-String8 Suffix8(String8 string, u64 size) {
+root_function String8 Suffix8(String8 string, u64 size) {
 	return Substr8(string, R1U64(string.size - size, string.size));
 }
 
 // matching
-b32 Str8Match(String8 a, String8 b, MatchFlags flags) {
+root_function b32 Str8Match(String8 a, String8 b, MatchFlags flags) {
 	b32 result = 0;
 	if (a.size == b.size || flags & MatchFlag_RightSideSloppy) {
 		result = 1;
@@ -112,7 +112,7 @@ b32 Str8Match(String8 a, String8 b, MatchFlags flags) {
 }
 
 // skip/chop helpers
-String8 Str8SkipWhitespace(String8 string) {
+root_function String8 Str8SkipWhitespace(String8 string) {
 	u64 first_non_ws = 0;
 	while (first_non_ws < string.size &&
 		   CharIsSpace(string.str[first_non_ws])) {
@@ -122,7 +122,7 @@ String8 Str8SkipWhitespace(String8 string) {
 	return Substr8(string, R1U64(first_non_ws, string.size));
 }
 
-String8 Str8ChopWhitespace(String8 str) {
+root_function String8 Str8ChopWhitespace(String8 str) {
 	u64 first_ws_at_end = str.size;
 	for (u64 idx = str.size - 1; idx < str.size; idx -= 1) {
 		if (!CharIsSpace(str.str[idx])) {
@@ -133,12 +133,12 @@ String8 Str8ChopWhitespace(String8 str) {
 	return Substr8(str, R1U64(0, first_ws_at_end));
 }
 
-String8 Str8SkipChopWhitespace(String8 string) {
+root_function String8 Str8SkipChopWhitespace(String8 string) {
 	return Str8SkipWhitespace(Str8ChopWhitespace(string));
 }
 
 // string lists
-void Str8ListPushNode(String8List *list, String8Node *n) {
+root_function void Str8ListPushNode(String8List *list, String8Node *n) {
 	if (list->node_count == 0) {
 		list->first = list->last = n;
 	} else {
@@ -149,14 +149,14 @@ void Str8ListPushNode(String8List *list, String8Node *n) {
 	list->total_size += n->string.size;
 }
 
-void Str8ListPush(Arena *arena, String8List *list, String8 string) {
+root_function void Str8ListPush(Arena *arena, String8List *list, String8 string) {
 	String8Node *node = PushStruct(arena, String8Node);
 	node->string = string;
 
 	Str8ListPushNode(list, node);
 }
 
-void Str8ListConcatInPlace(String8List *list, String8List *to_push) {
+root_function void Str8ListConcatInPlace(String8List *list, String8List *to_push) {
 	if (to_push->node_count == 0) {
 		return;
 	}
@@ -172,8 +172,8 @@ void Str8ListConcatInPlace(String8List *list, String8List *to_push) {
 	list->total_size += to_push->total_size;
 }
 
-u64 FindSubstr8(String8 haystack, String8 needle, u64 start_pos,
-				MatchFlags flags) {
+root_function u64 FindSubstr8(String8 haystack, String8 needle, u64 start_pos,
+							  MatchFlags flags) {
 	u64 found_index = haystack.size;
 	for (u64 i = start_pos; i <= haystack.size - needle.size; i += 1) {
 		String8 test_substr = Substr8(haystack, R1U64(i, i + needle.size));
@@ -185,8 +185,8 @@ u64 FindSubstr8(String8 haystack, String8 needle, u64 start_pos,
 	return found_index;
 }
 
-String8List Str8Split(Arena *arena, String8 string, u64 split_count,
-					  String8 *splits) {
+root_function String8List Str8Split(Arena *arena, String8 string, u64 split_count,
+								   String8 *splits) {
 
 	String8List list = {0};
 
@@ -229,8 +229,8 @@ String8List Str8Split(Arena *arena, String8 string, u64 split_count,
 	return list;
 }
 
-String8 Str8ListJoin(Arena *arena, String8List list,
-					 StringJoin *optional_params) {
+root_function String8 Str8ListJoin(Arena *arena, String8List list,
+								  StringJoin *optional_params) {
 
 	// rjf: setup join parameters
 	StringJoin join = {0};
@@ -269,7 +269,7 @@ String8 Str8ListJoin(Arena *arena, String8List list,
 	return result;
 }
 
-u64 U64FromStr8(String8 string, u32 radix) {
+root_function u64 U64FromStr8(String8 string, u32 radix) {
 	Assert(2 <= radix && radix <= 16);
 	local_persist u8 char_to_value[] = {
 		0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0xFF,
@@ -285,7 +285,7 @@ u64 U64FromStr8(String8 string, u32 radix) {
 	return value;
 }
 
-i64 CStyleIntFromStr8(String8 string) {
+root_function i64 CStyleIntFromStr8(String8 string) {
 	u64 p = 0;
 
 	// consume sign
@@ -329,7 +329,7 @@ i64 CStyleIntFromStr8(String8 string) {
 	return result;
 }
 
-f64 F64FromStr8(String8 string) {
+root_function f64 F64FromStr8(String8 string) {
 	char str[64];
 	u64 str_size = string.size;
 	if (str_size > sizeof(str) - 1) {
@@ -340,9 +340,9 @@ f64 F64FromStr8(String8 string) {
 	return atof(str);
 }
 
-String32 Str32(u32 *str, u64 size) { return (String32){str, size}; }
+root_function String32 Str32(u32 *str, u64 size) { return (String32){str, size}; }
 
-String32 Str32From8(Arena *arena, String8 in) {
+root_function String32 Str32From8(Arena *arena, String8 in) {
 	u64 cap = in.size;
 	u32 *str = PushArrayNonZero(arena, u32, cap + 1);
 	u8 *ptr = in.str;
@@ -361,7 +361,7 @@ String32 Str32From8(Arena *arena, String8 in) {
 	return result;
 }
 
-String8 PushStr8Copy(Arena *arena, String8 string) {
+root_function String8 PushStr8Copy(Arena *arena, String8 string) {
 	String8 res;
 	res.size = string.size;
 	res.str = PushArrayNonZero(arena, u8, string.size + 1);
@@ -370,7 +370,7 @@ String8 PushStr8Copy(Arena *arena, String8 string) {
 	return res;
 }
 
-String8 PushStr8FillByte(Arena *arena, u64 size, u8 byte) {
+root_function String8 PushStr8FillByte(Arena *arena, u64 size, u8 byte) {
 	String8 result = {0};
 	result.str = PushArrayNonZero(arena, u8, size);
 	MemorySet(result.str, byte, size);
@@ -378,7 +378,7 @@ String8 PushStr8FillByte(Arena *arena, u64 size, u8 byte) {
 	return result;
 }
 
-String8 PushStr8FV(Arena *arena, char *fmt, va_list args) {
+root_function String8 PushStr8FV(Arena *arena, char *fmt, va_list args) {
 	String8 result = {0};
 	va_list args2;
 	va_copy(args2, args);
@@ -389,7 +389,7 @@ String8 PushStr8FV(Arena *arena, char *fmt, va_list args) {
 	return result;
 }
 
-String8 PushStr8F(Arena *arena, char *fmt, ...) {
+root_function String8 PushStr8F(Arena *arena, char *fmt, ...) {
 	String8 result = {0};
 	va_list args;
 	va_start(args, fmt);
@@ -398,7 +398,7 @@ String8 PushStr8F(Arena *arena, char *fmt, ...) {
 	return result;
 }
 
-DecodedCodepoint DecodeCodepointFromUtf8(u8 *str, u64 max) {
+root_function DecodedCodepoint DecodeCodepointFromUtf8(u8 *str, u64 max) {
 	DecodedCodepoint result = {~((u32)0), 1};
 	u8 byte = str[0];
 	u8 byte_class = utf8_class[byte >> 3];

@@ -5,7 +5,7 @@
 
 #define ARENA_HEADER_SIZE sizeof(Arena)
 
-Arena *ArenaAlloc(u64 reserve_size, u64 commit_size) {
+root_function Arena *ArenaAlloc(u64 reserve_size, u64 commit_size) {
 	u64 page = OS_PageSize();
 	reserve_size = AlignPow2(ARENA_HEADER_SIZE + reserve_size, page);
 	commit_size = AlignPow2(ARENA_HEADER_SIZE + commit_size, page);
@@ -21,9 +21,9 @@ Arena *ArenaAlloc(u64 reserve_size, u64 commit_size) {
 	return arena;
 }
 
-void ArenaRelease(Arena *arena) { OS_Release((void *)arena, arena->reserved); }
+root_function void ArenaRelease(Arena *arena) { OS_Release((void *)arena, arena->reserved); }
 
-void *ArenaPushNonZero(Arena *arena, u64 size, u64 align) {
+root_function void *ArenaPushNonZero(Arena *arena, u64 size, u64 align) {
 	u64 offset = AlignPow2(arena->offset, align);
 	u64 end = offset + size;
 
@@ -45,15 +45,15 @@ void *ArenaPushNonZero(Arena *arena, u64 size, u64 align) {
 	return (u8 *)arena + offset;
 }
 
-void *ArenaPush(Arena *arena, u64 size, u64 align) {
+root_function void *ArenaPush(Arena *arena, u64 size, u64 align) {
 	void *result = ArenaPushNonZero(arena, size, align);
 	MemoryZero(result, size);
 	return result;
 }
 
-u64 ArenaOffset(Arena *arena) { return arena->offset; }
+root_function u64 ArenaOffset(Arena *arena) { return arena->offset; }
 
-void ArenaPopTo(Arena *arena, u64 offset) {
+root_function void ArenaPopTo(Arena *arena, u64 offset) {
 	if (offset < sizeof(Arena)) {
 		offset = sizeof(Arena);
 	}
@@ -61,7 +61,7 @@ void ArenaPopTo(Arena *arena, u64 offset) {
 	arena->offset = offset;
 }
 
-void ArenaPop(Arena *arena, u64 amount) {
+root_function void ArenaPop(Arena *arena, u64 amount) {
 	u64 pos_old = ArenaOffset(arena);
 	u64 pos_new = pos_old;
 	if (amount < pos_old) {
@@ -70,13 +70,13 @@ void ArenaPop(Arena *arena, u64 amount) {
 	ArenaPopTo(arena, pos_new);
 }
 
-void ArenaClear(Arena *arena) { ArenaPopTo(arena, sizeof(Arena)); }
+root_function void ArenaClear(Arena *arena) { ArenaPopTo(arena, sizeof(Arena)); }
 
-Temp TempBegin(Arena *arena) {
+root_function Temp TempBegin(Arena *arena) {
 	Temp temp = {0};
 	temp.arena = arena;
 	temp.original_offset = ArenaOffset(arena);
 	return temp;
 }
 
-void TempEnd(Temp temp) { ArenaPopTo(temp.arena, temp.original_offset); }
+root_function void TempEnd(Temp temp) { ArenaPopTo(temp.arena, temp.original_offset); }

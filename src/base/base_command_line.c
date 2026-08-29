@@ -5,7 +5,7 @@
 #include "base_string.h"
 #include "base_thread_ctx.h"
 
-u64 CmdLineHashFromString(String8 string) {
+root_function u64 CmdLineHashFromString(String8 string) {
 	u64 result = 5381;
 	for (u64 i = 0; i < string.size; i += 1) {
 		result = ((result << 5) + result) + string.str[i];
@@ -13,7 +13,7 @@ u64 CmdLineHashFromString(String8 string) {
 	return result;
 }
 
-CmdLine CmdLineFromStringList(Arena *arena, String8List strings) {
+root_function CmdLine CmdLineFromStringList(Arena *arena, String8List strings) {
 	Temp scratch = ScratchBegin(&arena, 1);
 
 	//- rjf: set up
@@ -134,7 +134,7 @@ CmdLine CmdLineFromStringList(Arena *arena, String8List strings) {
 	return cmdln;
 }
 
-String8List CmdLineOptStrings(CmdLine *cmdln, String8 name) {
+root_function String8List CmdLineOptStrings(CmdLine *cmdln, String8 name) {
 
 	String8List result = {0};
 	{
@@ -155,7 +155,7 @@ String8List CmdLineOptStrings(CmdLine *cmdln, String8 name) {
 	return result;
 }
 
-String8 CmdLineOptString(CmdLine *cmdln, String8 name) {
+root_function String8 CmdLineOptString(CmdLine *cmdln, String8 name) {
 	String8 result = {0};
 	{
 		u64 hash = CmdLineHashFromString(name);
@@ -175,7 +175,7 @@ String8 CmdLineOptString(CmdLine *cmdln, String8 name) {
 	return result;
 }
 
-b32 CmdLineOptB32(CmdLine *cmdln, String8 name) {
+root_function b32 CmdLineOptB32(CmdLine *cmdln, String8 name) {
 	b32 result = 0;
 	{
 		u64 hash = CmdLineHashFromString(name);
@@ -199,7 +199,7 @@ b32 CmdLineOptB32(CmdLine *cmdln, String8 name) {
 	return result;
 }
 
-f64 CmdLineOptF64(CmdLine *cmdln, String8 name) {
+root_function f64 CmdLineOptF64(CmdLine *cmdln, String8 name) {
 	f64 result = 0;
 	{
 		String8 string = CmdLineOptString(cmdln, name);
@@ -208,7 +208,7 @@ f64 CmdLineOptF64(CmdLine *cmdln, String8 name) {
 	return result;
 }
 
-i64 CmdLineOptI64(CmdLine *cmdln, String8 name) {
+root_function i64 CmdLineOptI64(CmdLine *cmdln, String8 name) {
 	i64 result = 0;
 	{
 		String8 string = CmdLineOptString(cmdln, name);

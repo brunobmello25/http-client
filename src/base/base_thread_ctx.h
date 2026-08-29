@@ -9,12 +9,12 @@ struct TCTX {
 	b32 is_main_thread;
 };
 
-TCTX TCTXAlloc(void);
-void TCTXRelease(TCTX *tctx);
-void SetTCTX(TCTX *tctx);
-TCTX *GetTCTX(void);
-b32 IsMainThread(void);
-Temp ScratchBegin(Arena **conflicts, u64 conflict_count);
+root_function TCTX TCTXAlloc(void);
+root_function void TCTXRelease(TCTX *tctx);
+root_function void SetTCTX(TCTX *tctx);
+root_function TCTX *GetTCTX(void);
+root_function b32 IsMainThread(void);
+root_function Temp ScratchBegin(Arena **conflicts, u64 conflict_count);
 #define ScratchEnd(temp) TempEnd(temp)
 
 #endif // BASE_THREAD_CTX_H

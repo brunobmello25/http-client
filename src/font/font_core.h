@@ -21,11 +21,11 @@ struct F_Metrics {
 	f32 capital_height;
 };
 
-F_Metrics F_MetricsFromFontSize(u128 font_hash, f32 size);
+root_function F_Metrics F_MetricsFromFontSize(u128 font_hash, f32 size);
 
-Vec2F32 F_DimFromString(u128 font_hash, f32 size, f32 base_align_px,
-						f32 tab_size_px, String8 string);
+root_function Vec2F32 F_DimFromString(u128 font_hash, f32 size, f32 base_align_px,
+									  f32 tab_size_px, String8 string);
 
-void F_Init(void);
+root_function void F_Init(void);
 
 #endif
