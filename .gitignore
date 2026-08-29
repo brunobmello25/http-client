@@ -1,4 +1,5 @@
 imgui.ini
+__pycache__
 data/app
 data/*.so
 data/*.dll
