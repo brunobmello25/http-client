@@ -116,7 +116,8 @@ void D_BeginFrame(void);
 void D_EndFrame(void);
 void D_Submit(R_Handle equip, D_Bucket *bucket);
 
-#define D_Clip(v) DeferLoop(D_PushClip(v), D_PopClip(v))
+#define D_Clip(v) DeferLoop(D_PushClip(v), D_PopClip())
+#define D_Transparency(v) DeferLoop(D_PushTransparency(v), D_PopTransparency())
 
 // ========================================================
 // CLIP RECTS
