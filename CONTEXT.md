@@ -154,6 +154,10 @@ restructure steps 8-9 split it (see §6).
 - **Rng2I64 flat view field order** (2026-08-21): `{x0, x1, y0, y1}` is WRONG — must be
   `{x0, y0, x1, y1}` to alias `{min.x, min.y, max.x, max.y}`. Rng2F32 had it right;
   Rng2I64 was a copy-paste error. Always verify flat views match the min/max struct layout.
+- **Str8LitComp** (2026-08-29): `#define Str8LitComp(s) { (u8 *)(s), sizeof(s) - 1 }`
+  uses compound literal syntax for static initializers. The old `Str8((u8 *)(s), sizeof(s)-1)`
+  calls a function — "initializer element is not constant" error in C static arrays.
+  Ryan's version uses `(U8 *)` cast; ours uses `(u8 *)` matching our type conventions.
 - **`global` keyword** (2026-08-21): `#define global static` exists in base_core.h:32.
   CONTEXT §3/§5.14 were stale — user added it back. `per_thread`, `local_persist`, and
   `global` all survive; `function`/`internal_fn`/`root_function`/`inline_function` remain
@@ -239,6 +243,7 @@ base/base_string.h/.c     # DONE (steps 1-2, 2026-08-20; user named it SINGULAR;
                           #   #include <stdarg.h> + vendored stb_sprintf.h (STB_SPRINTF_DECORATE
                           #   prefix ts_stbsp_*), Str32/Str32From8/Str8From32, PushStr8Copy/
                           #   PushStr8FillByte/PushStr8FV/PushStr8F, DecodeCodepointFromUtf8.
+                          #   + Str8LitComp macro: compound literal `{(u8*)(s), sizeof(s)-1}`
 base/base_thread_ctx.h/.c # DONE (step 3). TCTX{scratch_arenas[2], is_main_thread}
                           #   (trimmed: no logging/thread_name/file-line). per_thread
                           #   tl_tctx (base_core.h:31) + TCTXAlloc (two ArenaAlloc(MB(1),
@@ -269,7 +274,8 @@ base/base_project.h/.c    # DONE (step 5). BaseMainThreadEntry(entry, argc, argv
 src/app/main.c             # Single TU entrypoint (step 9, 2026-08-21). Replaces linux_main.c.
                           #   X11 includes FIRST (lines 1-2) — MANDATORY (Xlib.h field
                           #   `function` collides with keyword macros; see §3). Includes ALL
-                          #   base/draw/os/renderer .c files. Frame loop is Ryan's shape:
+                          #   base/draw/os/renderer .c files + generated os_gfx.meta.c.
+                          #   Frame loop is Ryan's shape:
                           #   OS_GetEvents → poll OS_ClientRectFromWindow → R_WindowStart
                           #   (every frame, resize detection is inside the impl) →
                           #   R_BeginFrame → D_BeginFrame → D_BucketMake → D_BucketScope { app }
@@ -278,12 +284,17 @@ src/app/main.c             # Single TU entrypoint (step 9, 2026-08-21). Replaces
 os/os_core.h              # OS_Handle(u64[1]), OS_PageSize, Reserve/Commit/Decommit/Release,
                           #   PresentPixels. mmap-backed (2026-08-23).
 os/os_gfx.h               # DONE (step 7, 2026-08-21). Window/event types: OS_Modifiers (u32
-                          #   bitmask), OS_Key (enum ~80 values), OS_EventKind (6 values),
-                          #   OS_WindowFlags, OS_Event{next,prev,window,kind,modifiers,key,
-                          #   character,position,scroll,path}, OS_EventList. Declarations:
-                          #   OS_InitGfx, OS_WindowOpen, OS_WindowClose, OS_ClientRectFromWindow,
-                          #   OS_GetEvents, OS_MouseFromWindow. Includes os_core.h + base_arena.h
-                          #   + base_math.h + base_string.h.
+                          #   bitmask), OS_Key (GENERATED from os_gfx.mdesk), OS_EventKind
+                          #   (8 values), OS_WindowFlags, OS_Event{next,prev,window,kind,
+                          #   modifiers,key,character,position,scroll,path}, OS_EventList,
+                          #   OS_CursorKind (12 values). Includes os_core.h + base_arena.h
+                          #   + base_math.h + base_string.h + generated/os_gfx.meta.h.
+                          #   OS_Key enum + os_g_key_string_table generated via metadesk.
+os/os_gfx.c               # os_gfx.h + generated/os_gfx.meta.c + OS_StringFromKey()
+                          #   (one-liner: os_g_key_string_table[key]).
+os/os_gfx.mdesk           # @table(name, string) OS_KeyTable (92 rows), @enum OS_Key,
+                          #   @data(String8) @core os_g_key_string_table. Generates
+                          #   os_gfx.meta.h (enum) + os_gfx.meta.c (string table).
 os/os_core_linux.c         # DONE (step 8, 2026-08-21; mmap 2026-08-23). X11 implementations:
                           #   static global X11Window g_x11_window (one window, no arena/free-list).
                           #   Functions: OS_HandleFromPointer, OS_PageSize(sysconf),
@@ -349,6 +360,11 @@ draw/draw_core.c          # d_ctx global; BucketMake = PushStruct only (arena ze
                           #   Push/Pop* bump active_bucket->current_stack_gen (guarded).
                           #   D_Submit = R_WindowSubmit(equip, &bucket->passes) (2-arg).
                           #   Compiled INTO PLATFORM TU ONLY (hot-reload wrinkle).
+tools/metadesk.py         # Python metadesk code generator (~700 lines). Parses .mdesk files,
+                          #   generates .meta.h/.meta.c. Features: @table, @enum, @flags,
+                          #   @struct, @data, @gen, @expand, @embed_string. Expression language:
+                          #   $(a.field), $(=>N) padding, $(a ?? b) ternary, $(a .. b) concat.
+                          #   Run: `python3 tools/metadesk.py` (defaults to src/ folder).
 ```
 
 ### Locked interfaces
@@ -370,6 +386,7 @@ void      OS_WindowClose(OS_Handle handle);
 Rng2F32   OS_ClientRectFromWindow(OS_Handle handle);  // client-relative {0,0,w,h}
 OS_EventList OS_GetEvents(Arena *arena);               // display-scoped, no window handle
 Vec2F32   OS_MouseFromWindow(OS_Handle handle);
+String8   OS_StringFromKey(OS_Key key);                // generated table lookup
 
 // renderer.h — no pixels, no backbuffer
 R_Handle R_WindowEquip(OS_Handle window, i32 width, i32 height);
@@ -451,6 +468,23 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     static inside os_core_linux.c. No arena/free-list needed for one window. Upgrade to
     `LinuxGfxState` with `window_arena` when a second window is needed (Ryan's
     `OS_W32_GfxState` pattern).
+22. **OS split: core vs gfx** (2026-08-21): `os_core.h` = memory/handles/present (backend-
+    agnostic); `os_gfx.h` = windows/events/input (platform-specific). Matches Ryan's
+    `os/core/` vs `os/gfx/` split. os_gfx.h includes os_core.h + base_arena.h + base_math.h
+    + base_string.h.
+23. **Resize = poll, not event** (2026-08-21): no `OS_EventKind_Resize`. App polls
+    `OS_ClientRectFromWindow` each frame and compares to last known size. Ryan's pattern.
+24. **`R_WindowStart` is per-frame, not resize-gated** (2026-08-21): Ryan calls
+    `R_WindowStart` every frame unconditionally. Resize detection lives INSIDE the
+    implementation (D3D11: `render_d3d11.c:782-803`). On normal frames it's a no-op.
+25. **One window = static global** (2026-08-21): `X11Window g_x11_window` is file-scope
+    static inside os_core_linux.c. No arena/free-list needed for one window. Upgrade to
+    `LinuxGfxState` with `window_arena` when a second window is needed (Ryan's
+    `OS_W32_GfxState` pattern).
+26. **Metadesk** (2026-08-29): Python code generator (`tools/metadesk.py`) parses `.mdesk`
+    files → `.meta.h`/`.meta.c`. Run: `python3 tools/metadesk.py` (defaults to `src/`).
+    Generates: `os_gfx.mdesk` → `OS_Key` enum + `os_g_key_string_table`.
+    Next: `draw.mdesk` for stack types (linked-list stacks TBD).
 
 ## 6. Status
 
@@ -522,10 +556,17 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   stb_sprintf (ts_stbsp_* prefix), Str32/Str32From8/Str8From32, PushStr8Copy/
   PushStr8FillByte/PushStr8FV/PushStr8F, DecodeCodepointFromUtf8. Verified: full TU
   `-fsyntax-only -Wall -DBUILD_INTERNAL` clean, zero warnings.
+- **METADESK DONE** (2026-08-29): Python code generator (`tools/metadesk.py`) parses `.mdesk`
+  files and generates `.meta.h`/`.meta.c`. Verified against all 4 reference mdesk files
+  (os_gfx, draw, ui, render_d3d11). Features: @table, @enum, @flags, @struct, @data,
+  @gen, @expand, @embed_string, expression language (`??`, `..`, `=>N` padding).
+  os_gfx.mdesk generated and wired: OS_Key enum + os_g_key_string_table now generated
+  from table; OS_StringFromKey() reads from generated table. Str8LitComp fixed: compound
+  literal syntax `{(u8*)(s), sizeof(s)-1}` for static initializers.
 
 ### Next: Phase 1 — font stubs + D_StyledRun types
 
-Phase 0 done. Phase 1: font stub layer (`src/font/font_core.h/.c` — hardcoded metrics,
+Phase 0 done + metadesk wired for os_gfx. Phase 1: font stub layer (`src/font/font_core.h/.c` — hardcoded metrics,
 zero-dim runs, `F_RasterFlag_*`, `F_DimFromString` stub, `ui_g_mono_font_hash`) + draw
 additions (`D_StyledRun`/`D_StyledRunList`/`D_StyledString*` types, stub helpers,
 `D_ActiveArena()` + no-op `D_StyledRuns2D` in `draw_core.h/.c`).
