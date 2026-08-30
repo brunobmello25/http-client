@@ -13,6 +13,16 @@ global UI_Box ui_g_nil_box = {
 	.child_layout_axis = Axis2_X,
 	.hover_cursor = OS_CursorKind_Null,
 	.opacity = 1.f,
+	.calc_size = {0},
+	.calc_rel_pos = {0},
+	.rect = {0},
+	.hot_t = 0,
+	.active_t = 0,
+	.disabled_t = 0,
+	.background_color = {0},
+	.border_color = {0},
+	.corner_radii = {0},
+	.border_thickness = 0,
 };
 
 per_thread UI_State *ui_state = 0;
@@ -39,19 +49,105 @@ root_function void UI_EndFrame(void) {
 }
 
 root_function void UI_BeginBuild(Arena *arena, Vec2I64 root_dim) {
-	// TODO: setup build arena, init root box
+	ArenaClear(UI_BuildArena());
+	ui_state->root = &ui_g_nil_box;
+	UI_InitStacks(ui_state);
+
+	// root box sized to window
+	UI_PushPrefWidth(UI_Pixels((f32)root_dim.x, 1.0f));
+	UI_PushPrefHeight(UI_Pixels((f32)root_dim.y, 1.0f));
+	UI_PushChildLayoutAxis(Axis2_Y);
+	UI_Box *root = UI_BoxMake(UI_KeyZero(), 0);
+	UI_PushParent(root);
+
+	// default style stacks
+	UI_PushBackgroundColor(V4(0.1f, 0.13f, 0.14f, 0.7f));
+	UI_PushBorderColor(V4(1, 1, 1, 0.3f));
+	UI_PushBorderThickness(1.0f);
+	UI_PushCornerRadius(0.0f);
 }
 
 root_function void UI_EndBuild(void) {
-	// TODO: finalize box tree
+	UI_PopParent();
+	for (Axis2 axis = (Axis2)0; axis < Axis2_COUNT; axis = (Axis2)(axis + 1)) {
+		UI_LayoutRoot(UI_Root(), axis);
+	}
 }
 
 root_function UI_Box *UI_BoxMake(UI_Key key, UI_BoxFlags flags) {
-	// TODO: allocate from table, set key + flags, push onto current parent
-	return &ui_g_nil_box;
+	UI_Box *box = PushStruct(UI_BuildArena(), UI_Box);
+	box->key = key;
+	box->flags = flags | UI_TopFlags();
+	box->pref_size[Axis2_X] = UI_TopPrefWidth();
+	box->pref_size[Axis2_Y] = UI_TopPrefHeight();
+	box->child_layout_axis = UI_TopChildLayoutAxis();
+	box->hover_cursor = UI_TopHoverCursor();
+	box->opacity = UI_TopOpacity();
+
+	// styling from stacks
+	box->background_color = UI_TopBackgroundColor();
+	box->border_color = UI_TopBorderColor();
+	box->corner_radii[Corner_00] = UI_TopCornerRadius00();
+	box->corner_radii[Corner_01] = UI_TopCornerRadius01();
+	box->corner_radii[Corner_10] = UI_TopCornerRadius10();
+	box->corner_radii[Corner_11] = UI_TopCornerRadius11();
+	box->border_thickness = UI_TopBorderThickness();
+
+	UI_Box *parent = UI_TopParent();
+	box->parent = parent;
+	if (!UI_BoxIsNil(parent)) {
+		if (UI_BoxIsNil(parent->first)) {
+			parent->first = box;
+			parent->last = box;
+		} else {
+			parent->last->next = box;
+			box->prev = parent->last;
+			parent->last = box;
+		}
+		parent->child_count += 1;
+	}
+
+	if (UI_BoxIsNil(ui_state->root)) {
+		ui_state->root = box;
+	}
+
+	return box;
 }
 
 root_function b32 UI_BoxIsNil(UI_Box *box) { return box == &ui_g_nil_box; }
+
+root_function UI_Box *UI_Root(void) { return ui_state->root; }
+
+root_function UI_BoxRec UI_BoxRecurseDepthFirst(UI_Box *box, UI_Box *stopper,
+												MemberOffset sib,
+												MemberOffset child) {
+	UI_BoxRec rec = {0};
+	rec.next = &ui_g_nil_box;
+	if (!UI_BoxIsNil(MemberFromOff(box, UI_Box *, child))) {
+		rec.next = MemberFromOff(box, UI_Box *, child);
+		rec.push_count = 1;
+	} else {
+		for (UI_Box *b = box; !UI_BoxIsNil(b) && b != stopper; b = b->parent) {
+			if (!UI_BoxIsNil(MemberFromOff(b, UI_Box *, sib))) {
+				rec.next = MemberFromOff(b, UI_Box *, sib);
+				break;
+			}
+			rec.pop_count += 1;
+		}
+	}
+	return rec;
+}
+
+root_function void UI_BoxEquipStyle(UI_Box *box, Vec4F32 bg_color,
+									Vec4F32 border_color, f32 corner_radius,
+									f32 border_thickness) {
+	box->background_color = bg_color;
+	box->border_color = border_color;
+	box->border_thickness = border_thickness;
+	for (Corner c = Corner_00; c < Corner_COUNT; c++) {
+		box->corner_radii[c] = corner_radius;
+	}
+}
 
 root_function UI_Signal UI_SignalFromBox(UI_Box *box) {
 	// TODO: interaction handling
@@ -96,6 +192,66 @@ root_function void UI_PopPrefSize(Axis2 axis) {
 		break;
 	default:
 		break;
+	}
+}
+
+root_function void UI_LayoutRoot(UI_Box *root, Axis2 axis) {
+	// pass 1: independent sizes (pixels only)
+	for (UI_Box *box = root; !UI_BoxIsNil(box); box = box->next) {
+		if (box->pref_size[axis].kind == UI_SizeKind_Pixels) {
+			box->calc_size.v[axis] = box->pref_size[axis].value;
+		}
+	}
+
+	// pass 2: downward-dependent sizes (post-order: children first)
+	for (UI_Box *child = root->first; !UI_BoxIsNil(child);
+		 child = child->next) {
+		UI_LayoutRoot(child, axis);
+	}
+	if (root->pref_size[axis].kind == UI_SizeKind_ChildrenSum) {
+		f32 value = 0;
+		for (UI_Box *child = root->first; !UI_BoxIsNil(child);
+			 child = child->next) {
+			if (root->child_layout_axis == axis) {
+				// soma o tamanho dos filhos no eixo principal
+				value += child->calc_size.v[axis];
+			} else {
+				// usa o tamanho do maior filho no eixo secundário
+				value = Max(value, child->calc_size.v[axis]);
+			}
+		}
+		root->calc_size.v[axis] = value;
+	} else if (root->pref_size[axis].kind == UI_SizeKind_LargestChild) {
+		f32 value = 0;
+		for (UI_Box *child = root->first; !UI_BoxIsNil(child);
+			 child = child->next) {
+			value = Max(value, child->calc_size.v[axis]);
+		}
+		root->calc_size.v[axis] = value;
+	}
+
+	// pass 3: position children + write rect
+	if (root->child_layout_axis == axis) {
+		f32 p = 0;
+		for (UI_Box *child = root->first; !UI_BoxIsNil(child);
+			 child = child->next) {
+			child->calc_rel_pos.v[axis] = p;
+			p += child->calc_size.v[axis];
+		}
+	} else {
+		for (UI_Box *child = root->first; !UI_BoxIsNil(child);
+			 child = child->next) {
+			child->calc_rel_pos.v[axis] = 0;
+		}
+	}
+
+	// pass 4: write rect for children
+	for (UI_Box *child = root->first; !UI_BoxIsNil(child);
+		 child = child->next) {
+		child->rect.p0.v[axis] =
+			root->rect.p0.v[axis] + child->calc_rel_pos.v[axis];
+		child->rect.p1.v[axis] =
+			child->rect.p0.v[axis] + child->calc_size.v[axis];
 	}
 }
 

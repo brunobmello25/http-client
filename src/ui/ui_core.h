@@ -43,6 +43,13 @@ typedef enum UI_BoxFlag { // TODO: clang-format
 	UI_BoxFlag_AnchorRight = (1 << 5),
 	UI_BoxFlag_AnchorTop = (1 << 6),
 	UI_BoxFlag_AnchorBottom = (1 << 7),
+	UI_BoxFlag_Clip = (1 << 8),
+	UI_BoxFlag_DrawBackground = (1 << 9),
+	UI_BoxFlag_DrawBorder = (1 << 10),
+	UI_BoxFlag_DrawDropShadow = (1 << 11),
+	UI_BoxFlag_DrawHotEffects = (1 << 12),
+	UI_BoxFlag_DrawActiveEffects = (1 << 13),
+	UI_BoxFlag_Disabled = (1 << 14),
 } UI_BoxFlag;
 typedef u32 UI_BoxFlags;
 
@@ -67,6 +74,29 @@ struct UI_Box {
 	Axis2 child_layout_axis;
 	OS_CursorKind hover_cursor;
 	f32 opacity;
+
+	// post layout data
+	Vec2F32 calc_size;
+	Vec2F32 calc_rel_pos;
+	Rng2F32 rect;
+
+	// persistent cross-frame state
+	f32 hot_t;
+	f32 active_t;
+	f32 disabled_t;
+
+	// styling TODO: inline, change to extensions?
+	Vec4F32 background_color;
+	Vec4F32 border_color;
+	f32 corner_radii[Corner_COUNT];
+	f32 border_thickness;
+};
+
+typedef struct UI_BoxRec UI_BoxRec;
+struct UI_BoxRec {
+	UI_Box *next;
+	i32 push_count;
+	i32 pop_count;
 };
 
 typedef enum UI_SignalFlag { // TODO: clang format
@@ -137,6 +167,19 @@ root_function void UI_PushCornerRadius(f32 v);
 root_function void UI_PopCornerRadius(void);
 root_function void UI_PushPrefSize(Axis2 axis, UI_Size v);
 root_function void UI_PopPrefSize(Axis2 axis);
+
+root_function UI_Box *UI_Root(void);
+root_function UI_BoxRec UI_BoxRecurseDepthFirst(UI_Box *box, UI_Box *stopper,
+												MemberOffset sib,
+												MemberOffset child);
+#define UI_BoxRecurseDepthFirstPost(box, stopper)                              \
+	UI_BoxRecurseDepthFirst((box), (stopper), MemberOff(UI_Box, prev),         \
+							MemberOff(UI_Box, last))
+
+root_function void UI_BoxEquipStyle(UI_Box *box, Vec4F32 bg_color,
+									Vec4F32 border_color, f32 corner_radius,
+									f32 border_thickness);
+root_function void UI_LayoutRoot(UI_Box *root, Axis2 axis);
 
 //- defer macros
 

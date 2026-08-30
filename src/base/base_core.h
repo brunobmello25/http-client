@@ -163,15 +163,15 @@ read_only global u32 SignF32 = 0x80000000;
 #define StackPush(f, n) StackPush_N(f, n, next)
 #define StackPop(f) StackPop_NZ(f, next, CheckNull)
 
-#define IntFromPtr(p) (U64)(((U8 *)p) - 0)
+#define IntFromPtr(p) (U64)(((u8 *)p) - 0)
 
 #define Member(type, member_name) ((type *)0)->member_name
 #define OffsetOf(type, member_name) IntFromPtr(&Member(type, member_name))
 #define MemberOff(S, member)                                                   \
 	(MemberOffset) { OffsetOf(S, member) }
-#define MemberFromOff(ptr, type, memoff) (*(type *)((U8 *)ptr + memoff.v))
+#define MemberFromOff(ptr, type, memoff) (*(type *)((u8 *)ptr + memoff.v))
 #define BaseFromMember(type, member_name, ptr)                                 \
-	(type *)((U8 *)(ptr) - OffsetOf(type, member_name))
+	(type *)((u8 *)(ptr) - OffsetOf(type, member_name))
 
 #define EachEnumVal(it, type)                                                  \
 	(type it = (type)0; it < type##_COUNT; it = (type)(it + 1))

@@ -3,3 +3,4 @@
 -DBUILD_INTERNAL
 -Wno-initializer-overrides
 -Wno-unused-function
+-Wno-undefined-internal
