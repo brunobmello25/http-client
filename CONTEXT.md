@@ -5,10 +5,10 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-27. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
-> dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **KEYWORD CONCEPT REMOVED** (2026-08-20): no
-> `function`/`internal_fn`/`root_function`/`inline_function`
-> anywhere — plain extern functions, single TU. Trigger: X11 collision (Xlib.h:178
+> Last updated: 2026-08-30. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
+> dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **KEYWORDS REMOVED** (2026-08-20): `function`/
+> `internal_fn`/`inline_function` gone — plain extern functions, single TU. `root_function`/
+> `global`/`per_thread`/`local_persist` survive. Trigger: X11 collision (Xlib.h:178
 > `int function;` under `#define function static` → parse error; GCC blamed the macro
 > DEFINITION site = red herring). **RESTRUCTURE COMPLETE** (2026-08-21):
 > 10 steps DONE — single TU build (`gcc src/app/main.c -I src -g -Wall -lX11 -lm -o data/app`),
@@ -203,6 +203,18 @@ restructure steps 8-9 split it (see §6).
   open from memory. No FreeType. For Linux: stub first (hardcoded metrics, empty runs),
   FreeType port later. `F_MetricsFromFontSize`/`F_DimFromString`/`F_PushRunFromString` all
   stubbable — UI layout works without real text rendering.
+- **`u128` nested braces** (2026-08-30): `UI_Key` is `u128` (a struct with `.u64[2]`).
+  In designated initializers, struct members need double braces: `.key = {{0}}` not `.key = {0}`.
+  GCC's `-Wmissing-braces` warns on the single-brace form. Applies anywhere a `u128`/`U128`
+  is initialized in a designated initializer.
+- **mdesk `$` vs `&`** (2026-08-30): In mdesk templates, `$()` is an expression — but
+  `&state->field` is plain C (address-of), not a mdesk expression. Line 156 had `$state->`
+  which the parser would try to evaluate as a mdesk expression. Fix: use `&state->` (no `$`).
+- **StackImpl macro `auto_pop`** (2026-08-30): `UI_StackSetNextImpl` sets `auto_pop = 1`
+  (deferred pop — the value is consumed on the next frame). `UI_StackPushImpl` and
+  `UI_StackPopImpl` set `auto_pop = 0` (immediate). `UI_AutoPopStacks` (generated) checks
+  each stack's `auto_pop` flag and pops if set. This is Ryan's mechanism for one-frame
+  delayed stack values (e.g., focus changes that take effect next frame).
 
 ## 4. Current file state
 
@@ -211,8 +223,8 @@ src/
 base/base_core.h          # LOWERCASE types i8..i64/u8..u64/b32/f32/f64 (base_core.h:7-20), Corner,
                           #   Memory*/AlignPow2/Of/Min/Max/Clamp/KB/MB/GB/TB, DeferLoop (user's
                           #   spelling), QueuePush(_NZ)/QueuePushFront (84-94). KEYWORDS: only
-                          #   per_thread (31) — global/function/root_function/internal_fn REMOVED
-                          #   2026-08-20. NO vec types. Guard: BASE_TYPES_H.
+                          #   per_thread/global/root_function — function/internal_fn/inline_function
+                          #   REMOVED 2026-08-20. NO vec types. Guard: BASE_TYPES_H.
                           #   + u128/U128Match/U128Zero, inline_function, AbsoluteValueF32/SignF32,
                           #   i64Min/i64Max, MemberOffset/MemberOff/MemberFromOff/BaseFromMember,
                           #   EachEnumVal, DLLPushBack/DLLRemove(_NPZ)/StackPush/StackPop,
@@ -274,7 +286,8 @@ base/base_project.h/.c    # DONE (step 5). BaseMainThreadEntry(entry, argc, argv
 src/app/main.c             # Single TU entrypoint (step 9, 2026-08-21). Replaces linux_main.c.
                           #   X11 includes FIRST (lines 1-2) — MANDATORY (Xlib.h field
                           #   `function` collides with keyword macros; see §3). Includes ALL
-                          #   base/draw/os/renderer .c files + generated os_gfx.meta.c.
+                          #   base/draw/os/renderer/ui .c files + generated os_gfx.meta.c +
+                          #   generated ui.meta.c.
                           #   Frame loop is Ryan's shape:
                           #   OS_GetEvents → poll OS_ClientRectFromWindow → R_WindowStart
                           #   (every frame, resize detection is inside the impl) →
@@ -360,11 +373,46 @@ draw/draw_core.c          # d_ctx global; BucketMake = PushStruct only (arena ze
                           #   Push/Pop* bump active_bucket->current_stack_gen (guarded).
                           #   D_Submit = R_WindowSubmit(equip, &bucket->passes) (2-arg).
                           #   Compiled INTO PLATFORM TU ONLY (hot-reload wrinkle).
+ui/ui.mdesk              # Copied from root_basic/code/ui/ui.mdesk with minimal changes.
+                          #   UI_IconTable (49 rows) + UI_StackTable (28 rows).
+                          #   11 generators: @enum UI_IconKind, @data ui_g_icon_kind_string_table,
+                          #   @gen(structs) node types, @gen UI_DeclStackNils/UI_InitStackNils,
+                          #   @gen UI_DeclStacks/UI_InitStacks, @gen UI_AutoPopStacks,
+                          #   @gen function decls, @gen @c defer helpers (#if 0),
+                          #   @gen(functions) @c 112 stack function bodies.
+                          #   Line 156 review catch: `&state->` not `$state->` (address-of nil top).
+ui/ui_core.h             # Hand-written types → #include "generated/ui.meta.h" → UI_State.
+                          #   Types: UI_Key(u128), UI_FocusKind, UI_SizeKind/UI_Size,
+                          #   UI_TextAlignment, UI_BoxFlag/UI_BoxFlags, UI_SignalFlag/UI_SignalFlags,
+                          #   UI_Signal. Minimal UI_Box (14 fields: tree links, key, flags,
+                          #   pref_size[2], child_layout_axis, hover_cursor, opacity).
+                          #   NO extension pointers yet (deferred until needed).
+                          #   UI_BoxSlot, UI_State (embeds UI_DeclStackNils + UI_DeclStacks).
+                          #   #include "generated/ui.meta.h" BEFORE UI_State.
+                          #   Defer macros for all 28 stacks. UI_Pixels helper macro.
+                          #   Includes: base_core, base_math, base_arena, draw_core, os_gfx, font_core.
+ui/ui_core.c             # global ui_g_nil_box (self-referencing), per_thread ui_state.
+                          #   UI_KeyZero/KeyMatch, UI_BuildArena/PushArena,
+                          #   UI_BeginFrame/EndFrame/BeginBuild/EndBuild (stubs).
+                          #   UI_BoxMake (stub → &ui_g_nil_box), UI_BoxIsNil.
+                          #   UI_PushCornerRadius/PopCornerRadius (4-corner convenience).
+                          #   UI_PushPrefSize/PopPrefSize (axis-switch convenience).
+                          #   StackImpl macros: StackTopImpl, StackPushImpl, StackPopImpl,
+                          #   StackSetNextImpl (ports of Ryan ui_core.c:1986-2017).
+                          #   #include "generated/ui.meta.c" at end.
+                          #   Review catch: .key = {{0}} needed double braces (u128 = struct).
+ui/generated/ui.meta.h   # GENERATED from ui.mdesk. Node types (28), UI_DeclStackNils,
+                          #   UI_InitStackNils, UI_DeclStacks, UI_InitStacks, UI_AutoPopStacks,
+                          #   112 function prototypes, UI_IconKind enum, ui_g_icon_kind_string_table.
+ui/generated/ui.meta.c   # GENERATED from ui.mdesk. 112 stack function bodies (Top/Push/Pop/
+                          #   SetNext × 28 stacks), icon string table data.
 tools/metadesk.py         # Python metadesk code generator (~700 lines). Parses .mdesk files,
                           #   generates .meta.h/.meta.c. Features: @table, @enum, @flags,
                           #   @struct, @data, @gen, @expand, @embed_string. Expression language:
                           #   $(a.field), $(=>N) padding, $(a ?? b) ternary, $(a .. b) concat.
                           #   Run: `python3 tools/metadesk.py` (defaults to src/ folder).
+                          #   Generates: os_gfx.mdesk → OS_Key enum + os_g_key_string_table.
+                          #   Generates: ui.mdesk → UI_IconKind enum + 112 stack functions.
 ```
 
 ### Locked interfaces
@@ -439,11 +487,11 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     probe rewind — it's what makes the (b) grow-in-place path read as one line instead of
     ArenaOffset/ArenaPopTo bookkeeping. R_PassListPush must return the LINKED pass (`&node->v`),
     never a standalone copy (draw.c:295-305 D_PassFromBucket relies on identity).
-14. **NO static-function keywords** (2026-08-20, user decision): `function`/`internal_fn`/
-    `root_function`/`inline_function` don't exist — plain extern linkage everywhere.
-    `global` (= `static`) was added back (2026-08-21). Single TU → duplicate names are loud
-    compile errors; -Wall can't flag unused externs. `per_thread` (= `__thread`) and
-    `local_persist` (= `static`) also survive.
+14. **Static-function keywords** (2026-08-20, user decision): `function`/`internal_fn`/
+    `inline_function` don't exist — plain extern linkage everywhere. `root_function`
+    (= `static`), `global` (= `static`), `per_thread` (= `__thread`), and `local_persist`
+    (= `static`) all survive. Single TU → duplicate names are loud compile errors; -Wall
+    can't flag unused externs.
 15. **System headers FIRST** in any TU (X11 before project headers) — Xlib.h uses `function`
     as a struct field; any keyword macro expanding there = parse error (GCC blames the macro
     definition site — see §3).
@@ -453,8 +501,9 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     either way. Wired as of step 4 (base_command_line.c is their first caller).
 17. **`global` keyword** (2026-08-21): `#define global static` exists in base_core.h:32.
     Used for file-scope state (e.g. `global X11Window g_x11_window` in os_core_linux.c).
-    The keyword is NOT dead — only `function`/`internal_fn`/`root_function`/`inline_function`
-    were removed. `per_thread`, `local_persist`, and `global` all survive.
+    `root_function` (= `static`) also exists. The keywords `function`/`internal_fn`/
+    `inline_function` remain removed. `per_thread`, `local_persist`, `global`, and
+    `root_function` all survive.
 18. **OS split: core vs gfx** (2026-08-21): `os_core.h` = memory/handles/present (backend-
     agnostic); `os_gfx.h` = windows/events/input (platform-specific). Matches Ryan's
     `os/core/` vs `os/gfx/` split. os_gfx.h includes os_core.h + base_arena.h + base_math.h
@@ -485,6 +534,14 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
     files → `.meta.h`/`.meta.c`. Run: `python3 tools/metadesk.py` (defaults to `src/`).
     Generates: `os_gfx.mdesk` → `OS_Key` enum + `os_g_key_string_table`.
     Next: `draw.mdesk` for stack types (linked-list stacks TBD).
+27. **Minimal UI_Box** (2026-08-30): 14 fields only — tree links, key, flags, pref_size[2],
+    child_layout_axis, hover_cursor, opacity. Extension pointers (`ext_text`, `ext_rect_style`,
+    `ext_bucket`, `ext_custom_draw`) deferred until text/draw layers need them. Struct grows
+    additively — no ABI concerns in single TU.
+28. **`root_function` added back** (2026-08-30): `#define root_function static` exists in
+    base_core.h. Used throughout ui_core.c and generated function bodies. Different from
+    `function` (removed) — `root_function` = explicit internal linkage, `function` = was
+    implicit no-mangle in Ryan's C++ build.
 
 ## 6. Status
 
@@ -564,16 +621,22 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   from table; OS_StringFromKey() reads from generated table. Str8LitComp fixed: compound
   literal syntax `{(u8*)(s), sizeof(s)-1}` for static initializers.
 
-### Next: Phase 1 — font stubs + D_StyledRun types
+- **PHASE 4+5 DONE** (2026-08-30): Stack system + minimal UI_Box. `ui.mdesk` adapted from
+  Ryan's reference (28 stacks, 112 generated functions). `ui_core.h`: hand-written types
+  (UI_Key, UI_Box 14 fields, UI_Size, UI_FocusKind, UI_BoxFlags, UI_Signal) → generated
+  include → UI_State with embedded stacks → defer macros. `ui_core.c`: self-referencing nil
+  box, StackImpl macros (Top/Push/Pop/SetNext), composition helpers (CornerRadius, PrefSize).
+  Review catches: (1) mdesk line 156 `$state→` → `&state→` (address-of, not expression);
+  (2) switch fallthrough in PushPrefSize/PopPrefSize (dead PrefHeight in Axis2_X case);
+  (3) `.key = {{0}}` double braces for u128 struct initializer. Extension pointers deferred
+  until text/draw layers need them. `ui_g_mono_font_hash` referenced directly (no EmbedFile
+  yet — see §7 TODO). Build: clean except pre-existing `sym` warning.
 
-Phase 0 done + metadesk wired for os_gfx. Phase 1: font stub layer (`src/font/font_core.h/.c` — hardcoded metrics,
-zero-dim runs, `F_RasterFlag_*`, `F_DimFromString` stub, `ui_g_mono_font_hash`) + draw
-additions (`D_StyledRun`/`D_StyledRunList`/`D_StyledString*` types, stub helpers,
-`D_ActiveArena()` + no-op `D_StyledRuns2D` in `draw_core.h/.c`).
+### Next: Phase 6 — ui_draw
 
-Then: Phase 2 (draw_core tweaks — D_Rect2D return inst*, clip renames), Phase 3 (OS
-additions — OS_HandleMatch, OS_CursorKind, OS_DPIFromWindow), Phase 4 (generated
-ui.meta.h/.c), Phase 5 (ui_core), Phase 6 (ui_draw), Phase 7 (wire-up + proof).
+Phase 4+5 done (stack system compiles + links). Phase 6: `ui_draw.h/.c` — `UI_Drawing`
+function that walks the box tree and pushes `D_Rect2D` calls, connecting the UI layer to
+the draw layer. Then: Phase 7 (wire-up + proof).
 
 Then: GPU backend behind the same `renderer.h`; real `os/` layer (window/events/input/
 memory/present) — arena upgrades (chaining, `OS_Release`/`ArenaRelease`, `_Thread_local`
@@ -590,6 +653,7 @@ scratch arenas).
 - `(transform)` D_PushTransform/Top deferred — rect→quad needs rasterizer work
 - `(study)` software_renderer.c:135-137 "estudar melhor essa etapa de rasterization"
 - `ditch libc` (err.h/stdio.h/stdlib.h/string.h deps in base/linux)
+- `(embed_file)` understand Ryan's `EmbedFile` metagen for font TTF embedding (ui.meta.c byte arrays)
 - cosmetic: `commited` → `committed` in struct Arena
 - notes.txt: X11 entrypoint / opaque-handles question, root-window-vs-one-window, ref video
 
