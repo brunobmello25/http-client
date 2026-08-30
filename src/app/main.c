@@ -13,6 +13,7 @@
 #include "../os/os_core_linux.c"
 #include "../os/os_gfx.c"
 #include "../renderer/software_renderer.c"
+#include "../ui/ui_core.c"
 
 #ifdef BUILD_INTERNAL
 #include <dlfcn.h>	  // TODO: remove this dependency
@@ -21,7 +22,8 @@
 #endif
 
 // FIXME: temporarily moved this here to make it easier to test stuff
-root_function void app_update_and_render(D_Bucket *bucket, i32 width, i32 height) {
+root_function void app_update_and_render(D_Bucket *bucket, i32 width,
+										 i32 height) {
 	// Rect 0: full-screen background (the renderer clears, but let's color it)
 	D_Rect2D(R2F32P(0, 0, width, height),
 			 .color = V4F32(0.08f, 0.08f, 0.10f, 1.0f), .radius = 0.0f,
