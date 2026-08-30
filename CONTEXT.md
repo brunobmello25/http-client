@@ -5,7 +5,7 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-30. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
+> Last updated: 2026-08-31. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
 > dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **KEYWORDS REMOVED** (2026-08-20): `function`/
 > `internal_fn`/`inline_function` gone — plain extern functions, single TU. `root_function`/
 > `global`/`per_thread`/`local_persist` survive. Trigger: X11 collision (Xlib.h:178
@@ -207,9 +207,6 @@ restructure steps 8-9 split it (see §6).
   In designated initializers, struct members need double braces: `.key = {{0}}` not `.key = {0}`.
   GCC's `-Wmissing-braces` warns on the single-brace form. Applies anywhere a `u128`/`U128`
   is initialized in a designated initializer.
-- **mdesk `$` vs `&`** (2026-08-30): In mdesk templates, `$()` is an expression — but
-  `&state->field` is plain C (address-of), not a mdesk expression. Line 156 had `$state->`
-  which the parser would try to evaluate as a mdesk expression. Fix: use `&state->` (no `$`).
 - **StackImpl macro `auto_pop`** (2026-08-30): `UI_StackSetNextImpl` sets `auto_pop = 1`
   (deferred pop — the value is consumed on the next frame). `UI_StackPushImpl` and
   `UI_StackPopImpl` set `auto_pop = 0` (immediate). `UI_AutoPopStacks` (generated) checks
@@ -391,10 +388,17 @@ ui/ui_core.h             # Hand-written types → #include "generated/ui.meta.h"
                           #   #include "generated/ui.meta.h" BEFORE UI_State.
                           #   Defer macros for all 28 stacks. UI_Pixels helper macro.
                           #   Includes: base_core, base_math, base_arena, draw_core, os_gfx, font_core.
+ui/ui_draw.h             # Single declaration: UI_Draw(void). Includes ui_core.h.
+ui/ui_draw.c             # UI_Draw — depth-first post-order walk, pushes D_Rect2D per box.
+                          #   Sections: push opacity, drop shadow, background + hot/active
+                          #   effects, border + hot border, clip push, pop clips/disabled/
+                          #   opacity. No text/cursor/focus/bucket/custom yet.
+                          #   Deviation: Rng2F32Intersect (our name) vs Ryan's Intersection2F32.
 ui/ui_core.c             # global ui_g_nil_box (self-referencing), per_thread ui_state.
                           #   UI_KeyZero/KeyMatch, UI_BuildArena/PushArena,
-                          #   UI_BeginFrame/EndFrame/BeginBuild/EndBuild (stubs).
-                          #   UI_BoxMake (stub → &ui_g_nil_box), UI_BoxIsNil.
+                          #   UI_BeginFrame/EndFrame/BeginBuild/EndBuild.
+                          #   UI_BoxMake (allocate + read stacks + tree push), UI_BoxIsNil,
+                          #   UI_Root, UI_BoxRecurseDepthFirst, UI_BoxEquipStyle, UI_LayoutRoot.
                           #   UI_PushCornerRadius/PopCornerRadius (4-corner convenience).
                           #   UI_PushPrefSize/PopPrefSize (axis-switch convenience).
                           #   StackImpl macros: StackTopImpl, StackPushImpl, StackPopImpl,
@@ -632,11 +636,28 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   until text/draw layers need them. `ui_g_mono_font_hash` referenced directly (no EmbedFile
   yet — see §7 TODO). Build: clean except pre-existing `sym` warning.
 
-### Next: Phase 6 — ui_draw
+### Next: Phase 6 — ui_draw (IN PROGRESS)
 
-Phase 4+5 done (stack system compiles + links). Phase 6: `ui_draw.h/.c` — `UI_Drawing`
-function that walks the box tree and pushes `D_Rect2D` calls, connecting the UI layer to
-the draw layer. Then: Phase 7 (wire-up + proof).
+Phase 4+5 done (stack system compiles + links). Phase 6: ultra-minimal layout + draw.
+
+- **6a DONE**: UI_BoxFlags expanded (7 new flags: Clip/DrawBackground/DrawBorder/
+  DrawDropShadow/DrawHotEffects/DrawActiveEffects/Disabled). UI_Box expanded (14→24 fields:
+  calc_size, calc_rel_pos, rect, hot_t, active_t, disabled_t, background_color,
+  border_color, corner_radii[4], border_thickness). UI_BoxRec struct added.
+  Declarations: UI_Root, UI_BoxRecurseDepthFirst(+Post macro), UI_BoxEquipStyle,
+  UI_LayoutRoot.
+- **6b DONE**: UI_Root (accessor), UI_BoxRecurseDepthFirst (Ryan port with MemberFromOff),
+  UI_BoxMake (allocate + read stacks + tree push), UI_BoxEquipStyle, UI_BeginBuild
+  (create root + push default style stacks), UI_EndBuild (pop parent + run layout).
+- **6c DONE**: UI_LayoutRoot — recursive, 3-pass: (1) Pixels→calc_size, (2) post-order
+  ChildrenSum/LargestChild, (3) sequential pack + rect write. Deviation from Ryan:
+  recursive (not iterative) traversal; only handles Pixels, ChildrenSum, LargestChild
+  (no Pct, no overflow, no strictness).
+- **6d IN PROGRESS**: ui_draw.h + ui_draw.c. User stopped at hot effects section (line 41).
+  Remaining: hot effects (4-rect overlay), active effects (4-rect overlay), border +
+  hot border, clip push, pop clips/disabled/opacity. Deferred: text, cursor, focus,
+  custom bucket, custom draw callback.
+- **6e PENDING**: Wire into main.c frame loop + proof test.
 
 Then: GPU backend behind the same `renderer.h`; real `os/` layer (window/events/input/
 memory/present) — arena upgrades (chaining, `OS_Release`/`ArenaRelease`, `_Thread_local`
@@ -685,6 +706,18 @@ scratch arenas).
   symbols; includes become mandatory when the frame loop calls the renderer API.
 - **Does `void *pixels` lock us to software?** Yes — banned from renderer.h; renderer owns its
   framebuffer, present is backend-internal.
+- **Why Pad2F32(box->rect, 1) on background?** Shrinks the rect by 1px on each side so the
+  background doesn't overlap the border. The border is drawn on the padded edge; the background
+  sits inside. Without the pad, the border's inner half would be covered by the background fill.
+- **What does the drop shadow do?** Shifts the rect down-right by `shift` pixels, then pads it
+  outward by `shift*2` — so it grows by `shift` on all sides, centered on the shifted position.
+  The result: a blurred black rect behind the box, offset to the bottom-right, creating a
+  simulated shadow. `softness = 6` makes the SDF rasterizer blur the edges.
+- **What are hot/active effects?** Four overlay rects drawn on top of the background with
+  per-corner alpha gradients. Hot = mouse hovering (white brightening on top-left, darkening
+  on bottom-right). Active = mouse pressed (dark overlay, thicker edges). Each uses
+  `background_color.a` to scale the effect intensity. The `active_destroyer_f` term suppresses
+  hot effects while active (to avoid double-brightening).
 - **Why did `#define function static` fail with "expected identifier or '(' before 'static'"
   at base_core.h:33:18 when the include chain looked fine?** Xlib.h:178 `int function;`
   (XGCValues) expanded to `int static;`. GCC reports macro-expansion parse errors at the macro
