@@ -5,8 +5,8 @@
 > Digital Grove (root_basic/, vendored as reference). Pipeline: software renderer now →
 > define OS/platform abstraction → GPU backend behind the same render API.
 >
-> Last updated: 2026-08-31. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
-> dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **KEYWORDS REMOVED** (2026-08-20): `function`/
+> Last updated: 2026-09-09. D.2 COMPLETE (contract c590352, helpers adc6a6c, finish
+> dbb7262/d7e7a4a/ce6d9d4; details §4/§6). **PHASE 6 COMPLETE** (ui_draw + main wiring + UI state mgmt). **KEYWORDS REMOVED** (2026-08-20): `function`/
 > `internal_fn`/`inline_function` gone — plain extern functions, single TU. `root_function`/
 > `global`/`per_thread`/`local_persist` survive. Trigger: X11 collision (Xlib.h:178
 > `int function;` under `#define function static` → parse error; GCC blamed the macro
@@ -635,8 +635,24 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   (3) `.key = {{0}}` double braces for u128 struct initializer. Extension pointers deferred
   until text/draw layers need them. `ui_g_mono_font_hash` referenced directly (no EmbedFile
   yet — see §7 TODO). Build: clean except pre-existing `sym` warning.
+- **UI STATE MGMT DONE** (2026-09-09): UI state allocation + per-thread selection + cleanup.
+  `UI_StateAlloc`/`UI_SelectState`/`UI_StateRelease`/`UI_SelectedState` implemented.
+  `UI_State` struct with `build_gen`, `frame_arenas[2]`, `build_arenas[2]`, `arena`.
+  Lazy init in `UI_BeginFrame` (first call allocates 4 arenas @ 64GB reserve / 1MB commit each).
+  Build arena cycling via `build_gen % 2`. `UI_PushArena` returns `frame_arenas` (fix: was `build_arenas`).
+  `UI_KeyFromString` (djb2 hash) implemented for string→key conversion.
+  Nil box self-pointers uncommented (global `ui_g_nil_box` self-referencing).
+  `UI_StateRelease(UI_SelectedState())` called in main.c teardown.
+- **PHASE 6 COMPLETE** (2026-09-09): ui_draw + main wiring + UI state mgmt.
+  `ui_draw.c`: post-order walk with push_count/pop_count clip/transparency stacking.
+  Draws: drop shadow, background (padded), hot/active effects (simplified), border (padded),
+  clip with parent intersection. Leaf-only cleanup.
+  `main.c`: test UI tree (panel + button) with flags: DrawBackground, DrawBorder,
+  DrawHotEffects, DrawActiveEffects, Clip, Clickable, Hoverable.
+  Frame loop: OS_GetEvents → UI_BeginFrame → UI_BeginBuild → UI_EndBuild → UI_Draw → UI_EndFrame
+  inside D_BucketScope.
 
-### Next: Phase 6 — ui_draw (IN PROGRESS)
+### Next: Phase 7 — Event Handling
 
 Phase 4+5 done (stack system compiles + links). Phase 6: ultra-minimal layout + draw.
 
@@ -653,11 +669,12 @@ Phase 4+5 done (stack system compiles + links). Phase 6: ultra-minimal layout + 
   ChildrenSum/LargestChild, (3) sequential pack + rect write. Deviation from Ryan:
   recursive (not iterative) traversal; only handles Pixels, ChildrenSum, LargestChild
   (no Pct, no overflow, no strictness).
-- **6d IN PROGRESS**: ui_draw.h + ui_draw.c. User stopped at hot effects section (line 41).
-  Remaining: hot effects (4-rect overlay), active effects (4-rect overlay), border +
-  hot border, clip push, pop clips/disabled/opacity. Deferred: text, cursor, focus,
-  custom bucket, custom draw callback.
-- **6e PENDING**: Wire into main.c frame loop + proof test.
+- **6d DONE**: ui_draw.h + ui_draw.c — depth-first post-order walk with push/pop via
+  traversal's push_count/pop_count. Draws: drop shadow, background (padded), hot/active
+  effects (simplified single-rect overlays), border (padded), clip stack with parent
+  intersection. Cleanup at leaf nodes only.
+- **6e DONE**: Wired into main.c frame loop with test UI tree (panel + button).
+  UI_BeginFrame/BeginBuild/EndBuild/Draw/EndFrame integrated into D_BucketScope.
 
 Then: GPU backend behind the same `renderer.h`; real `os/` layer (window/events/input/
 memory/present) — arena upgrades (chaining, `OS_Release`/`ArenaRelease`, `_Thread_local`
