@@ -1,4 +1,5 @@
 #include "ui_core.h"
+#include "generated/ui.meta.h"
 
 global UI_Box ui_g_nil_box = {
 	.first = &ui_g_nil_box,
@@ -7,9 +8,9 @@ global UI_Box ui_g_nil_box = {
 	.prev = &ui_g_nil_box,
 	.parent = &ui_g_nil_box,
 	.child_count = 0,
-	.key = {{0}},
+	.key = {0},
 	.flags = 0,
-	.pref_size = {{0, 0}},
+	.pref_size = {0},
 	.child_layout_axis = Axis2_X,
 	.hover_cursor = OS_CursorKind_Null,
 	.opacity = 1.f,
@@ -19,9 +20,9 @@ global UI_Box ui_g_nil_box = {
 	.hot_t = 0,
 	.active_t = 0,
 	.disabled_t = 0,
-	.background_color = {0},
-	.border_color = {0},
-	.corner_radii = {0},
+	.background_color = {{0}},
+	.border_color = {{0}},
+	.corner_radii = {0, 0, 0, 0},
 	.border_thickness = 0,
 };
 
@@ -36,12 +37,34 @@ root_function b32 UI_KeyMatch(UI_Key a, UI_Key b) {
 	return a.u64[0] == b.u64[0];
 }
 
-root_function Arena *UI_BuildArena(void) { return ui_state->build_arenas[0]; }
+root_function UI_Key UI_KeyFromString(String8 string) {
+	UI_Key key = {0};
+	if (string.size != 0) {
+		u64 hash = 5381; // djb2 hash
+		for (u64 i = 0; i < string.size; i += 1) {
+			hash = ((hash << 5) + hash) + string.str[i];
+		}
+		key.u64[0] = hash;
+	}
+	return key;
+}
 
-root_function Arena *UI_PushArena(void) { return ui_state->build_arenas[0]; }
+root_function Arena *UI_BuildArena(void) {
+	return ui_state->build_arenas[ui_state->build_gen % 2];
+}
+
+root_function Arena *UI_PushArena(void) {
+	return ui_state->frame_arenas[ui_state->build_gen % 2];
+}
 
 root_function void UI_BeginFrame(Vec2I64 root_dim) {
-	// TODO: swap arenas, reset frame state
+	local_persist b32 initialized = 0;
+	if (!initialized) {
+		UI_State *state = UI_StateAlloc();
+		UI_SelectState(state);
+		initialized = 1;
+	}
+	ui_state->build_gen += 1;
 }
 
 root_function void UI_EndFrame(void) {
@@ -50,6 +73,7 @@ root_function void UI_EndFrame(void) {
 
 root_function void UI_BeginBuild(Arena *arena, Vec2I64 root_dim) {
 	ArenaClear(UI_BuildArena());
+
 	ui_state->root = &ui_g_nil_box;
 	UI_InitStacks(ui_state);
 
@@ -253,6 +277,34 @@ root_function void UI_LayoutRoot(UI_Box *root, Axis2 axis) {
 		child->rect.p1.v[axis] =
 			child->rect.p0.v[axis] + child->calc_size.v[axis];
 	}
+}
+
+root_function UI_State *UI_StateAlloc(void) {
+	Arena *arena = ArenaAlloc(GB(64), MB(1));
+	UI_State *state = PushStruct(arena, UI_State);
+	state->arena = arena;
+
+	state->frame_arenas[0] = ArenaAlloc(GB(64), MB(1));
+	state->frame_arenas[1] = ArenaAlloc(GB(64), MB(1));
+	state->build_arenas[0] = ArenaAlloc(GB(64), MB(1));
+	state->build_arenas[1] = ArenaAlloc(GB(64), MB(1));
+
+	UI_InitStackNils(state);
+	state->build_gen = 0;
+	return state;
+}
+
+root_function UI_State *UI_SelectedState(void) { return ui_state; }
+
+root_function void UI_SelectState(UI_State *state) { ui_state = state; }
+
+root_function void UI_StateRelease(UI_State *state) {
+	ArenaRelease(state->frame_arenas[0]);
+	ArenaRelease(state->frame_arenas[1]);
+	ArenaRelease(state->build_arenas[0]);
+	ArenaRelease(state->build_arenas[1]);
+
+	ArenaRelease(state->arena);
 }
 
 //- stack implementation macros

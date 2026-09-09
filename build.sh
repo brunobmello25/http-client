@@ -16,6 +16,7 @@ gcc $(realpath ../src/app/main.c) \
 	-DBUILD_INTERNAL \
 	-Wno-initializer-overrides \
 	-Wno-unused-function \
+	-Wno-missing-braces \
 	-lX11 \
 	-lm \
 	-o app

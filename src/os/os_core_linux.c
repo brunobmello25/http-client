@@ -145,7 +145,7 @@ root_function GC x11_create_gc(Display *display, int screen, int root) {
 }
 
 root_function OS_Handle OS_WindowOpen(OS_WindowFlags flags, Vec2I64 size,
-									 String8 title) {
+									  String8 title) {
 	// TODO: handle remaining error cases here
 
 	Display *display = XOpenDisplay(NULL);
@@ -219,6 +219,7 @@ root_function OS_EventList OS_GetEvents(Arena *arena) {
 
 			// FIXME: add the actual key pressed here
 			KeySym sym = XLookupKeysym(&event.xkey, 0);
+			(void)sym;
 
 			OS_Event *os_event = PushStruct(arena, OS_Event);
 			os_event->kind = OS_EventKind_Press;
@@ -288,7 +289,9 @@ root_function Rng2F32 OS_ClientRectFromWindow(OS_Handle handle) {
 	return result;
 }
 
-root_function b32 OS_HandleMatch(OS_Handle a, OS_Handle b) { return a.u64[0] == b.u64[0]; }
+root_function b32 OS_HandleMatch(OS_Handle a, OS_Handle b) {
+	return a.u64[0] == b.u64[0];
+}
 
 root_function void OS_SetCursor(OS_CursorKind kind) {
 	X11Window *window = (X11Window *)(&g_x11_window);

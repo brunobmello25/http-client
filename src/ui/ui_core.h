@@ -121,7 +121,6 @@ typedef struct UI_Signal {
 
 #define UI_Pixels(v, n) ((UI_Size){UI_SizeKind_Pixels, (v), (n)})
 
-#include "../font/font_core.h"
 #include "generated/ui.meta.h"
 
 typedef struct UI_BoxSlot {
@@ -133,6 +132,8 @@ typedef struct UI_BoxSlot {
 typedef struct UI_State {
 	Arena *frame_arenas[2];
 	Arena *build_arenas[2];
+	Arena *arena;
+	u64 build_gen;
 	UI_Box *root;
 	UI_BoxSlot hot;
 	UI_BoxSlot active;
@@ -148,6 +149,7 @@ global UI_Box ui_g_nil_box;
 
 root_function UI_Key UI_KeyZero(void);
 root_function b32 UI_KeyMatch(UI_Key a, UI_Key b);
+root_function UI_Key UI_KeyFromString(String8 str);
 
 root_function Arena *UI_BuildArena(void);
 root_function Arena *UI_PushArena(void);
@@ -180,6 +182,11 @@ root_function void UI_BoxEquipStyle(UI_Box *box, Vec4F32 bg_color,
 									Vec4F32 border_color, f32 corner_radius,
 									f32 border_thickness);
 root_function void UI_LayoutRoot(UI_Box *root, Axis2 axis);
+
+root_function UI_State *UI_StateAlloc(void);
+root_function void UI_SelectState(UI_State *state);
+root_function UI_State *UI_SelectedState(void);
+root_function void UI_StateRelease(UI_State *state);
 
 //- defer macros
 
@@ -216,5 +223,7 @@ root_function void UI_LayoutRoot(UI_Box *root, Axis2 axis);
 #define UI_TextAlign(v) DeferLoop(UI_PushTextAlign(v), UI_PopTextAlign())
 #define UI_TextEdgePadding(v)                                                  \
 	DeferLoop(UI_PushTextEdgePadding(v), UI_PopTextEdgePadding())
+#define UI_PrefSize(axis, v)                                                   \
+	DeferLoop(UI_PushPrefSize(axis, v), UI_PopPrefSize(axis))
 
 #endif
