@@ -81,6 +81,7 @@ root_function void UI_BeginBuild(Arena *arena, Vec2I64 root_dim) {
 	UI_PushPrefWidth(UI_Pixels((f32)root_dim.x, 1.0f));
 	UI_PushPrefHeight(UI_Pixels((f32)root_dim.y, 1.0f));
 	UI_PushChildLayoutAxis(Axis2_Y);
+
 	UI_Box *root = UI_BoxMake(UI_KeyZero(), 0);
 	UI_PushParent(root);
 
@@ -100,15 +101,19 @@ root_function void UI_EndBuild(void) {
 
 root_function UI_Box *UI_BoxMake(UI_Key key, UI_BoxFlags flags) {
 	UI_Box *box = PushStruct(UI_BuildArena(), UI_Box);
+
+	box->first = box->last = box->next = box->prev = &ui_g_nil_box;
+	box->child_count = 0;
+
 	box->key = key;
+
+	// preferences from stacks
 	box->flags = flags | UI_TopFlags();
 	box->pref_size[Axis2_X] = UI_TopPrefWidth();
 	box->pref_size[Axis2_Y] = UI_TopPrefHeight();
 	box->child_layout_axis = UI_TopChildLayoutAxis();
 	box->hover_cursor = UI_TopHoverCursor();
 	box->opacity = UI_TopOpacity();
-
-	// styling from stacks
 	box->background_color = UI_TopBackgroundColor();
 	box->border_color = UI_TopBorderColor();
 	box->corner_radii[Corner_00] = UI_TopCornerRadius00();
@@ -118,12 +123,12 @@ root_function UI_Box *UI_BoxMake(UI_Key key, UI_BoxFlags flags) {
 	box->border_thickness = UI_TopBorderThickness();
 
 	UI_Box *parent = UI_TopParent();
-	box->parent = parent;
 	if (!UI_BoxIsNil(parent)) {
 		if (UI_BoxIsNil(parent->first)) {
 			parent->first = box;
 			parent->last = box;
 		} else {
+			box->parent = parent;
 			parent->last->next = box;
 			box->prev = parent->last;
 			parent->last = box;
@@ -131,14 +136,16 @@ root_function UI_Box *UI_BoxMake(UI_Key key, UI_BoxFlags flags) {
 		parent->child_count += 1;
 	}
 
-	if (UI_BoxIsNil(ui_state->root)) {
+	if (UI_BoxIsNil(parent)) {
 		ui_state->root = box;
 	}
 
 	return box;
 }
 
-root_function b32 UI_BoxIsNil(UI_Box *box) { return box == &ui_g_nil_box; }
+root_function b32 UI_BoxIsNil(UI_Box *box) {
+	return box == 0 || box == &ui_g_nil_box;
+}
 
 root_function UI_Box *UI_Root(void) { return ui_state->root; }
 
@@ -221,7 +228,7 @@ root_function void UI_PopPrefSize(Axis2 axis) {
 
 root_function void UI_LayoutRoot(UI_Box *root, Axis2 axis) {
 	// pass 1: independent sizes (pixels only)
-	for (UI_Box *box = root; !UI_BoxIsNil(box); box = box->next) {
+	for (UI_Box *box = root->first; !UI_BoxIsNil(box); box = box->next) {
 		if (box->pref_size[axis].kind == UI_SizeKind_Pixels) {
 			box->calc_size.v[axis] = box->pref_size[axis].value;
 		}
