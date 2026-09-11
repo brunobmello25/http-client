@@ -643,7 +643,7 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   `UI_KeyFromString` (djb2 hash) implemented for string→key conversion.
   Nil box self-pointers uncommented (global `ui_g_nil_box` self-referencing).
   `UI_StateRelease(UI_SelectedState())` called in main.c teardown.
-- **PHASE 6 COMPLETE** (2026-09-09): ui_draw + main wiring + UI state mgmt.
+- **PHASE 6 COMPLETE** (2026-09-09): ui_draw + main wiring + UI state mgmt + layout fixes.
   `ui_draw.c`: post-order walk with push_count/pop_count clip/transparency stacking.
   Draws: drop shadow, background (padded), hot/active effects (simplified), border (padded),
   clip with parent intersection. Leaf-only cleanup.
@@ -651,6 +651,8 @@ void   *R_BatchListPush(Arena *arena, R_BatchList *list, u64 capacity, u64 insta
   DrawHotEffects, DrawActiveEffects, Clip, Clickable, Hoverable.
   Frame loop: OS_GetEvents → UI_BeginFrame → UI_BeginBuild → UI_EndBuild → UI_Draw → UI_EndFrame
   inside D_BucketScope.
+  **Bug fixes (2026-09-11)**: UI_BoxMake nil-sentinel init (first/last/next/prev), UI_BoxIsNil
+  NULL check, UI_LayoutRoot child iteration (root->first), UI_BoxRecurseDepthFirst nil handling.
 
 ### Next: Phase 7 — Event Handling
 
@@ -675,6 +677,7 @@ Phase 4+5 done (stack system compiles + links). Phase 6: ultra-minimal layout + 
   intersection. Cleanup at leaf nodes only.
 - **6e DONE**: Wired into main.c frame loop with test UI tree (panel + button).
   UI_BeginFrame/BeginBuild/EndBuild/Draw/EndFrame integrated into D_BucketScope.
+- **6f DONE**: Layout bug fixes — nil-sentinel init, NULL checks, correct tree iteration.
 
 Then: GPU backend behind the same `renderer.h`; real `os/` layer (window/events/input/
 memory/present) — arena upgrades (chaining, `OS_Release`/`ArenaRelease`, `_Thread_local`
@@ -687,6 +690,7 @@ scratch arenas).
 - `(reserve-first)` R_WindowStart releases OLD pixels before reserving NEW; reserve-first
   is the safer habit
 - ~~`(mmap)` OS_Reserve/Commit/Release → real mmap/munmap~~ DONE (2026-08-23)
+- `(layout)` Implement UI_SizeKind_PercentageOfParent + UI_SizeKind_Fill (Phase 7.1)
 - `(gradient)` per-corner color lerp (uses colors[0] today)
 - `(transform)` D_PushTransform/Top deferred — rect→quad needs rasterizer work
 - `(study)` software_renderer.c:135-137 "estudar melhor essa etapa de rasterization"
