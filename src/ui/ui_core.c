@@ -83,6 +83,7 @@ root_function void UI_BeginBuild(Arena *arena, Vec2I64 root_dim) {
 	UI_PushChildLayoutAxis(Axis2_Y);
 
 	UI_Box *root = UI_BoxMake(UI_KeyZero(), 0);
+	root->rect = R2F32(V2F32(0, 0), V2F32(root_dim.x, root_dim.y));
 	UI_PushParent(root);
 
 	// default style stacks

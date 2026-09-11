@@ -17,6 +17,8 @@
 				   // extern "C" and use it here
 #define root_function static no_name_mangle
 
+#define UNUSED (void)
+
 typedef int8_t i8;
 typedef int16_t i16;
 typedef int32_t i32;

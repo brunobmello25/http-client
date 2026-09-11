@@ -77,7 +77,7 @@ root_function void app_update_and_render(Arena *frame_arena, D_Bucket *bucket,
 							UI_PrefSize(Axis2_X, UI_Pixels(120, 0))
 								UI_PrefSize(Axis2_Y, UI_Pixels(40, 0)) {
 			UI_Box *btn = UI_BoxMake(UI_KeyFromString(Str8Lit("button")), 0);
-			(void)btn;
+			UNUSED btn;
 		}
 	}
 

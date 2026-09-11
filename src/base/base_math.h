@@ -132,6 +132,9 @@ root_function Vec4F32 Vec4F32Add(Vec4F32 a, Vec4F32 b);
 root_function Vec4F32 Vec4F32Scale(Vec4F32 v, f32 s);
 
 root_function Rng2F32 R2F32P(f32 x0, f32 y0, f32 x1, f32 y1);
+
+root_function Rng2F32 R2F32(Vec2F32 min, Vec2F32 max);
+
 root_function Rng2F32 Rng2F32Intersect(Rng2F32 a, Rng2F32 b);
 #define R1U64(min, max) ((Rng1U64){(min), (max)})
 

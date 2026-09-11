@@ -219,7 +219,7 @@ root_function OS_EventList OS_GetEvents(Arena *arena) {
 
 			// FIXME: add the actual key pressed here
 			KeySym sym = XLookupKeysym(&event.xkey, 0);
-			(void)sym;
+			UNUSED sym;
 
 			OS_Event *os_event = PushStruct(arena, OS_Event);
 			os_event->kind = OS_EventKind_Press;
