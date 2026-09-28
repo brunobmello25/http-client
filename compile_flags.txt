@@ -5,3 +5,5 @@
 -Wno-unused-function
 -Wno-undefined-internal
 -I./lib/glfw/include
+-I./lib/clay
+-lOpenGL

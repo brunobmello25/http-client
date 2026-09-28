@@ -32,5 +32,7 @@ gcc $(realpath ./src/httpclient.c) \
 	-Wno-unused-function \
 	-Wno-missing-braces \
 	-I./lib/glfw/include ./lib/glfw/build/src/libglfw3.a \
+	-I./lib/clay \
+	-lOpenGL \
 	-lm \
 	-o data/app
