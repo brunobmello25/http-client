@@ -1,3 +1,5 @@
+#include "glad.h"
+
 #include <GLFW/glfw3.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,6 +49,8 @@ int main(void) {
 
 	glfwSetKeyCallback(window, glfw_key_callback);
 	glfwMakeContextCurrent(window);
+	gladLoadGL();
+	glfwSwapInterval(1);
 
 	u64 clay_memory_size = Clay_MinMemorySize();
 	Clay_Arena arena = Clay_CreateArenaWithCapacityAndMemory(
@@ -56,20 +60,29 @@ int main(void) {
 		arena,
 		(Clay_Dimensions){.width = screen_width, .height = screen_height},
 		(Clay_ErrorHandler){clay_error_handler});
+
 	Gles3_Renderer renderer = {0};
 	Gles3_Initialize(&renderer, 1024);
 
 	f64 previous_time = glfwGetTime();
 	while (!glfwWindowShouldClose(window)) {
+		glfwGetFramebufferSize(window, &screen_width, &screen_height);
+
+		glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+
 		f64 time = glfwGetTime();
 		f32 dt = time - previous_time;
+
+		glViewport(0, 0, screen_width, screen_height);
+
 		Clay_SetLayoutDimensions((Clay_Dimensions){
 			.width = screen_width, .height = screen_height}); // TODO: variable
 
 		Clay_BeginLayout();
 
-		// An example of laying out a UI with a fixed width sidebar and flexible
-		// width main content
+		// An example of laying out a UI with a fixed width sidebar and
+		// flexible width main content
 		CLAY(CLAY_ID("OuterContainer"),
 			 {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
 						 .padding = CLAY_PADDING_ALL(16),

@@ -33,6 +33,7 @@ gcc $(realpath ./src/httpclient.c) \
 	-Wno-missing-braces \
 	-I./lib/glfw/include ./lib/glfw/build/src/libglfw3.a \
 	-I./lib/clay \
+	-I./lib/glad ./lib/glad/glad.c \
 	-lOpenGL \
 	-lm \
 	-o data/app

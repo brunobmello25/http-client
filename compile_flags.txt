@@ -6,4 +6,5 @@
 -Wno-undefined-internal
 -I./lib/glfw/include
 -I./lib/clay
+-I./lib/glad
 -lOpenGL
