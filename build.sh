@@ -1,16 +1,12 @@
 #!/bin/bash
 
-pushd tools
-python ./metadesk.py ../src
-popd
-
 ## -------------------------------------
 ## setup entrypoint folder if not exists
 mkdir -p data
 pushd data
 
 # compile app
-gcc $(realpath ../src/app/main.c) \
+gcc $(realpath ../src/httpclient.c) \
 	-g \
 	-Wall \
 	-DBUILD_INTERNAL \
