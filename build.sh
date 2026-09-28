@@ -1,21 +1,36 @@
 #!/bin/bash
 
 ## -------------------------------------
-## setup entrypoint folder if not exists
+## setup submodules
+## -------------------------------------
+git submodule init
+
+## -------------------------------------
+## build glfw
+## -------------------------------------
+if [ ! -f "lib/glfw/build/src/libglfw3.a" ]; then
+	pushd lib/glfw
+	mkdir -p build
+	cmake -S . -B ./build
+	pushd ./build
+	make
+	popd
+	popd
+fi
+
+## -------------------------------------
+## our build
+## -------------------------------------
 mkdir -p data
-pushd data
 
 # compile app
-gcc $(realpath ../src/httpclient.c) \
+gcc $(realpath ./src/httpclient.c) \
 	-g \
 	-Wall \
 	-DBUILD_INTERNAL \
 	-Wno-initializer-overrides \
 	-Wno-unused-function \
 	-Wno-missing-braces \
-	-lX11 \
+	-I./lib/glfw/include ./lib/glfw/build/src/libglfw3.a \
 	-lm \
-	-o app
-
-popd
-
+	-o data/app
