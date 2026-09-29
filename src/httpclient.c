@@ -63,64 +63,59 @@ int main(void) {
 		arena,
 		(Clay_Dimensions){.width = screen_width, .height = screen_height},
 		(Clay_ErrorHandler){clay_error_handler});
-	Clay_SetMeasureTextFunction(Clay__MeasureText, 0);
 
 	Gles3_Renderer renderer = {0};
 	Gles3_Initialize(&renderer, 1024);
-	Gles3_SetRenderTextFunction(&renderer, Stb_RenderText, 0);
 
 	f64 previous_time = glfwGetTime();
 	while (!glfwWindowShouldClose(window)) {
-		glfwGetFramebufferSize(window, &screen_width, &screen_height);
+		f32 dt = glfwGetTime() - previous_time;
 
-		glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-		glClear(GL_COLOR_BUFFER_BIT);
-
-		f64 time = glfwGetTime();
-		f32 dt = time - previous_time;
-
-		glViewport(0, 0, screen_width, screen_height);
-
-		Clay_SetLayoutDimensions((Clay_Dimensions){
-			.width = screen_width, .height = screen_height}); // TODO: variable
-
-		Clay_BeginLayout();
-
-		// An example of laying out a UI with a fixed width sidebar and
-		// flexible width main content
-		CLAY(CLAY_ID("OuterContainer"),
-			 {.layout = {.sizing = {CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0)},
-						 .padding = CLAY_PADDING_ALL(16),
-						 .childGap = 16},
-			  .backgroundColor = {250, 250, 255, 255}}) {
-			CLAY(CLAY_ID("SideBar"),
-				 {.layout = {.layoutDirection = CLAY_TOP_TO_BOTTOM,
-							 .sizing = {.width = CLAY_SIZING_FIXED(300),
-										.height = CLAY_SIZING_GROW(0)},
-							 .padding = CLAY_PADDING_ALL(16),
-							 .childGap = 16},
-				  .backgroundColor = COLOR_LIGHT}) {
-				CLAY(CLAY_ID("ProfilePictureOuter"),
-					 {.layout = {.sizing = {.width = CLAY_SIZING_GROW(0)},
-								 .padding = CLAY_PADDING_ALL(16),
-								 .childGap = 16,
-								 .childAlignment = {.y = CLAY_ALIGN_Y_CENTER}},
-					  .backgroundColor = COLOR_RED}) {
-
-					CLAY_TEXT(
-						CLAY_STRING("Clay - UI Library"),
-						{.fontSize = 24, .textColor = {255, 255, 255, 255}});
-				}
-
-				CLAY(CLAY_ID("MainContent"),
-					 {.layout = {.sizing = {.width = CLAY_SIZING_GROW(0),
-											.height = CLAY_SIZING_GROW(0)}},
-					  .backgroundColor = COLOR_LIGHT}) {}
-			}
+		{
+			glfwGetFramebufferSize(window, &screen_width, &screen_height);
+			glViewport(0, 0, screen_width, screen_height);
+			glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+			glClear(GL_COLOR_BUFFER_BIT);
+			Clay_SetLayoutDimensions(
+				(Clay_Dimensions){.width = screen_width,
+								  .height = screen_height}); // TODO: variable
 		}
 
-		Clay_RenderCommandArray render_commands = Clay_EndLayout(dt);
-		Gles3_Render(&renderer, render_commands, 0);
+		{
+			Clay_Sizing layout_expand = {
+				.width = CLAY_SIZING_GROW(),
+				.height = CLAY_SIZING_GROW(),
+			};
+
+			Clay_BeginLayout();
+			CLAY(CLAY_ID("OuterContainer"),
+				 {.backgroundColor = {43, 41, 51, 255},
+				  .layout = {.padding = {16, 16, 16, 16},
+							 .layoutDirection = CLAY_TOP_TO_BOTTOM,
+							 .sizing = layout_expand}}) {
+				CLAY(CLAY_ID("HeaderBar"),
+					 {.backgroundColor = {90, 90, 90, 255},
+					  .cornerRadius = CLAY_CORNER_RADIUS(8),
+					  .layout = {.sizing = {
+									 .width = CLAY_SIZING_GROW(),
+									 .height = CLAY_SIZING_FIXED(60),
+								 }}}) {}
+
+				CLAY(CLAY_ID("LowerContent"),
+					 {.layout = {.sizing = layout_expand}}) {
+					CLAY(CLAY_ID("Sidebar"),
+						 {.layout = {.sizing = {
+										 .width = CLAY_SIZING_FIXED(250),
+										 .height = CLAY_SIZING_GROW(),
+									 }}}) {}
+
+					CLAY(CLAY_ID("MainContent"),
+						 {.layout = {.sizing = layout_expand}}) {}
+				}
+			}
+			Clay_RenderCommandArray render_commands = Clay_EndLayout(dt);
+			Gles3_Render(&renderer, render_commands, 0);
+		}
 
 		glfwPollEvents();
 		glfwSwapBuffers(window);
