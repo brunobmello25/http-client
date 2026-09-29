@@ -3,8 +3,8 @@
 -DBUILD_INTERNAL
 -Wno-unused-function
 -Wno-undefined-internal
--I./lib/glfw/include
 -I./lib/clay
--I./lib/glad
--I./lib/stb
+-I./lib/sdl/include
+-I./lib/sdl_ttf/include
+-I./lib/sdl_image/include
 -lOpenGL

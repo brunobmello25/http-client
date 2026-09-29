@@ -36,6 +36,8 @@ typedef double f64;
 #define Assert(expr)
 #endif
 
+#define AlignOf(T) __alignof(T)
+
 #define MemoryZero(ptr, size) memset((ptr), 0, (size))
 
 #endif
