@@ -7,4 +7,5 @@
 -I./lib/glfw/include
 -I./lib/clay
 -I./lib/glad
+-I./lib/stb
 -lOpenGL

@@ -12,6 +12,9 @@
 #define GLSL_VERSION "#version 330 core"
 #define CLAY_RENDERER_GLES3_IMPLEMENTATION
 #include "clay_renderer_gles3.h"
+#define STB_IMAGE_IMPLEMENTATION
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "clay_renderer_gles3_loader_stb.h"
 
 const Clay_Color COLOR_LIGHT = (Clay_Color){224, 215, 210, 255};
 const Clay_Color COLOR_RED = (Clay_Color){168, 66, 28, 255};
@@ -60,9 +63,11 @@ int main(void) {
 		arena,
 		(Clay_Dimensions){.width = screen_width, .height = screen_height},
 		(Clay_ErrorHandler){clay_error_handler});
+	Clay_SetMeasureTextFunction(Clay__MeasureText, 0);
 
 	Gles3_Renderer renderer = {0};
 	Gles3_Initialize(&renderer, 1024);
+	Gles3_SetRenderTextFunction(&renderer, Stb_RenderText, 0);
 
 	f64 previous_time = glfwGetTime();
 	while (!glfwWindowShouldClose(window)) {
@@ -102,9 +107,9 @@ int main(void) {
 								 .childAlignment = {.y = CLAY_ALIGN_Y_CENTER}},
 					  .backgroundColor = COLOR_RED}) {
 
-					/* CLAY_TEXT( */
-					/* 	CLAY_STRING("Clay - UI Library"), */
-					/* 	{.fontSize = 24, .textColor = {255, 255, 255, 255}}); */
+					CLAY_TEXT(
+						CLAY_STRING("Clay - UI Library"),
+						{.fontSize = 24, .textColor = {255, 255, 255, 255}});
 				}
 
 				CLAY(CLAY_ID("MainContent"),

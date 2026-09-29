@@ -34,6 +34,7 @@ gcc $(realpath ./src/httpclient.c) \
 	-I./lib/glfw/include ./lib/glfw/build/src/libglfw3.a \
 	-I./lib/clay \
 	-I./lib/glad ./lib/glad/glad.c \
+	-I./lib/stb \
 	-lOpenGL \
 	-lm \
 	-o data/app
