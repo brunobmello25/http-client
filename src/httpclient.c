@@ -87,30 +87,40 @@ int main(void) {
 				.height = CLAY_SIZING_GROW(),
 			};
 
+			Clay_ElementDeclaration contentBackground = {
+				.backgroundColor = {90, 90, 90, 255},
+				.cornerRadius = CLAY_CORNER_RADIUS(8),
+			};
+
 			Clay_BeginLayout();
 			CLAY(CLAY_ID("OuterContainer"),
 				 {.backgroundColor = {43, 41, 51, 255},
-				  .layout = {.padding = {16, 16, 16, 16},
+				  .layout = {.childGap = 16,
+							 .padding = {16, 16, 16, 16},
 							 .layoutDirection = CLAY_TOP_TO_BOTTOM,
 							 .sizing = layout_expand}}) {
 				CLAY(CLAY_ID("HeaderBar"),
-					 {.backgroundColor = {90, 90, 90, 255},
-					  .cornerRadius = CLAY_CORNER_RADIUS(8),
+					 {.backgroundColor = contentBackground.backgroundColor,
+					  .cornerRadius = contentBackground.cornerRadius,
 					  .layout = {.sizing = {
 									 .width = CLAY_SIZING_GROW(),
 									 .height = CLAY_SIZING_FIXED(60),
 								 }}}) {}
 
 				CLAY(CLAY_ID("LowerContent"),
-					 {.layout = {.sizing = layout_expand}}) {
+					 {.layout = {.childGap = 16, .sizing = layout_expand}}) {
 					CLAY(CLAY_ID("Sidebar"),
-						 {.layout = {.sizing = {
+						 {.backgroundColor = contentBackground.backgroundColor,
+						  .cornerRadius = contentBackground.cornerRadius,
+						  .layout = {.sizing = {
 										 .width = CLAY_SIZING_FIXED(250),
 										 .height = CLAY_SIZING_GROW(),
 									 }}}) {}
 
 					CLAY(CLAY_ID("MainContent"),
-						 {.layout = {.sizing = layout_expand}}) {}
+						 {.backgroundColor = contentBackground.backgroundColor,
+						  .cornerRadius = contentBackground.cornerRadius,
+						  .layout = {.sizing = layout_expand}}) {}
 				}
 			}
 			Clay_RenderCommandArray render_commands = Clay_EndLayout(dt);
