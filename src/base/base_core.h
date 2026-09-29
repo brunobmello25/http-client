@@ -2,6 +2,7 @@
 #define BASE_CORE_H
 
 #include <stdint.h>
+#include <string.h>
 #include <sys/types.h>
 
 typedef uint8_t u8;
@@ -16,5 +17,25 @@ typedef int64_t i64;
 
 typedef float f32;
 typedef double f64;
+
+#define AlignPow2(x, b) (((x) + (b) - 1) & ~((b) - 1))
+
+#define KB(X) ((u64)1024 * (u64)X)
+#define MB(X) ((u64)1024 * (u64)KB(X))
+#define GB(X) ((u64)1024 * (u64)MB(X))
+#define TB(X) ((u64)1024 * (u64)GB(X))
+
+#if BUILD_INTERNAL
+#define Assert(expr)                                                           \
+	do {                                                                       \
+		if (!(expr)) {                                                         \
+			*(volatile int *)0 = 0;                                            \
+		}                                                                      \
+	} while (0)
+#else
+#define Assert(expr)
+#endif
+
+#define MemoryZero(ptr, size) memset((ptr), 0, (size))
 
 #endif

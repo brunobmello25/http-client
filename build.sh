@@ -28,7 +28,6 @@ gcc $(realpath ./src/httpclient.c) \
 	-g \
 	-Wall \
 	-DBUILD_INTERNAL \
-	-Wno-initializer-overrides \
 	-Wno-unused-function \
 	-Wno-missing-braces \
 	-I./lib/glfw/include ./lib/glfw/build/src/libglfw3.a \

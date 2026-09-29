@@ -2,8 +2,8 @@
 
 #include <GLFW/glfw3.h>
 #include <stdio.h>
-#include <stdlib.h>
 
+#include "base/base_arena.h"
 #include "base/base_core.h"
 
 #define CLAY_IMPLEMENTATION
@@ -42,6 +42,8 @@ int main(void) {
 		exit(1);
 	};
 
+	Arena *app_arena = ArenaAlloc(GB(64), KB(512));
+
 	int screen_width = 1200, screen_height = 900;
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
 	glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
@@ -56,11 +58,9 @@ int main(void) {
 	glfwSwapInterval(1);
 
 	u64 clay_memory_size = Clay_MinMemorySize();
-	Clay_Arena arena = Clay_CreateArenaWithCapacityAndMemory(
-		clay_memory_size, malloc(clay_memory_size));
-
 	Clay_Initialize(
-		arena,
+		Clay_CreateArenaWithCapacityAndMemory(
+			clay_memory_size, PushBytes(app_arena, clay_memory_size)),
 		(Clay_Dimensions){.width = screen_width, .height = screen_height},
 		(Clay_ErrorHandler){clay_error_handler});
 
@@ -76,9 +76,8 @@ int main(void) {
 			glViewport(0, 0, screen_width, screen_height);
 			glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
 			glClear(GL_COLOR_BUFFER_BIT);
-			Clay_SetLayoutDimensions(
-				(Clay_Dimensions){.width = screen_width,
-								  .height = screen_height}); // TODO: variable
+			Clay_SetLayoutDimensions((Clay_Dimensions){
+				.width = screen_width, .height = screen_height});
 		}
 
 		{
@@ -136,3 +135,6 @@ int main(void) {
 
 	return 0;
 }
+
+#include "./base/base_arena.c"
+#include "./os/os_core_linux.c"
