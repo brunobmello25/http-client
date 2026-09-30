@@ -24,18 +24,18 @@ fi
 if [ ! -f "./lib/sdl_ttf/build/libSDL3_ttf.a" ]; then
 	pushd ./lib/sdl_ttf
 	mkdir -p build
-	cmake -S . -B build -DSDL3_DIR="${ROOT_DIR}/lib/sdl/build" -DBUILD_SHARED_LIBS=OFF
+	cmake -S . -B build -DSDL3_DIR="${ROOT_DIR}/lib/sdl/build" -DSDLTTF_VENDORED=ON -DSDLTTF_HARFBUZZ=OFF -DBUILD_SHARED_LIBS=OFF
 	cmake --build build
 	popd
 fi
 
-# ## -------------------------------------
-# ## build sdl image
-# ## -------------------------------------
+## -------------------------------------
+## build sdl image
+## -------------------------------------
 if [ ! -f "./lib/sdl_image/build/libSDL3_image.a" ]; then
 	pushd ./lib/sdl_image
 	mkdir -p build
-	cmake -S . -B build -DSDL3_DIR="${ROOT_DIR}/lib/sdl/build" -DSDLTTF_VENDORED=ON -DBUILD_SHARED_LIBS=OFF
+	cmake -S . -B build -DSDL3_DIR="${ROOT_DIR}/lib/sdl/build" -DBUILD_SHARED_LIBS=OFF
 	cmake --build build
 	popd
 fi
@@ -55,6 +55,7 @@ gcc $(realpath ./src/httpclient.c) \
 	-I./lib/clay \
 	-I./lib/sdl/include ./lib/sdl/build/libSDL3.a \
 	-I./lib/sdl_ttf/include ./lib/sdl_ttf/build/libSDL3_ttf.a \
+	./lib/sdl_ttf/build/external/freetype-build/libfreetype.a \
 	-I./lib/sdl_image/include ./lib/sdl_image/build/libSDL3_image.a \
 	-lm \
 	-o data/app
