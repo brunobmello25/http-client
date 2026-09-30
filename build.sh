@@ -1,9 +1,41 @@
 #!/bin/bash
 
+# Timing setup
+declare -A timings
+start_time=$(date +%s.%N)
+
+time_step() {
+    local step_name=$1
+    local end_time=$(date +%s.%N)
+    local duration=$(echo "$end_time - $start_time" | bc)
+    timings["$step_name"]=$duration
+    start_time=$end_time
+}
+
+print_report() {
+    echo ""
+    echo "========================================"
+    echo "         BUILD TIME REPORT"
+    echo "========================================"
+    printf "%-30s %10s\n" "Step" "Time (s)"
+    printf "%-30s %10s\n" "----" "--------"
+    local total=0
+    for step in "Submodules" "SDL" "SDL_ttf" "SDL_image" "App Compile"; do
+        if [[ -n "${timings[$step]}" ]]; then
+            printf "%-30s %10.2f\n" "$step" "${timings[$step]}"
+            total=$(echo "$total + ${timings[$step]}" | bc)
+        fi
+    done
+    printf "%-30s %10s\n" "----" "--------"
+    printf "%-30s %10.2f\n" "TOTAL" "$total"
+    echo "========================================"
+}
+
 ## -------------------------------------
 ## setup submodules
 ## -------------------------------------
 git submodule update --init --recursive
+time_step "Submodules"
 
 ROOT_DIR=$(pwd)
 
@@ -17,6 +49,7 @@ if [ ! -f "lib/sdl/build/libSDL3.a" ]; then
 	cmake --build build
 	popd
 fi
+time_step "SDL"
 
 ## -------------------------------------
 ## build sdl ttf
@@ -28,6 +61,7 @@ if [ ! -f "./lib/sdl_ttf/build/libSDL3_ttf.a" ]; then
 	cmake --build build
 	popd
 fi
+time_step "SDL_ttf"
 
 ## -------------------------------------
 ## build sdl image
@@ -39,6 +73,7 @@ if [ ! -f "./lib/sdl_image/build/libSDL3_image.a" ]; then
 	cmake --build build
 	popd
 fi
+time_step "SDL_image"
 
 # ## -------------------------------------
 # ## our build
@@ -59,3 +94,6 @@ gcc $(realpath ./src/httpclient.c) \
 	-I./lib/sdl_image/include ./lib/sdl_image/build/libSDL3_image.a \
 	-lm \
 	-o data/app
+time_step "App Compile"
+
+print_report
