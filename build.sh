@@ -3,27 +3,16 @@
 ## -------------------------------------
 ## setup submodules
 ## -------------------------------------
-git submodule update --init
+git submodule update --init --recursive
 
-# ## -------------------------------------
-# ## build glfw
-# ## -------------------------------------
-# if [ ! -f "lib/glfw/build/src/libglfw3.a" ]; then
-# 	pushd lib/glfw
-# 	mkdir -p build
-# 	cmake -S . -B ./build
-# 	pushd ./build
-# 	make
-# 	popd
-# 	popd
-# fi
+ROOT_DIR=$(pwd)
 
 ## -------------------------------------
 ## build sdl
 ## -------------------------------------
 if [ ! -f "lib/sdl/build/libSDL3.so" ]; then
 	pushd lib/sdl
-	mkdir build
+	mkdir -p build
 	cmake -S . -B build
 	cmake --build build
 	popd
@@ -34,29 +23,29 @@ fi
 ## -------------------------------------
 if [ ! -f "./lib/sdl_ttf/build/libSDL3_ttf.so" ]; then
 	pushd ./lib/sdl_ttf
-	mkdir build
-	cmake -S . -B build
+	mkdir -p build
+	cmake -S . -B build -DSDL3_DIR="${ROOT_DIR}/lib/sdl/build"
 	cmake --build build
 	popd
 fi
 
-## -------------------------------------
-## build sdl image
-## -------------------------------------
+# ## -------------------------------------
+# ## build sdl image
+# ## -------------------------------------
 if [ ! -f "./lib/sdl_image/build/libSDL3_image.so" ]; then
 	pushd ./lib/sdl_image
-	mkdir build
-	cmake -S . -B build
+	mkdir -p build
+	cmake -S . -B build -DSDL3_DIR="${ROOT_DIR}/lib/sdl/build" -DSDLTTF_VENDORED=ON
 	cmake --build build
 	popd
 fi
 
-## -------------------------------------
-## our build
-## -------------------------------------
+# ## -------------------------------------
+# ## our build
+# ## -------------------------------------
 mkdir -p data
 
-# compile app
+compile app
 gcc $(realpath ./src/httpclient.c) \
 	-g \
 	-Wall \
