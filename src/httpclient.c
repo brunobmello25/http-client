@@ -3,7 +3,6 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <stdio.h>
 
-#include "SDL3/SDL_error.h"
 #include "base/base_arena.h"
 #include "base/base_core.h"
 
@@ -42,6 +41,7 @@ int main(void) {
 
 	SDL_Window *window;
 	SDL_Renderer *renderer;
+
 	int screen_width = 1200, screen_height = 900;
 	if (!SDL_CreateWindowAndRenderer("HTTP Client", screen_width, screen_height,
 									 0, &window, &renderer)) {
@@ -71,6 +71,17 @@ int main(void) {
 		u64 current_ticks = SDL_GetTicks();
 		dt = (f32)(current_ticks - last_ticks) / 1000.0f;
 		last_ticks = current_ticks;
+
+		{
+			SDL_Event event;
+			while (SDL_PollEvent(&event)) {
+				if (event.type == SDL_EVENT_QUIT) {
+					is_running = 0;
+				}
+			}
+		}
+
+		SDL_RenderClear(renderer);
 
 		{
 			Clay_SetLayoutDimensions((Clay_Dimensions){
@@ -122,6 +133,8 @@ int main(void) {
 			Clay_RenderCommandArray render_commands = Clay_EndLayout(dt);
 			SDL_Clay_RenderClayCommands(&renderer_data, &render_commands);
 		}
+
+		SDL_RenderPresent(renderer);
 	}
 
 	return 0;
