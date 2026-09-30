@@ -141,6 +141,17 @@ static void SDL_Clay_RenderArc(Clay_SDL3RendererData *rendererData, const SDL_FP
     }
 }
 
+static Clay_Dimensions SDL_Clay_MeasureText(Clay_StringSlice text, Clay_TextElementConfig *config, void *userData) {
+    Clay_SDL3RendererData *renderer_data = (Clay_SDL3RendererData *)userData;
+    TTF_Font *font = renderer_data->fonts[config->fontId];
+    TTF_SetFontSize(font, config->fontSize);
+
+    int w, h;
+    TTF_GetStringSize(font, text.chars, text.length, &w, &h);
+
+    return (Clay_Dimensions){.width = (float)w, .height = (float)h};
+}
+
 SDL_Rect currentClippingRectangle;
 
 static void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData, Clay_RenderCommandArray *rcommands)

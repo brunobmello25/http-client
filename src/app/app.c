@@ -39,7 +39,10 @@ Clay_RenderCommandArray app_update_and_render(AppState *app_state, f32 dt,
 			CLAY(CLAY_ID("MainContent"),
 				 {.backgroundColor = gray_background,
 				  .cornerRadius = CLAY_CORNER_RADIUS(8),
-				  .layout = {.sizing = layout_expand}}) {}
+				  .layout = {.sizing = layout_expand}}) {
+				CLAY_TEXT(CLAY_STRING("banana"),
+						  {.fontSize = 48, .textColor = {255, 255, 255, 255}});
+			}
 		}
 	}
 	Clay_RenderCommandArray render_commands = Clay_EndLayout(dt);

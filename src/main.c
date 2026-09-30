@@ -43,7 +43,7 @@ int main(void) {
 	}
 
 	TTF_TextEngine *ttf_text_engine =
-		TTF_CreateSurfaceTextEngine(); // TODO: sla?
+		TTF_CreateRendererTextEngine(renderer); // TODO: sla?
 	TTF_Font **fonts = PushArray(app_arena, TTF_Font *, 1);
 	fonts[0] = TTF_OpenFont("resources/Quicksand-Semibold.ttf", 16);
 
@@ -58,6 +58,8 @@ int main(void) {
 			clay_memory_size, PushBytes(app_arena, clay_memory_size)),
 		(Clay_Dimensions){.width = screen_width, .height = screen_height},
 		(Clay_ErrorHandler){clay_error_handler});
+
+	Clay_SetMeasureTextFunction(SDL_Clay_MeasureText, &renderer_data);
 
 	AppState *app_state = PushStruct(app_arena, AppState);
 
