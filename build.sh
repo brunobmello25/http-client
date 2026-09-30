@@ -83,7 +83,7 @@ time_step "SDL_image"
 mkdir -p data
 
 # compile app
-gcc -fuse-ld=mold $(realpath ./src/httpclient.c) \
+gcc -fuse-ld=mold $(realpath ./src/main.c) \
 	-g \
 	-Wall \
 	-DBUILD_INTERNAL \
