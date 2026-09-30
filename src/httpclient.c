@@ -40,9 +40,6 @@ int main(void) {
 
 	Arena *app_arena = ArenaAlloc(GB(64), KB(512));
 
-	TTF_Font **fonts = PushArray(app_arena, TTF_Font *, 1);
-	fonts[0] = TTF_OpenFont("resources/Quicksand-Semibold.ttf", 16);
-
 	SDL_Window *window;
 	SDL_Renderer *renderer;
 	int screen_width = 1200, screen_height = 900;
@@ -50,6 +47,15 @@ int main(void) {
 									 0, &window, &renderer)) {
 		return 1;
 	}
+
+	TTF_Font **fonts = PushArray(app_arena, TTF_Font *, 1);
+	fonts[0] = TTF_OpenFont("resources/Quicksand-Semibold.ttf", 16);
+	TTF_TextEngine *ttf_text_engine =
+		TTF_CreateSurfaceTextEngine(); // TODO: sla?
+	Clay_SDL3RendererData renderer_data = {0};
+	renderer_data.textEngine = ttf_text_engine;
+	renderer_data.renderer = renderer;
+	renderer_data.fonts = fonts;
 
 	u64 clay_memory_size = Clay_MinMemorySize();
 	Clay_Initialize(
@@ -114,6 +120,7 @@ int main(void) {
 				}
 			}
 			Clay_RenderCommandArray render_commands = Clay_EndLayout(dt);
+			SDL_Clay_RenderClayCommands(&renderer_data, &render_commands);
 		}
 	}
 
