@@ -42,10 +42,12 @@ int main(void) {
 		return 1;
 	}
 
-	TTF_TextEngine *ttf_text_engine =
-		TTF_CreateRendererTextEngine(renderer); // TODO: sla?
+	TTF_TextEngine *ttf_text_engine = TTF_CreateRendererTextEngine(renderer);
 	TTF_Font **fonts = PushArray(app_arena, TTF_Font *, 1);
-	fonts[0] = TTF_OpenFont("resources/Quicksand-Semibold.ttf", 16);
+	// TODO: embed font in the compiled binary instead of loading it from disk
+	fonts[0] = TTF_OpenFont("resources/Quicksand-Semibold.ttf",
+							// TODO: why specify  here
+							16);
 
 	Clay_SDL3RendererData renderer_data = {0};
 	renderer_data.textEngine = ttf_text_engine;
