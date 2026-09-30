@@ -34,7 +34,9 @@ print_report() {
 ## -------------------------------------
 ## setup submodules
 ## -------------------------------------
-git submodule update --init --recursive
+if [ ! -d "lib/sdl/src" ]; then
+    git submodule update --init --recursive
+fi
 time_step "Submodules"
 
 ROOT_DIR=$(pwd)
@@ -81,7 +83,7 @@ time_step "SDL_image"
 mkdir -p data
 
 # compile app
-gcc $(realpath ./src/httpclient.c) \
+gcc -fuse-ld=mold $(realpath ./src/httpclient.c) \
 	-g \
 	-Wall \
 	-DBUILD_INTERNAL \
