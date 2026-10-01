@@ -90,17 +90,25 @@ int main(void) {
 		}
 
 		{
+			f32 mouse_x, mouse_y;
+			SDL_MouseButtonFlags mouse_pointer_state =
+				SDL_GetMouseState(&mouse_x, &mouse_y);
+
 			Clay_SetLayoutDimensions((Clay_Dimensions){
 				.width = screen_width, .height = screen_height});
+			Clay_SetPointerState((Clay_Vector2){.x = mouse_x, .y = mouse_y},
+								 mouse_pointer_state & SDL_BUTTON_LMASK);
 		}
 
-		SDL_RenderClear(renderer);
+		{
+			SDL_RenderClear(renderer);
 
-		Clay_RenderCommandArray render_commands =
-			app_update_and_render(app_state, dt, screen_width, screen_height);
-		SDL_Clay_RenderClayCommands(&renderer_data, &render_commands);
+			Clay_RenderCommandArray render_commands = app_update_and_render(
+				app_state, dt, screen_width, screen_height);
+			SDL_Clay_RenderClayCommands(&renderer_data, &render_commands);
 
-		SDL_RenderPresent(renderer);
+			SDL_RenderPresent(renderer);
+		}
 	}
 
 	return 0;
