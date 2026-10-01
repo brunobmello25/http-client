@@ -38,7 +38,8 @@ int main(void) {
 
 	int screen_width = 1200, screen_height = 900;
 	if (!SDL_CreateWindowAndRenderer("HTTP Client", screen_width, screen_height,
-									 0, &window, &renderer)) {
+									 SDL_WINDOW_RESIZABLE, &window,
+									 &renderer)) {
 		return 1;
 	}
 
@@ -76,8 +77,14 @@ int main(void) {
 		{
 			SDL_Event event;
 			while (SDL_PollEvent(&event)) {
-				if (event.type == SDL_EVENT_QUIT) {
+				switch (event.type) {
+				case SDL_EVENT_QUIT: {
 					is_running = 0;
+				} break;
+				case SDL_EVENT_WINDOW_RESIZED: {
+					screen_width = event.window.data1;
+					screen_height = event.window.data2;
+				} break;
 				}
 			}
 		}
