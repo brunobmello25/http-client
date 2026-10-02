@@ -4,6 +4,8 @@
 declare -A timings
 start_time=$(date +%s.%N)
 
+[[ " $* " == *" --build-platform "* ]] && BUILD_PLATFORM=true || BUILD_PLATFORM=false
+
 time_step() {
     local step_name=$1
     local end_time=$(date +%s.%N)
@@ -82,20 +84,31 @@ time_step "SDL_image"
 # ## -------------------------------------
 mkdir -p data
 
-# compile app
-gcc -fuse-ld=mold $(realpath ./src/main.c) \
-	-g \
-	-Wall \
-	-DBUILD_INTERNAL \
-	-Wno-unused-function \
-	-Wno-missing-braces \
-	-I./lib/clay \
-	-I./lib/sdl/include ./lib/sdl/build/libSDL3.a \
-	-I./lib/sdl_ttf/include ./lib/sdl_ttf/build/libSDL3_ttf.a \
-	./lib/sdl_ttf/build/external/freetype-build/libfreetype.a \
-	-I./lib/sdl_image/include ./lib/sdl_image/build/libSDL3_image.a \
-	-lm \
-	-o data/app
+gcc $(realpath ./src/app/app.c) \
+    -I./lib/clay \
+    -DHOT_RELOAD=1 \
+    -DBUILD_INTERNAL \
+    -g \
+    -Wall -fPIC -shared -o ./data/app_tmp.so
+mv -f ./data/app_tmp.so ./data/app.so
 time_step "App Compile"
+
+if $BUILD_PLATFORM; then
+    # compile app
+    gcc $(realpath ./src/main.c) \
+	    -g \
+	    -Wall \
+	    -DBUILD_INTERNAL \
+	    -Wno-unused-function \
+	    -Wno-missing-braces \
+	    -I./lib/clay \
+	    -I./lib/sdl/include ./lib/sdl/build/libSDL3.a \
+	    -I./lib/sdl_ttf/include ./lib/sdl_ttf/build/libSDL3_ttf.a \
+	    ./lib/sdl_ttf/build/external/freetype-build/libfreetype.a \
+	    -I./lib/sdl_image/include ./lib/sdl_image/build/libSDL3_image.a \
+	    -lm -ldl \
+	    -o data/app
+    time_step "Platform Compile"
+fi
 
 print_report

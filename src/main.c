@@ -1,23 +1,86 @@
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
+#include <dlfcn.h>
 #include <stdio.h>
 
 #include "app/app.h"
 #include "base/base_arena.h"
 #include "base/base_core.h"
+#include "os/os_core.h"
 
 #define CLAY_IMPLEMENTATION
 #include "clay.h"
 
 #include "clay_renderer_sdl3.h"
 
-const Clay_Color COLOR_LIGHT = (Clay_Color){224, 215, 210, 255};
-const Clay_Color COLOR_RED = (Clay_Color){168, 66, 28, 255};
-const Clay_Color COLOR_ORANGE = (Clay_Color){225, 138, 50, 255};
+typedef Clay_RenderCommandArray (*AppUpdateAndRenderFn)(AppState *, f32, i32,
+														i32);
+
+typedef struct {
+	void *handle;
+	AppUpdateAndRenderFn update_and_render;
+	void (*set_context)(Clay_Context *);
+	u64 loaded_write_time;
+} AppCode;
+
+static const char *APP_SO_PATH = "./app.so";
 
 static void clay_error_handler(Clay_ErrorData error_data) {
 	fprintf(stderr, "%s\n", error_data.errorText.chars);
+}
+
+static int app_reload(AppCode *app_code) {
+	Clay_Context *context = Clay_GetCurrentContext();
+
+	if (app_code->handle) {
+		OS_UnloadSharedObject(app_code->handle);
+	}
+
+	void *handle = OS_LoadSharedObject(APP_SO_PATH);
+	if (!handle) {
+		fprintf(stderr, "Failed to load %s: %s\n", APP_SO_PATH, dlerror());
+		app_code->handle = 0;
+		app_code->update_and_render = 0;
+		app_code->set_context = 0;
+		app_code->loaded_write_time = 0;
+		return 0;
+	}
+
+	AppUpdateAndRenderFn update_and_render =
+		(AppUpdateAndRenderFn)OS_GetSharedObjectSymbol(handle,
+													   "app_update_and_render");
+	void (*set_context)(Clay_Context *) =
+		(void (*)(Clay_Context *))OS_GetSharedObjectSymbol(
+			handle, "Clay_SetCurrentContext");
+
+	if (!update_and_render) {
+		fprintf(stderr, "Failed to find app_update_and_render in %s\n",
+				APP_SO_PATH);
+		OS_UnloadSharedObject(handle);
+		return 0;
+	}
+
+	if (set_context) {
+		set_context(context);
+	}
+
+	u64 write_time = OS_GetFileWriteTime(APP_SO_PATH);
+
+	app_code->handle = handle;
+	app_code->update_and_render = update_and_render;
+	app_code->set_context = set_context;
+	app_code->loaded_write_time = write_time;
+
+	return 1;
+}
+
+static int app_check_reload(AppCode *app_code) {
+	u64 current_write_time = OS_GetFileWriteTime(APP_SO_PATH);
+	if (current_write_time > app_code->loaded_write_time) {
+		return app_reload(app_code);
+	}
+	return 1;
 }
 
 int main(void) {
@@ -66,6 +129,11 @@ int main(void) {
 
 	AppState *app_state = PushStruct(app_arena, AppState);
 
+	AppCode app_code = {0};
+	if (!app_reload(&app_code)) {
+		return 1;
+	}
+
 	u64 last_ticks = SDL_GetTicks();
 	f32 dt = 0.0f;
 	i32 is_running = 1;
@@ -73,6 +141,11 @@ int main(void) {
 		u64 current_ticks = SDL_GetTicks();
 		dt = (f32)(current_ticks - last_ticks) / 1000.0f;
 		last_ticks = current_ticks;
+
+		if (!app_check_reload(&app_code)) {
+			is_running = 0;
+			break;
+		}
 
 		{
 			SDL_Event event;
@@ -103,17 +176,21 @@ int main(void) {
 		{
 			SDL_RenderClear(renderer);
 
-			Clay_RenderCommandArray render_commands = app_update_and_render(
-				app_state, dt, screen_width, screen_height);
+			Clay_RenderCommandArray render_commands =
+				app_code.update_and_render(app_state, dt, screen_width,
+										   screen_height);
 			SDL_Clay_RenderClayCommands(&renderer_data, &render_commands);
 
 			SDL_RenderPresent(renderer);
 		}
 	}
 
+	if (app_code.handle) {
+		OS_UnloadSharedObject(app_code.handle);
+	}
+
 	return 0;
 }
 
-#include "./app/app.c"
 #include "./base/base_arena.c"
 #include "./os/os_core_linux.c"

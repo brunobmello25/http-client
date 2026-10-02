@@ -9,4 +9,9 @@ void OS_Commit(void *ptr, u64 bytes);
 void OS_Decommit(void *ptr, u64 bytes);
 void OS_Release(void *ptr, u64 bytes);
 
+void *OS_LoadSharedObject(const char *path);
+void *OS_GetSharedObjectSymbol(void *handle, const char *name);
+void OS_UnloadSharedObject(void *handle);
+u64 OS_GetFileWriteTime(const char *path);
+
 #endif
