@@ -7,4 +7,5 @@
 -I./lib/sdl/include
 -I./lib/sdl_ttf/include
 -I./lib/sdl_image/include
+-DHOT_RELOAD
 -lOpenGL
