@@ -20,7 +20,6 @@ typedef Clay_RenderCommandArray (*AppUpdateAndRenderFn)(AppState *, f32, i32,
 typedef struct {
 	void *handle;
 	AppUpdateAndRenderFn update_and_render;
-	void (*set_context)(Clay_Context *);
 	u64 loaded_write_time;
 } AppCode;
 
@@ -31,8 +30,6 @@ static void clay_error_handler(Clay_ErrorData error_data) {
 }
 
 static int app_reload(AppCode *app_code) {
-	Clay_Context *context = Clay_GetCurrentContext();
-
 	if (app_code->handle) {
 		OS_UnloadSharedObject(app_code->handle);
 	}
@@ -42,7 +39,6 @@ static int app_reload(AppCode *app_code) {
 		fprintf(stderr, "Failed to load %s: %s\n", APP_SO_PATH, dlerror());
 		app_code->handle = 0;
 		app_code->update_and_render = 0;
-		app_code->set_context = 0;
 		app_code->loaded_write_time = 0;
 		return 0;
 	}
@@ -50,9 +46,6 @@ static int app_reload(AppCode *app_code) {
 	AppUpdateAndRenderFn update_and_render =
 		(AppUpdateAndRenderFn)OS_GetSharedObjectSymbol(handle,
 													   "app_update_and_render");
-	void (*set_context)(Clay_Context *) =
-		(void (*)(Clay_Context *))OS_GetSharedObjectSymbol(
-			handle, "Clay_SetCurrentContext");
 
 	if (!update_and_render) {
 		fprintf(stderr, "Failed to find app_update_and_render in %s\n",
@@ -61,15 +54,10 @@ static int app_reload(AppCode *app_code) {
 		return 0;
 	}
 
-	if (set_context) {
-		set_context(context);
-	}
-
 	u64 write_time = OS_GetFileWriteTime(APP_SO_PATH);
 
 	app_code->handle = handle;
 	app_code->update_and_render = update_and_render;
-	app_code->set_context = set_context;
 	app_code->loaded_write_time = write_time;
 
 	return 1;

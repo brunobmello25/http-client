@@ -86,7 +86,6 @@ mkdir -p data
 
 gcc $(realpath ./src/app/app.c) \
     -I./lib/clay \
-    -DHOT_RELOAD \
     -DBUILD_INTERNAL \
     -g \
     -Wall -fPIC -shared -o ./data/app_tmp.so
@@ -99,15 +98,15 @@ if $BUILD_PLATFORM; then
 	    -g \
 	    -Wall \
 	    -DBUILD_INTERNAL \
+	    -DHOT_RELOAD \
 	    -Wno-unused-function \
 	    -Wno-missing-braces \
-	    -DHOT_RELOAD \
 	    -I./lib/clay \
 	    -I./lib/sdl/include ./lib/sdl/build/libSDL3.a \
 	    -I./lib/sdl_ttf/include ./lib/sdl_ttf/build/libSDL3_ttf.a \
 	    ./lib/sdl_ttf/build/external/freetype-build/libfreetype.a \
 	    -I./lib/sdl_image/include ./lib/sdl_image/build/libSDL3_image.a \
-	    -lm -ldl \
+	    -rdynamic -lm -ldl \
 	    -o data/app
     time_step "Platform Compile"
 fi
