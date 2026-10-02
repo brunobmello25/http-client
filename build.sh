@@ -86,7 +86,7 @@ mkdir -p data
 
 gcc $(realpath ./src/app/app.c) \
     -I./lib/clay \
-    -DHOT_RELOAD=1 \
+    -DHOT_RELOAD \
     -DBUILD_INTERNAL \
     -g \
     -Wall -fPIC -shared -o ./data/app_tmp.so
@@ -101,6 +101,7 @@ if $BUILD_PLATFORM; then
 	    -DBUILD_INTERNAL \
 	    -Wno-unused-function \
 	    -Wno-missing-braces \
+	    -DHOT_RELOAD \
 	    -I./lib/clay \
 	    -I./lib/sdl/include ./lib/sdl/build/libSDL3.a \
 	    -I./lib/sdl_ttf/include ./lib/sdl_ttf/build/libSDL3_ttf.a \

@@ -8,7 +8,7 @@
 
 #define UI_FONT 0
 
-static const Clay_Color UI_BG = {200, 0, 0, 255};
+static const Clay_Color UI_BG = {200, 0, 200, 255};
 
 Clay_RenderCommandArray app_update_and_render(AppState *app_state, f32 dt,
 											  i32 width, i32 height) {

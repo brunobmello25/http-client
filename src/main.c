@@ -129,10 +129,12 @@ int main(void) {
 
 	AppState *app_state = PushStruct(app_arena, AppState);
 
+#ifdef HOT_RELOAD
 	AppCode app_code = {0};
 	if (!app_reload(&app_code)) {
 		return 1;
 	}
+#endif
 
 	u64 last_ticks = SDL_GetTicks();
 	f32 dt = 0.0f;
@@ -142,10 +144,12 @@ int main(void) {
 		dt = (f32)(current_ticks - last_ticks) / 1000.0f;
 		last_ticks = current_ticks;
 
+#ifdef HOT_RELOAD
 		if (!app_check_reload(&app_code)) {
 			is_running = 0;
 			break;
 		}
+#endif
 
 		{
 			SDL_Event event;
@@ -176,21 +180,31 @@ int main(void) {
 		{
 			SDL_RenderClear(renderer);
 
+#ifdef HOT_RELOAD
 			Clay_RenderCommandArray render_commands =
 				app_code.update_and_render(app_state, dt, screen_width,
 										   screen_height);
+#else
+			Clay_RenderCommandArray render_commands = app_update_and_render(
+				app_state, dt, screen_width, screen_height);
+#endif
 			SDL_Clay_RenderClayCommands(&renderer_data, &render_commands);
 
 			SDL_RenderPresent(renderer);
 		}
 	}
 
+#ifdef HOT_RELOAD
 	if (app_code.handle) {
 		OS_UnloadSharedObject(app_code.handle);
 	}
+#endif
 
 	return 0;
 }
 
 #include "./base/base_arena.c"
 #include "./os/os_core_linux.c"
+#ifndef HOT_RELOAD
+#include "./app/app.c"
+#endif
