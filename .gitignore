@@ -3,6 +3,7 @@ __pycache__
 data/app
 data/*.so
 data/*.dll
+data/*.rdi
 lib/clay-odin/linux/clay.a
 lib/clay-odin/linux/clay.o
 lib/clay-odin/windows/clay.lib
