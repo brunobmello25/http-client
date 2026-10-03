@@ -25,12 +25,18 @@ typedef double f64;
 #define GB(X) ((u64)1024 * (u64)MB(X))
 #define TB(X) ((u64)1024 * (u64)GB(X))
 
+#define Min(a, b) ((a) < (b) ? (a) : (b))
+#define Max(a, b) ((a) > (b) ? (a) : (b))
+#define Clamp(x, min, max) (Min(Max((x), (min)), (max)))
+
+#define ArrayCount(arr) (sizeof(arr) / sizeof((arr)[0]))
+
 #if BUILD_INTERNAL
-#define Assert(expr)                                                           \
-	do {                                                                       \
-		if (!(expr)) {                                                         \
-			*(volatile int *)0 = 0;                                            \
-		}                                                                      \
+#define Assert(expr)                                                                               \
+	do {                                                                                           \
+		if (!(expr)) {                                                                             \
+			*(volatile int *)0 = 0;                                                                \
+		}                                                                                          \
 	} while (0)
 #else
 #define Assert(expr)

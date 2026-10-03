@@ -1,7 +1,9 @@
 #ifndef APP_H
 #define APP_H
 
+#include "../base/base_arena.h"
 #include "../base/base_core.h"
+
 #include "clay.h"
 
 typedef enum UI_Tab {
@@ -13,6 +15,8 @@ typedef enum UI_Tab {
 
 typedef struct {
 	UI_Tab active_tab;
+	Arena *permanent_arena;
+	Arena *frame_arena;
 } AppState;
 
 Clay_RenderCommandArray app_update_and_render(AppState *app_state, f32 dt, i32 width, i32 height);

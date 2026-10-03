@@ -7,6 +7,7 @@
 #include "app/app.h"
 #include "base/base_arena.h"
 #include "base/base_core.h"
+#include "base/base_string.h"
 #include "os/os_core.h"
 
 #define CLAY_IMPLEMENTATION
@@ -102,7 +103,8 @@ int main(void) {
 		return 1;
 	}
 
-	Arena *app_arena = ArenaAlloc(GB(64), KB(512));
+	Arena *permanent_arena = ArenaAlloc(GB(64), KB(512));
+	Arena *frame_arena = ArenaAlloc(GB(64), KB(512));
 
 	SDL_Window *window;
 	SDL_Renderer *renderer;
@@ -114,8 +116,14 @@ int main(void) {
 	}
 	SDL_SetRenderVSync(renderer, 1);
 
+	if (!SDL_StartTextInput(window)) {
+		// TODO: consider not failing here and just running normally without actual user input
+		fprintf(stderr, "failed to start text input: %s\n", SDL_GetError());
+		return 1;
+	}
+
 	TTF_TextEngine *ttf_text_engine = TTF_CreateRendererTextEngine(renderer);
-	TTF_Font **fonts = PushArray(app_arena, TTF_Font *, 1);
+	TTF_Font **fonts = PushArray(permanent_arena, TTF_Font *, 1);
 	// TODO: embed font in the compiled binary instead of loading it from disk
 	fonts[0] = TTF_OpenFont("resources/Quicksand-Semibold.ttf",
 	// TODO: why specify  here
@@ -127,14 +135,14 @@ int main(void) {
 	renderer_data.fonts = fonts;
 
 	u64 clay_memory_size = Clay_MinMemorySize();
-	Clay_Initialize(
-	Clay_CreateArenaWithCapacityAndMemory(clay_memory_size, PushBytes(app_arena, clay_memory_size)),
+	Clay_Initialize(Clay_CreateArenaWithCapacityAndMemory(
+					clay_memory_size, PushBytes(permanent_arena, clay_memory_size)),
 	(Clay_Dimensions){ .width = screen_width, .height = screen_height },
 	(Clay_ErrorHandler){ clay_error_handler });
 
 	Clay_SetMeasureTextFunction(SDL_Clay_MeasureText, &renderer_data);
 
-	AppState *app_state = PushStruct(app_arena, AppState);
+	AppState *app_state = PushStruct(permanent_arena, AppState);
 
 #ifdef HOT_RELOAD
 	AppCode app_code = { 0 };
@@ -143,14 +151,22 @@ int main(void) {
 	}
 #endif
 
-	u64 last_ticks = SDL_GetTicks();
+	u64 last_ticks, current_ticks;
 	f32 dt = 0.0f;
 	i32 is_running = 1;
+
+	last_ticks = SDL_GetTicks();
 	while (is_running) {
-		u64 current_ticks = SDL_GetTicks();
-		dt = (f32)(current_ticks - last_ticks) / 1000.0f;
-		last_ticks = current_ticks;
-		i32 fps = 1 / dt;
+		String input_buffer = { 0 };
+
+		i32 fps;
+
+		{
+			current_ticks = SDL_GetTicks();
+			dt = (f32)(current_ticks - last_ticks) / 1000.0f;
+			last_ticks = current_ticks;
+			fps = 1 / dt;
+		}
 
 #ifdef HOT_RELOAD
 		if (!app_check_reload(&app_code)) {
@@ -169,6 +185,14 @@ int main(void) {
 				case SDL_EVENT_WINDOW_RESIZED: {
 					screen_width = event.window.data1;
 					screen_height = event.window.data2;
+				} break;
+				case SDL_EVENT_TEXT_INPUT: {
+					const char *text = event.text.text;
+					input_buffer = string_alloc(frame_arena);
+					while (*text != '\0') {
+						input_buffer = string_append_char(frame_arena, input_buffer, *text);
+						text += 1;
+					}
 				} break;
 				}
 			}
@@ -197,9 +221,16 @@ int main(void) {
 			SDL_Clay_RenderClayCommands(&renderer_data, &render_commands);
 
 			draw_debug_info(renderer, screen_width, screen_height, (DebugInfo){ .fps = fps });
+			if (input_buffer.length > 0) {
+				char buf[1024];
+				string_to_cstr(input_buffer, buf, ArrayCount(buf));
+				printf("Input buffer: %s\n", buf);
+			}
 
 			SDL_RenderPresent(renderer);
 		}
+
+		ArenaClear(frame_arena);
 	}
 
 #ifdef HOT_RELOAD
@@ -212,6 +243,7 @@ int main(void) {
 }
 
 #include "./base/base_arena.c"
+#include "./base/base_string.c"
 #include "./os/os_core_linux.c"
 #ifndef HOT_RELOAD
 #include "./app/app.c"
