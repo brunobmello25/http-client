@@ -245,6 +245,7 @@ int main(void) {
 #include "./base/base_arena.c"
 #include "./base/base_string.c"
 #include "./os/os_core_linux.c"
+#include "./ui/ui_components.c"
 #ifndef HOT_RELOAD
 #include "./app/app.c"
 #endif

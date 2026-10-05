@@ -1,6 +1,8 @@
 #include "app.h"
-#include "../base/base_core.h"
 #include "clay.h"
+
+#include "../base/base_core.h"
+#include "../ui/ui_components.h"
 
 #define UI_FONT 0
 
@@ -110,6 +112,7 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width, i3
 				case UI_TAB_REQUESTS: {
 					CLAY_TEXT(
 					CLAY_STRING("requests"), { .fontSize = 16, .textColor = UI_TEXT_PRIMARY });
+					TextInput({});
 				} break;
 				case UI_TAB_ENVIRONMENTS: {
 					CLAY_TEXT(

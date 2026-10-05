@@ -1,6 +1,9 @@
 #include "base_string.h"
 #include "base_core.h"
 
+#include <stdio.h>
+#include <string.h>
+
 String string_alloc_capacity(Arena *arena, i32 capacity) {
 	String str = { 0 };
 	str.capacity = capacity;
@@ -41,4 +44,23 @@ void string_to_cstr(String str, char *buf, i32 buflen) {
 		buf[i] = str.s[i];
 	}
 	buf[last] = '\0';
+}
+
+String string_from_static(Arena *arena, const char *static_str) {
+	i32 length = strlen(static_str);
+
+	String result = string_alloc_capacity(arena, length * 2);
+	result.length = length;
+	for (i32 i = 0; i < length; i += 1) {
+		result.s[i] = static_str[i];
+	}
+	return result;
+}
+
+void string_print(FILE *out, String string) {
+	// TODO(perf): improve this print. instead of fprintf each char, print all at once
+	for (i32 i = 0; i < string.length; i += 1) {
+		fprintf(out, "%c", string.s[i]);
+	}
+	fprintf(out, "\n");
 }
