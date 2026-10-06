@@ -143,6 +143,8 @@ int main(void) {
 	Clay_SetMeasureTextFunction(SDL_Clay_MeasureText, &renderer_data);
 
 	AppState *app_state = PushStruct(permanent_arena, AppState);
+	app_state->frame_arena = frame_arena;
+	app_state->permanent_arena = permanent_arena;
 
 #ifdef HOT_RELOAD
 	AppCode app_code = { 0 };
@@ -190,7 +192,7 @@ int main(void) {
 					const char *text = event.text.text;
 					input_buffer = string_alloc(frame_arena);
 					while (*text != '\0') {
-						input_buffer = string_append_char(frame_arena, input_buffer, *text);
+						input_buffer = string_concat_char(frame_arena, input_buffer, *text);
 						text += 1;
 					}
 				} break;
@@ -245,7 +247,6 @@ int main(void) {
 #include "./base/base_arena.c"
 #include "./base/base_string.c"
 #include "./os/os_core_linux.c"
-#include "./ui/ui_components.c"
 #ifndef HOT_RELOAD
 #include "./app/app.c"
 #endif

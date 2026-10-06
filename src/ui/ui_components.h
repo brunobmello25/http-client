@@ -8,12 +8,12 @@
 
 typedef struct {
 	Clay_String id;
-	bool selected;
+	b32 *selected;
 	String buffer;
 	Arena *frame_arena;
 } UI_TextInputParams;
 
-#define TextInput(params) TextInput_((UI_TextInputParams)params);
+#define TextInput(...) TextInput_((UI_TextInputParams){ __VA_ARGS__ });
 void TextInput_(UI_TextInputParams params);
 
 #endif

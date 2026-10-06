@@ -3,17 +3,9 @@
 
 #include "../base/base_core.h"
 #include "../ui/ui_components.h"
+#include "../ui/ui_constants.h"
 
 #define UI_FONT 0
-
-static const Clay_Color UI_BG_PRIMARY = { 255, 255, 255, 255 };
-static const Clay_Color UI_BG_SECONDARY = { 245, 246, 248, 255 };
-static const Clay_Color UI_BG_ACTIVE = { 238, 238, 255, 255 };
-static const Clay_Color UI_BG_ACTIVE_HOVERED = { 220, 220, 245, 255 };
-static const Clay_Color UI_BG_ACTIVE_SELECTED = { 200, 200, 230, 255 };
-static const Clay_Color UI_BORDER = { 221, 225, 231, 255 };
-static const Clay_Color UI_TEXT_PRIMARY = { 23, 26, 33, 255 };
-static const i32 UI_BORDER_WIDTH = 2;
 
 typedef struct {
 	i32 clicked, hovered;
@@ -54,6 +46,11 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width, i3
 		.width = CLAY_SIZING_GROW(),
 		.height = CLAY_SIZING_GROW(),
 	};
+
+	String input_buf = string_alloc_capacity(s->frame_arena, 256);
+	string_append_cstr(s->frame_arena, &input_buf, "bananaaaa");
+	b32 input_selected = 1;
+	f32 blink_timer = 0;
 
 	Clay_BeginLayout();
 
@@ -110,9 +107,10 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width, i3
 			}) {
 				switch (s->active_tab) {
 				case UI_TAB_REQUESTS: {
-					CLAY_TEXT(
-					CLAY_STRING("requests"), { .fontSize = 16, .textColor = UI_TEXT_PRIMARY });
-					TextInput({});
+					TextInput(.id = CLAY_STRING("bananainput"),
+					.buffer = input_buf,
+					.frame_arena = s->frame_arena,
+					.selected = &input_selected);
 				} break;
 				case UI_TAB_ENVIRONMENTS: {
 					CLAY_TEXT(
@@ -128,3 +126,5 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width, i3
 	Clay_RenderCommandArray render_commands = Clay_EndLayout(dt);
 	return render_commands;
 }
+
+#include "../ui/ui_components.c"
