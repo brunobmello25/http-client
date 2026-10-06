@@ -13,7 +13,6 @@ Clay_String clay_string_from_string(String string) {
 
 void TextInput_(UI_TextInputParams params) {
 	Clay_ElementId id = CLAY_SID(params.id);
-
 	Clay_PointerData pointer = Clay_GetPointerState();
 
 	if (pointer.state == CLAY_POINTER_DATA_PRESSED_THIS_FRAME) {
