@@ -8,7 +8,7 @@
 
 typedef struct {
 	Clay_String id;
-	b32 *selected;
+	b32 *focused;
 	String buffer;
 	Arena *frame_arena;
 } UI_TextInputParams;

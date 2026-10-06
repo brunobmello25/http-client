@@ -18,6 +18,8 @@ typedef i32 b32;
 typedef float f32;
 typedef double f64;
 
+#define local_persist static
+
 #define AlignPow2(x, b) (((x) + (b) - 1) & ~((b) - 1))
 
 #define KB(X) ((u64)1024 * (u64)X)

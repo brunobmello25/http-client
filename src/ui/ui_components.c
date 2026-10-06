@@ -14,6 +14,12 @@ Clay_String clay_string_from_string(String string) {
 void TextInput_(UI_TextInputParams params) {
 	Clay_ElementId id = CLAY_SID(params.id);
 
+	Clay_PointerData pointer = Clay_GetPointerState();
+
+	if (pointer.state == CLAY_POINTER_DATA_PRESSED_THIS_FRAME) {
+		*params.focused = Clay_PointerOver(id);
+	}
+
 	CLAY(id,
 	{ .backgroundColor = UI_BG_PRIMARY,
 		.border = { .color = UI_BORDER, .width = CLAY_BORDER_ALL(UI_BORDER_WIDTH) },
@@ -23,7 +29,7 @@ void TextInput_(UI_TextInputParams params) {
 		clay_string_from_string(params.buffer), { .fontSize = 16, .textColor = { 0, 0, 0, 255 } });
 
 		// draw cursor
-		if (params.selected) {
+		if (*params.focused) {
 			CLAY_AUTO_ID({
 					.layout={
 						.sizing = {

@@ -49,8 +49,8 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width, i3
 
 	String input_buf = string_alloc_capacity(s->frame_arena, 256);
 	string_append_cstr(s->frame_arena, &input_buf, "bananaaaa");
-	b32 input_selected = 1;
-	f32 blink_timer = 0;
+	local_persist b32 input_focused = 0;
+	local_persist f32 blink_timer = 0;
 
 	Clay_BeginLayout();
 
@@ -110,7 +110,7 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width, i3
 					TextInput(.id = CLAY_STRING("bananainput"),
 					.buffer = input_buf,
 					.frame_arena = s->frame_arena,
-					.selected = &input_selected);
+					.focused = &input_focused);
 				} break;
 				case UI_TAB_ENVIRONMENTS: {
 					CLAY_TEXT(
