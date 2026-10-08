@@ -9,11 +9,12 @@
 #include "base/base_core.h"
 #include "base/base_string.h"
 #include "os/os_core.h"
+#include "renderer/render_font.h"
 
 #define CLAY_IMPLEMENTATION
 #include "clay.h"
 
-#include "clay_renderer_sdl3.h"
+#include "./renderer/clay_renderer_sdl3.h"
 
 typedef Clay_RenderCommandArray (*AppUpdateAndRenderFn)(AppState *, f32, i32,
 														i32);
@@ -153,6 +154,11 @@ int main(void) {
 	app_state->frame_arena = frame_arena;
 	app_state->permanent_arena = permanent_arena;
 
+	OS_File font_file = OS_ReadEntireFile(permanent_arena,
+										  "./resources/Quicksand-Semibold.ttf");
+	if (font_file.bytes)
+		font_atlas_init(permanent_arena, font_file);
+
 #ifdef HOT_RELOAD
 	AppCode app_code = {0};
 	if (!app_reload(&app_code)) {
@@ -263,6 +269,7 @@ int main(void) {
 #include "./base/base_arena.c"
 #include "./base/base_string.c"
 #include "./os/os_core_linux.c"
+#include "./renderer/render_font.c"
 #ifndef HOT_RELOAD
 #include "./app/app.c"
 #endif

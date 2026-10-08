@@ -1,0 +1,148 @@
+#include "render_font.h"
+
+#include <SDL3/SDL.h>
+
+#define STB_TRUETYPE_IMPLEMENTATION
+#include <stb_truetype.h>
+
+typedef struct {
+	b32 valid;
+	i32 x, y, w, h;
+	i32 xoff, yoff;
+	f32 advance;
+} Glyph;
+
+typedef struct {
+	b32 initialized;
+	i32 pixel_height;
+	Arena *arena;
+	OS_File font_bytes; // outlives stbtt_fontinfo
+	stbtt_fontinfo font;
+	f32 scale, ascent, line_height;
+	SDL_Texture *texture;
+	Glyph glyphs[128]; // indexed by ASCII codepoints. TODO: support utf-8
+					   // eventually
+	i32 shelf_x, shelf_y, shelf_h;
+	i32 atlas_w, atlas_h;
+} FontAtlas;
+
+static FontAtlas font_atlas = {0};
+
+void font_atlas_init(Arena *arena, OS_File font_bytes) {
+	if (font_atlas.initialized)
+		return;
+
+	font_atlas.arena = arena;
+	font_atlas.font_bytes = font_bytes;
+
+	i32 offset = stbtt_GetFontOffsetForIndex(font_bytes.bytes, 0);
+	if (!stbtt_InitFont(&font_atlas.font, font_bytes.bytes, offset)) {
+		SDL_Log("font_atlas_init: failed to parse font");
+		Assert(!"failed to init stb font");
+		return;
+	}
+
+	font_atlas.initialized = 1;
+}
+
+static void font_atlas_build(SDL_Renderer *r, i32 px) {
+	if (font_atlas.texture && font_atlas.pixel_height == px)
+		return;
+
+	if (font_atlas.texture)
+		SDL_DestroyTexture(font_atlas.texture);
+
+	font_atlas.shelf_x = font_atlas.shelf_y = font_atlas.shelf_h = 0;
+	font_atlas.atlas_w = font_atlas.atlas_h = 256;
+
+	MemoryZero(font_atlas.glyphs, sizeof(font_atlas.glyphs));
+
+	i32 ascent, descent, line_gap;
+	stbtt_GetFontVMetrics(&font_atlas.font, &ascent, &descent, &line_gap);
+
+	f32 scale = stbtt_ScaleForPixelHeight(&font_atlas.font, px);
+
+	font_atlas.ascent = scale * ascent;
+	font_atlas.line_height = (ascent - descent + line_gap) * scale;
+	font_atlas.scale = scale;
+
+	Temp temp = TempBegin(font_atlas.arena);
+
+	i32 atlas_memory_size = font_atlas.atlas_w * font_atlas.atlas_h * 4;
+	u8 *atlas_memory = PushBytesNonZero(temp.arena, atlas_memory_size);
+	MemorySet(atlas_memory, 0xFF, atlas_memory_size);
+
+	for (u8 cp = ' '; cp <= '~'; cp += 1) {
+		i32 w, h, xoff, yoff;
+		u8 *bmp = stbtt_GetCodepointBitmap(&font_atlas.font, 0, scale, cp, &w,
+										   &h, &xoff, &yoff);
+
+		i32 adv, lsb;
+		stbtt_GetCodepointHMetrics(&font_atlas.font, cp, &adv, &lsb);
+
+		f32 advance = scale * adv;
+
+		if (w <= 0 || h <= 0) {
+			font_atlas.glyphs[cp].advance = advance;
+			continue;
+		}
+
+		if (font_atlas.shelf_x + w > font_atlas.atlas_w) {
+			font_atlas.shelf_x = 0;
+			font_atlas.shelf_y += font_atlas.shelf_h;
+			font_atlas.shelf_h = 0;
+		}
+
+		if (font_atlas.shelf_y + h > font_atlas.atlas_h) {
+			SDL_Log("overflowing atlas height");
+			Assert(!"overflowing atlas height");
+			break;
+		}
+
+		font_atlas.glyphs[cp].x = font_atlas.shelf_x;
+		font_atlas.glyphs[cp].y = font_atlas.shelf_y;
+		font_atlas.glyphs[cp].w = w;
+		font_atlas.glyphs[cp].h = h;
+		font_atlas.glyphs[cp].xoff = xoff;
+		font_atlas.glyphs[cp].yoff = yoff;
+		font_atlas.glyphs[cp].advance = advance;
+		font_atlas.glyphs[cp].valid = 1;
+
+		i32 gx = font_atlas.glyphs[cp].x;
+		i32 gy = font_atlas.glyphs[cp].y;
+		i32 atlas_w = font_atlas.atlas_w;
+		for (i32 row = 0; row < h; row += 1) {
+			for (i32 col = 0; col < w; col += 1) {
+				atlas_memory[((gy + row) * atlas_w + (gx + col)) * 4 + 3] =
+					bmp[row * w + col];
+			}
+		}
+		stbtt_FreeBitmap(bmp, 0);
+
+		font_atlas.shelf_x += w;
+		font_atlas.shelf_h = Max(font_atlas.shelf_h, h);
+	}
+
+	SDL_Texture *texture =
+		SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+						  font_atlas.atlas_w, font_atlas.atlas_h);
+	SDL_UpdateTexture(texture, 0, atlas_memory, font_atlas.atlas_w * 4);
+	SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+
+	font_atlas.texture = texture;
+	font_atlas.pixel_height = px;
+
+	TempEnd(temp);
+}
+
+void font_atlas_draw(SDL_Renderer *r, const Text_DrawInfo *info) {
+	if (!font_atlas.initialized)
+		return;
+	font_atlas_build(r, info->font_size);
+
+	SDL_FRect dest = {0};
+	dest.w = font_atlas.atlas_w;
+	dest.h = font_atlas.atlas_h;
+	SDL_SetTextureColorMod(font_atlas.texture, 0, 0, 0);
+	SDL_RenderTexture(r, font_atlas.texture, 0, &dest);
+}

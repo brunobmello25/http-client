@@ -34,11 +34,11 @@ typedef double f64;
 #define ArrayCount(arr) (sizeof(arr) / sizeof((arr)[0]))
 
 #if BUILD_INTERNAL
-#define Assert(expr)                                                                               \
-	do {                                                                                           \
-		if (!(expr)) {                                                                             \
-			*(volatile int *)0 = 0;                                                                \
-		}                                                                                          \
+#define Assert(expr)                                                           \
+	do {                                                                       \
+		if (!(expr)) {                                                         \
+			*(volatile int *)0 = 0;                                            \
+		}                                                                      \
 	} while (0)
 #else
 #define Assert(expr)
@@ -47,5 +47,6 @@ typedef double f64;
 #define AlignOf(T) __alignof(T)
 
 #define MemoryZero(ptr, size) memset((ptr), 0, (size))
+#define MemorySet(ptr, value, size) memset((ptr), (value), (size))
 
 #endif
