@@ -43,7 +43,8 @@ If the author asks "how", answer the question and stop. Do not treat it as
   `base_core.h`), implemented by platform files like `os_core_linux.c`.
   SDL-coupled platform code that has no agnostic interface — the Clay SDL
   renderer and glyph rasterization — must **not** expose an `os/` header; it
-  belongs in its own platform module (planned `src/render/`).
+  lives in its own platform module `src/renderer/`
+  (`clay_renderer_sdl3.h`, `render_font.{h,c}`).
 - Hot reload: `app.c` is compiled into `app.so` **without SDL include paths or
   SDL libraries** (`build.sh`). Any SDL/TTF code must live in the platform
   layer, never in `app.so`.
@@ -80,10 +81,13 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
 | Buffer storage | Growable `String`. |
 | Per-tab memory | Leaning yes: tab-lifetime arena; atlas stays global. Not finalized. |
 | Kerning | **Deferred** (optional polish). |
-| Platform renderer | **We own the Clay SDL renderer** (moved out of `lib/clay` into a platform module). No renderer-callback indirection. |
+| Platform renderer | **Done:** Clay SDL renderer moved out of `lib/clay` into `src/renderer/clay_renderer_sdl3.h` (only `clay.h` stays in `lib/clay`). No renderer-callback indirection. |
 | Glyph atlas format | **RGBA, RGB=255 + A=coverage.** Tint at draw time via `SDL_SetTextureColorMod`; `SDL_SCALEMODE_NEAREST`; `SDL_BLENDMODE_BLEND`. |
 | Portable/platform seam | Portable `TextDrawInfo` (`src/text/text_draw.h`, no SDL) passed through Clay `customData`; the platform renderer consumes it. |
 | Custom-element sizing | With no `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to 0; the editor element needs an **explicit size** (fixed for milestone 1, measured from advances in milestone 2). |
+| Font byte loading | `OS_ReadEntireFile(arena, path) -> OS_File{bytes, size}` in the OS layer (`os_core.h`); read into `permanent_arena` so the bytes outlive the atlas. |
+| Atlas module | `src/renderer/render_font.{h,c}`, platform-only; file-static **global** atlas; lazy single-size build keyed off `info->font_size`. |
+| Atlas packing | Fixed 256×256, shelf packing; printable ASCII 32..126, indexed by byte value. |
 
 ---
 
@@ -98,9 +102,10 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
         |  TextDrawInfo (layout + buffer + caret + selection + colors)
         v
  platform (SDL only)
-   render/ ............ owns the Clay command loop, incl.
-                        CLAY_RENDER_COMMAND_TYPE_CUSTOM
-   glyph render ....... stb_truetype atlas + glyph quads (same module)
+   renderer/ .......... clay_renderer_sdl3.h: owns the Clay command loop,
+                         incl. CLAY_RENDER_COMMAND_TYPE_CUSTOM
+     render_font ...... stb_truetype atlas (lazy) + glyph drawing
+   os/ ................ OS_ReadEntireFile (reads the font bytes)
 ```
 
 Portable layout consumes font metrics; with the renderer owned by the platform,
@@ -177,16 +182,19 @@ layout must run without SDL.
 Do these in order; each should run and be understood before moving on.
 
 1. **Static text via a custom element.** Replace `CLAY_TEXT` in the input with
-   a custom element; the renderer draws a placeholder rect + the text using an
-   stb_truetype atlas. Goal: prove the custom-element path end to end.
+   a custom element; the renderer draws the text using an stb_truetype atlas.
+   Goal: prove the custom-element path end to end.
    Sub-steps:
-   - (a) portable element carries a `TextDrawInfo` payload; confirm the
-     `CUSTOM` command reaches the renderer (prototyped, then reverted).
-   - (b) platform renderer draws a placeholder rect from the command's
-     `boundingBox` (prototyped, then reverted).
-   - (c) load the font bytes and build the stb_truetype atlas (RGBA,
-     white + coverage).
-   - (d) draw glyph quads with a pen/advance loop.
+   - (a) **[done]** portable element carries a `TextDrawInfo` payload; the
+     `CUSTOM` command reaches the renderer (`ui_components.c`,
+     `clay_renderer_sdl3.h`).
+   - (b) **[done]** platform renderer draws from the command's `boundingBox`
+     (the magenta placeholder; now replaced).
+   - (c) **[done]** font bytes loaded via `OS_ReadEntireFile`; stb_truetype
+     atlas built (RGBA, RGB=255 + A=coverage), shelf-packed 256×256.
+   - (d) **[in progress]** draw glyph quads with a pen/advance loop. A
+     temporary debug blit of the whole atlas proves the texture is correct;
+     the real per-glyph loop is next.
    Note: the custom element must be given an **explicit size** — with no
    `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to zero.
 2. **Real advances + box sizing.** Measure the buffer with stb_truetype
@@ -205,6 +213,22 @@ Do these in order; each should run and be understood before moving on.
 
 ---
 
+## Status snapshot
+
+- `lib/clay` now holds only `clay.h`; the SDL renderer lives in
+  `src/renderer/clay_renderer_sdl3.h`.
+- `OS_ReadEntireFile` added to the OS layer; the font is read into
+  `permanent_arena`.
+- `FontAtlas` is a file-static global in `src/renderer/render_font.c`:
+  `stbtt_InitFont` at startup, then a lazy per-size build of a 256×256 RGBA
+  atlas (white + coverage, shelf-packed), uploaded once as a `STATIC` `RGBA32`
+  texture with `NEAREST` scaling.
+- `font_atlas_draw` currently blits the **whole atlas** at `(0,0)` as a debug
+  check (verified visible). The per-glyph pen/advance loop is the last piece of
+  step 1(d).
+
+---
+
 ## Implementation gotchas (stb_truetype / SDL)
 
 - Define `STB_TRUETYPE_IMPLEMENTATION` in **exactly one** platform file, before
@@ -213,8 +237,21 @@ Do these in order; each should run and be understood before moving on.
 - `stbtt_fontinfo` stores a pointer into the font bytes and dereferences it
   during rasterization, so the font buffer must outlive the atlas (don't free
   it after `stbtt_InitFont`).
-- `space` (and other blank glyphs) rasterize to a 0×0 bitmap but still have a
-  real advance — count the advance, skip the blit.
+- `space` (and other blank glyphs) return a **NULL** bitmap with `w==0`,`h==0`
+  but still have a real advance — count the advance, skip the blit. Test
+  `w <= 0 || h <= 0` (matches stb's `if (gbm.w && gbm.h)` gate).
+- `stbtt_GetCodepointBitmap` **allocates** the coverage bitmap and returns the
+  pointer; capture it, blit it into the atlas, then `stbtt_FreeBitmap`. Blank
+  glyphs return `NULL`, so free only when non-NULL.
+- `stbtt_InitFont(info, data, offset)`'s third arg is an **offset** into the
+  data (`0`, or `stbtt_GetFontOffsetForIndex(data, 0)`), *not* the buffer
+  length.
+- `scale_x == 0` is a sentinel meaning "use `scale_y`" — pass `0, scale` for a
+  uniform (non-condensed) font.
+- The atlas is RGB=255 (white) + A=coverage; color is applied at draw time via
+  `SDL_SetTextureColorMod`, which is **persistent texture state**. On
+  little-endian, `SDL_PIXELFORMAT_RGBA32` stores alpha at byte `+3` of each
+  texel.
 - Glyph placement: `xoff/yoff` are relative to the pen position and baseline,
   with **y increasing downward**; the top-left of a glyph's bitmap lands at
   `(pen_x + xoff, baseline_y + yoff)`, and the baseline sits `ascent` below the
@@ -244,7 +281,11 @@ Reconsider only if requirements change; these are the expensive parts.
   not finalized.
 - Font metric interface shape: leaning **direct platform calls** now that we
   own the renderer, rather than callbacks on a struct.
-- Atlas dimensions and shelf-packing details (fixed 256×256 to start?).
+- Atlas dimensions: **resolved** — fixed 256×256 with shelf packing (see Locked
+  decisions). Revisit only if a second font size or a larger glyph set needs it.
+- Single-size vs per-size atlas caching: currently one size at a time (the
+  atlas is rebuilt when `px` changes); reconsider at milestone 2 if multiple
+  sizes must coexist.
 - Kerning in v1 or later (leaning later).
 - Per-line custom elements: revisit only if a feature needs it.
 
@@ -256,5 +297,9 @@ Reconsider only if requirements change; these are the expensive parts.
 - **Custom element**: Clay element that delegates drawing to the renderer.
 - **Advance / Kerning / Ascent / Descent**: font layout quantities.
 - **Glyph atlas**: texture cache of rasterized glyphs.
+- **Coverage**: per-pixel ink amount (0..255) produced by rasterization; stored
+  in the atlas alpha channel.
+- **Shelf packing**: simple rectangle packing that fills a texture row by row,
+  wrapping to a new "shelf" below when a glyph doesn't fit the current row.
 - **Anchor / Caret**: selection origin and active selection end.
 - **Hit test**: mapping a screen point to a text offset.
