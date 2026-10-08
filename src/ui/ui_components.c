@@ -27,7 +27,14 @@ void TextInput_(UI_TextInputParams params) {
 		CLAY_AUTO_ID({
 			.custom = {
 				.customData = draw_info,
+			},
+			.layout = {
+				.sizing = {
+					.width = CLAY_SIZING_GROW(),
+					.height = CLAY_SIZING_GROW(),
+				}
 			}
-		}) {}
+		}) {
+		}
 	}
 }
