@@ -1,19 +1,17 @@
 #ifndef UI_H
 #define UI_H
 
-#include "clay.h"
-
 #include "../base/base_arena.h"
 #include "../base/base_string.h"
+#include "clay.h"
 
 typedef struct {
-	Clay_String id;
-	b32 *focused;
-	String buffer;
+	Clay_ElementId id;
 	Arena *frame_arena;
+	String buffer;
 } UI_TextInputParams;
 
-#define TextInput(...) TextInput_((UI_TextInputParams){ __VA_ARGS__ });
+#define TextInput(...) TextInput_((UI_TextInputParams){__VA_ARGS__})
 void TextInput_(UI_TextInputParams params);
 
 #endif

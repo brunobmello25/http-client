@@ -11,15 +11,14 @@ typedef struct {
 	i32 clicked, hovered;
 } UI_Comm;
 UI_Comm comm(Clay_ElementId id) {
-	UI_Comm result = { 0 };
+	UI_Comm result = {0};
 	result.hovered = Clay_PointerOver(id);
-	result.clicked =
-	result.hovered && Clay_GetPointerState().state == CLAY_POINTER_DATA_PRESSED_THIS_FRAME;
+	result.clicked = result.hovered && Clay_GetPointerState().state ==
+										   CLAY_POINTER_DATA_PRESSED_THIS_FRAME;
 	return result;
 }
 
 void NavbarButton(AppState *s, Clay_String name, UI_Tab tab) {
-
 	Clay_ElementId id = CLAY_SID(name);
 	UI_Comm c = comm(id);
 
@@ -41,16 +40,12 @@ void NavbarButton(AppState *s, Clay_String name, UI_Tab tab) {
 	}
 }
 
-Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width, i32 height) {
+Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
+											  i32 height) {
 	Clay_Sizing sizing_expand = {
 		.width = CLAY_SIZING_GROW(),
 		.height = CLAY_SIZING_GROW(),
 	};
-
-	String input_buf = string_alloc_capacity(s->frame_arena, 256);
-	string_append_cstr(s->frame_arena, &input_buf, "bananaaaa");
-	local_persist b32 input_focused = 0;
-	local_persist f32 blink_timer = 0;
 
 	Clay_BeginLayout();
 
@@ -97,7 +92,8 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width, i3
 			}) {
 				NavbarButton(s, CLAY_STRING("Requests"), UI_TAB_REQUESTS);
 
-				NavbarButton(s, CLAY_STRING("Environments"), UI_TAB_ENVIRONMENTS);
+				NavbarButton(s, CLAY_STRING("Environments"),
+							 UI_TAB_ENVIRONMENTS);
 			}
 
 			CLAY(CLAY_ID("MainContent"),
@@ -107,10 +103,9 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width, i3
 			}) {
 				switch (s->active_tab) {
 				case UI_TAB_REQUESTS: {
-					TextInput(.id = CLAY_STRING("bananainput"),
-					.buffer = input_buf,
-					.frame_arena = s->frame_arena,
-					.focused = &input_focused);
+					TextInput(.id = CLAY_ID("input-teste"),
+							  .frame_arena = s->frame_arena,
+							  .buffer = s->test_string);
 				} break;
 				case UI_TAB_ENVIRONMENTS: {
 					CLAY_TEXT(

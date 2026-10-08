@@ -15,7 +15,8 @@
 
 #include "clay_renderer_sdl3.h"
 
-typedef Clay_RenderCommandArray (*AppUpdateAndRenderFn)(AppState *, f32, i32, i32);
+typedef Clay_RenderCommandArray (*AppUpdateAndRenderFn)(AppState *, f32, i32,
+														i32);
 
 typedef struct {
 	void *handle;
@@ -44,10 +45,12 @@ static int app_reload(AppCode *app_code) {
 	}
 
 	AppUpdateAndRenderFn update_and_render =
-	(AppUpdateAndRenderFn)OS_GetSharedObjectSymbol(handle, "app_update_and_render");
+		(AppUpdateAndRenderFn)OS_GetSharedObjectSymbol(handle,
+													   "app_update_and_render");
 
 	if (!update_and_render) {
-		fprintf(stderr, "Failed to find app_update_and_render in %s\n", APP_SO_PATH);
+		fprintf(stderr, "Failed to find app_update_and_render in %s\n",
+				APP_SO_PATH);
 		OS_UnloadSharedObject(handle);
 		return 0;
 	}
@@ -72,7 +75,8 @@ static int app_check_reload(AppCode *app_code) {
 typedef struct {
 	i32 fps;
 } DebugInfo;
-void draw_debug_info(SDL_Renderer *renderer, i32 width, i32 height, DebugInfo debug_info) {
+void draw_debug_info(SDL_Renderer *renderer, i32 width, i32 height,
+					 DebugInfo debug_info) {
 	f32 new_scale = 1.5;
 	f32 scale_x, scale_y;
 	f32 x = (f32)(width / new_scale) - 20, y = 10 / new_scale;
@@ -110,14 +114,16 @@ int main(void) {
 	SDL_Renderer *renderer;
 
 	int screen_width = 1200, screen_height = 900;
-	if (!SDL_CreateWindowAndRenderer(
-		"HTTP Client", screen_width, screen_height, SDL_WINDOW_RESIZABLE, &window, &renderer)) {
+	if (!SDL_CreateWindowAndRenderer("HTTP Client", screen_width, screen_height,
+									 SDL_WINDOW_RESIZABLE, &window,
+									 &renderer)) {
 		return 1;
 	}
 	SDL_SetRenderVSync(renderer, 1);
 
 	if (!SDL_StartTextInput(window)) {
-		// TODO: consider not failing here and just running normally without actual user input
+		// TODO: consider not failing here and just running normally without
+		// actual user input
 		fprintf(stderr, "failed to start text input: %s\n", SDL_GetError());
 		return 1;
 	}
@@ -126,19 +132,20 @@ int main(void) {
 	TTF_Font **fonts = PushArray(permanent_arena, TTF_Font *, 1);
 	// TODO: embed font in the compiled binary instead of loading it from disk
 	fonts[0] = TTF_OpenFont("resources/Quicksand-Semibold.ttf",
-	// TODO: why specify  here
-	16);
+							// TODO: why specify  here
+							16);
 
-	Clay_SDL3RendererData renderer_data = { 0 };
+	Clay_SDL3RendererData renderer_data = {0};
 	renderer_data.textEngine = ttf_text_engine;
 	renderer_data.renderer = renderer;
 	renderer_data.fonts = fonts;
 
 	u64 clay_memory_size = Clay_MinMemorySize();
-	Clay_Initialize(Clay_CreateArenaWithCapacityAndMemory(
-					clay_memory_size, PushBytes(permanent_arena, clay_memory_size)),
-	(Clay_Dimensions){ .width = screen_width, .height = screen_height },
-	(Clay_ErrorHandler){ clay_error_handler });
+	Clay_Initialize(
+		Clay_CreateArenaWithCapacityAndMemory(
+			clay_memory_size, PushBytes(permanent_arena, clay_memory_size)),
+		(Clay_Dimensions){.width = screen_width, .height = screen_height},
+		(Clay_ErrorHandler){clay_error_handler});
 
 	Clay_SetMeasureTextFunction(SDL_Clay_MeasureText, &renderer_data);
 
@@ -147,7 +154,7 @@ int main(void) {
 	app_state->permanent_arena = permanent_arena;
 
 #ifdef HOT_RELOAD
-	AppCode app_code = { 0 };
+	AppCode app_code = {0};
 	if (!app_reload(&app_code)) {
 		return 1;
 	}
@@ -157,9 +164,14 @@ int main(void) {
 	f32 dt = 0.0f;
 	i32 is_running = 1;
 
+#ifdef ENABLE_HACKY
+	String test_string = string_from_static(permanent_arena, "bananaaa");
+	app_state->test_string = test_string;
+#endif
+
 	last_ticks = SDL_GetTicks();
 	while (is_running) {
-		String input_buffer = { 0 };
+		String input_buffer = {0};
 
 		i32 fps;
 
@@ -192,7 +204,8 @@ int main(void) {
 					const char *text = event.text.text;
 					input_buffer = string_alloc(frame_arena);
 					while (*text != '\0') {
-						input_buffer = string_concat_char(frame_arena, input_buffer, *text);
+						input_buffer = string_concat_char(frame_arena,
+														  input_buffer, *text);
 						text += 1;
 					}
 				} break;
@@ -202,12 +215,13 @@ int main(void) {
 
 		{
 			f32 mouse_x, mouse_y;
-			SDL_MouseButtonFlags mouse_pointer_state = SDL_GetMouseState(&mouse_x, &mouse_y);
+			SDL_MouseButtonFlags mouse_pointer_state =
+				SDL_GetMouseState(&mouse_x, &mouse_y);
 
-			Clay_SetLayoutDimensions(
-			(Clay_Dimensions){ .width = screen_width, .height = screen_height });
-			Clay_SetPointerState(
-			(Clay_Vector2){ .x = mouse_x, .y = mouse_y }, mouse_pointer_state & SDL_BUTTON_LMASK);
+			Clay_SetLayoutDimensions((Clay_Dimensions){
+				.width = screen_width, .height = screen_height});
+			Clay_SetPointerState((Clay_Vector2){.x = mouse_x, .y = mouse_y},
+								 mouse_pointer_state & SDL_BUTTON_LMASK);
 		}
 
 		{
@@ -215,14 +229,16 @@ int main(void) {
 
 #ifdef HOT_RELOAD
 			Clay_RenderCommandArray render_commands =
-			app_code.update_and_render(app_state, dt, screen_width, screen_height);
+				app_code.update_and_render(app_state, dt, screen_width,
+										   screen_height);
 #else
-			Clay_RenderCommandArray render_commands =
-			app_update_and_render(app_state, dt, screen_width, screen_height);
+			Clay_RenderCommandArray render_commands = app_update_and_render(
+				app_state, dt, screen_width, screen_height);
 #endif
 			SDL_Clay_RenderClayCommands(&renderer_data, &render_commands);
 
-			draw_debug_info(renderer, screen_width, screen_height, (DebugInfo){ .fps = fps });
+			draw_debug_info(renderer, screen_width, screen_height,
+							(DebugInfo){.fps = fps});
 			if (input_buffer.length > 0) {
 				char buf[1024];
 				string_to_cstr(input_buffer, buf, ArrayCount(buf));

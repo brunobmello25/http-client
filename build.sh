@@ -87,6 +87,7 @@ mkdir -p data
 gcc $(realpath ./src/app/app.c) \
     -I./lib/clay \
     -DBUILD_INTERNAL \
+    -DENABLE_HACKY \
     -g \
     -Wall -fPIC -shared -o ./data/app_tmp.so
 mv -f ./data/app_tmp.so ./data/app.so
@@ -99,9 +100,11 @@ if $BUILD_PLATFORM; then
 	    -Wall \
 	    -DBUILD_INTERNAL \
 	    -DHOT_RELOAD \
+	    -DENABLE_HACKY \
 	    -Wno-unused-function \
 	    -Wno-missing-braces \
 	    -I./lib/clay \
+	    -I./lib/stb \
 	    -I./lib/sdl/include ./lib/sdl/build/libSDL3.a \
 	    -I./lib/sdl_ttf/include ./lib/sdl_ttf/build/libSDL3_ttf.a \
 	    ./lib/sdl_ttf/build/external/freetype-build/libfreetype.a \

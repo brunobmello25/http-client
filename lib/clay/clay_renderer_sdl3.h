@@ -4,6 +4,9 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <SDL3_image/SDL_image.h>
 
+// TODO: feels weird including src from lib
+#include "../../src/text/text_draw.h"
+
 typedef struct {
     SDL_Renderer *renderer;
     TTF_TextEngine *textEngine;
@@ -162,6 +165,11 @@ static void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData, Cla
         const SDL_FRect rect = { (int)bounding_box.x, (int)bounding_box.y, (int)bounding_box.width, (int)bounding_box.height };
 
         switch (rcmd->commandType) {
+            case CLAY_RENDER_COMMAND_TYPE_CUSTOM: {
+                Text_DrawInfo* info = (Text_DrawInfo*)rcmd->renderData.custom.customData;
+                SDL_Log("text(%.*s) len=%d", (int)info->length, info->text, info->length);
+            } break;
+
             case CLAY_RENDER_COMMAND_TYPE_RECTANGLE: {
                 Clay_RectangleRenderData *config = &rcmd->renderData.rectangle;
                 SDL_SetRenderDrawBlendMode(rendererData->renderer, SDL_BLENDMODE_BLEND);
@@ -172,6 +180,7 @@ static void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData, Cla
                     SDL_RenderFillRect(rendererData->renderer, &rect);
                 }
             } break;
+
             case CLAY_RENDER_COMMAND_TYPE_TEXT: {
                 Clay_TextRenderData *config = &rcmd->renderData.text;
                 TTF_Font *font = rendererData->fonts[config->fontId];
@@ -181,6 +190,7 @@ static void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData, Cla
                 TTF_DrawRendererText(text, rect.x, rect.y);
                 TTF_DestroyText(text);
             } break;
+
             case CLAY_RENDER_COMMAND_TYPE_BORDER: {
                 Clay_BorderRenderData *config = &rcmd->renderData.border;
 
@@ -247,6 +257,7 @@ static void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData, Cla
                 }
 
             } break;
+
             case CLAY_RENDER_COMMAND_TYPE_SCISSOR_START: {
                 Clay_BoundingBox boundingBox = rcmd->boundingBox;
                 currentClippingRectangle = (SDL_Rect) {
@@ -258,16 +269,19 @@ static void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData, Cla
                 SDL_SetRenderClipRect(rendererData->renderer, &currentClippingRectangle);
                 break;
             }
+
             case CLAY_RENDER_COMMAND_TYPE_SCISSOR_END: {
                 SDL_SetRenderClipRect(rendererData->renderer, NULL);
                 break;
             }
+
             case CLAY_RENDER_COMMAND_TYPE_IMAGE: {
                 SDL_Texture *texture = (SDL_Texture *)rcmd->renderData.image.imageData;
                 const SDL_FRect dest = { rect.x, rect.y, rect.w, rect.h };
                 SDL_RenderTexture(rendererData->renderer, texture, NULL, &dest);
                 break;
             }
+
             default:
                 SDL_Log("Unknown render command type: %d", rcmd->commandType);
         }

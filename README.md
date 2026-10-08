@@ -6,4 +6,4 @@ This project is an HTTP client made in C with Clay and SDL3, with the goal of ev
 
 ## AI Usage Disclaimer
 
-This project is *NOT* vibecoded. Each line of code was thought and typed by my own hands. However, AI *was used* as a reference on subjects that I don't undersand yet. For example, how text glyphs work.
+This project is *NOT* vibecoded. Each line of code was reflected on and typed by my own hands. However, AI *was used* as a reference on subjects that I don't undersand yet. For example, how text glyphs work.
