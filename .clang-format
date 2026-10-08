@@ -1,36 +1,9 @@
 ---
 BasedOnStyle: LLVM
 IndentWidth: 4
-TabWidth: 4
 UseTab: Always
-ColumnLimit: 100
-
-# 1. Alinhamento de macros e fim da herança de recuo por caractere
-AlignAfterOpenBracket: DontAlign
-BinPackParameters: false
-BinPackArguments: false
-
-# 2. Controla o recuo de linhas continuadas e inicializadores aninhados do Clay
-ContinuationIndentWidth: 0
-BracedInitializerIndentWidth: 4
-
-# 3. Faz o formatador aceitar a macro do Clay de forma estruturada
-Macros:
-  - CLAY(ID, ...)={ __VA_ARGS__ }
-
-# 4. Configurações de structs em C puro (Sem amalgamar propriedades horizontais)
-Cpp11BracedListStyle: false
-AlignArrayOfStructures: None
-
-# 5. Configurações de quebra e chaves comuns
-AllowShortBlocksOnASingleLine: Never
-AllowShortFunctionsOnASingleLine: None
-AllowShortLambdasOnASingleLine: None
-
-BreakBeforeBraces: Custom
-BraceWrapping:
-  AfterFunction: false
-  AfterStruct: false
-  BeforeElse: false
-  SplitEmptyFunction: false
-  SplitEmptyRecord: false
+TabWidth: 4
+WhitespaceSensitiveMacros:
+  - CLAY
+  - CLAY_TEXT
+  - CLAY_AUTO_ID
