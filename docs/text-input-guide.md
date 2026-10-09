@@ -80,7 +80,8 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
 | Caret/selection model | `anchor` + `caret` byte offsets; caret is the active end. |
 | Buffer storage | Growable `String`. |
 | Per-tab memory | Leaning yes: tab-lifetime arena; atlas stays global. Not finalized. |
-| Kerning | **Deferred** (optional polish). |
+| Pen placement | Integer `pen_x`; advance by `round(advance)` per glyph; baseline rounded once. Mirrors SDL_ttf/FreeType integer positioning, so spacing matches the SDL_ttf path. |
+| Kerning | **Deferred** (optional polish). Current font has no legacy `kern` table (GPOS only), so stb cannot apply it — see open questions. |
 | Platform renderer | **Done:** Clay SDL renderer moved out of `lib/clay` into `src/renderer/clay_renderer_sdl3.h` (only `clay.h` stays in `lib/clay`). No renderer-callback indirection. |
 | Glyph atlas format | **RGBA, RGB=255 + A=coverage.** Tint at draw time via `SDL_SetTextureColorMod`; `SDL_SCALEMODE_NEAREST`; `SDL_BLENDMODE_BLEND`. |
 | Portable/platform seam | Portable `TextDrawInfo` (`src/text/text_draw.h`, no SDL) passed through Clay `customData`; the platform renderer consumes it. |
@@ -192,9 +193,10 @@ Do these in order; each should run and be understood before moving on.
      (the magenta placeholder; now replaced).
    - (c) **[done]** font bytes loaded via `OS_ReadEntireFile`; stb_truetype
      atlas built (RGBA, RGB=255 + A=coverage), shelf-packed 256×256.
-   - (d) **[in progress]** draw glyph quads with a pen/advance loop. A
-     temporary debug blit of the whole atlas proves the texture is correct;
-     the real per-glyph loop is next.
+   - (d) **[done]** draw glyph quads with a pen/advance loop: integer `pen_x`,
+     `draw_x = pen_x + glyph->xoff`, `baseline_y` rounded once, and
+     `pen_x += round(advance)` per glyph (mirrors SDL_ttf's per-glyph integer
+     rounding). Blank glyphs advance without a blit.
    Note: the custom element must be given an **explicit size** — with no
    `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to zero.
 2. **Real advances + box sizing.** Measure the buffer with stb_truetype
@@ -223,9 +225,10 @@ Do these in order; each should run and be understood before moving on.
   `stbtt_InitFont` at startup, then a lazy per-size build of a 256×256 RGBA
   atlas (white + coverage, shelf-packed), uploaded once as a `STATIC` `RGBA32`
   texture with `NEAREST` scaling.
-- `font_atlas_draw` currently blits the **whole atlas** at `(0,0)` as a debug
-  check (verified visible). The per-glyph pen/advance loop is the last piece of
-  step 1(d).
+- `font_atlas_draw` draws the buffer with a per-glyph pen/advance loop:
+  integer `pen_x`, `draw_x = pen_x + glyph->xoff`, `baseline_y` rounded once,
+  and `pen_x += (i32)roundf(glyph->advance)` (matches SDL_ttf's per-glyph
+  integer rounding). Step 1(d) is complete.
 
 ---
 
@@ -256,6 +259,18 @@ Do these in order; each should run and be understood before moving on.
   with **y increasing downward**; the top-left of a glyph's bitmap lands at
   `(pen_x + xoff, baseline_y + yoff)`, and the baseline sits `ascent` below the
   top of the line box.
+- Advancing an `i32` pen by a `f32` advance (`pen_x += glyph->advance`)
+  truncates the fraction toward zero and never carries it, so the line suffers
+  a *cumulative* squish (~0.5px/glyph). Round explicitly each step:
+  `pen_x += (i32)roundf(glyph->advance)`. Rounding only at draw time
+  (`round(pen_x + xoff)` with a float accumulator) is **not** equivalent — it
+  rounds the running sum instead of each increment and lands 1px off on some
+  glyphs. SDL_ttf rounds the pen *after each advance* (`SDL_ttf.c:3607-3610`),
+  which is why the integer-pen form is the one that matches.
+- stb's rasterizer does not low-pass filter coverage the way FreeType's default
+  grayscale path does, so stb glyph ink is ~1px lighter/thinner than SDL_ttf at
+  the same size even when metrics and inter-glyph spacing match. Placement can
+  be matched; per-pixel ink cannot (without adding a coverage filter/gamma).
 - `app.so` must never see SDL or stb includes — keep all of the above in the
   platform module and pass only plain data (`TextDrawInfo`) across the seam.
 
@@ -286,7 +301,13 @@ Reconsider only if requirements change; these are the expensive parts.
 - Single-size vs per-size atlas caching: currently one size at a time (the
   atlas is rebuilt when `px` changes); reconsider at milestone 2 if multiple
   sizes must coexist.
-- Kerning in v1 or later (leaning later).
+- Kerning in v1 or later: leaning later, and now effectively blocked for the
+  current font — `Quicksand-Semibold.ttf` has **no legacy `kern` table** (GPOS
+  only, unitsPerEm 1000), and `stbtt_GetCodepointKernAdvance` reads only `kern`,
+  so it returns 0 for every pair. Genuine kerning would need an offline-baked
+  GPOS pair table (e.g. the ~96×96 ASCII pair adjustments). FreeType's
+  KERNING_MODE_SMART lsb/rsb nudging (`SDL_ttf.c:3442-3462`) is likewise not
+  reproducible with stb — accepted limitation.
 - Per-line custom elements: revisit only if a feature needs it.
 
 ---
