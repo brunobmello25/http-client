@@ -1,6 +1,7 @@
 #include "render_font.h"
 
 #include <SDL3/SDL.h>
+#include <math.h>
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>
@@ -60,7 +61,7 @@ static void font_atlas_build(SDL_Renderer *r, i32 px) {
 	i32 ascent, descent, line_gap;
 	stbtt_GetFontVMetrics(&font_atlas.font, &ascent, &descent, &line_gap);
 
-	f32 scale = stbtt_ScaleForPixelHeight(&font_atlas.font, px);
+	f32 scale = stbtt_ScaleForMappingEmToPixels(&font_atlas.font, px);
 
 	font_atlas.ascent = scale * ascent;
 	font_atlas.line_height = (ascent - descent + line_gap) * scale;
@@ -127,6 +128,7 @@ static void font_atlas_build(SDL_Renderer *r, i32 px) {
 		SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
 						  font_atlas.atlas_w, font_atlas.atlas_h);
 	SDL_UpdateTexture(texture, 0, atlas_memory, font_atlas.atlas_w * 4);
+	SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
 	SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
 
 	font_atlas.texture = texture;
@@ -135,14 +137,34 @@ static void font_atlas_build(SDL_Renderer *r, i32 px) {
 	TempEnd(temp);
 }
 
-void font_atlas_draw(SDL_Renderer *r, const Text_DrawInfo *info) {
+void font_atlas_draw(SDL_Renderer *r, const Text_DrawInfo *info, f32 origin_x,
+					 f32 origin_y) {
 	if (!font_atlas.initialized)
 		return;
 	font_atlas_build(r, info->font_size);
 
-	SDL_FRect dest = {0};
-	dest.w = font_atlas.atlas_w;
-	dest.h = font_atlas.atlas_h;
-	SDL_SetTextureColorMod(font_atlas.texture, 0, 0, 0);
-	SDL_RenderTexture(r, font_atlas.texture, 0, &dest);
+	SDL_SetTextureColorMod(font_atlas.texture, info->color.r, info->color.g,
+						   info->color.b);
+	SDL_SetTextureAlphaMod(font_atlas.texture, info->color.a);
+
+	i32 pen_x = (i32)roundf(origin_x);
+	i32 baseline_y = (i32)roundf(origin_y + font_atlas.ascent);
+	for (i32 byte_index = 0; byte_index < info->length; byte_index += 1) {
+		u8 c = info->text[byte_index];
+
+		if (c < ' ' || c > '~')
+			continue;
+
+		Glyph *glyph = &font_atlas.glyphs[c];
+
+		if (glyph->valid) {
+			SDL_FRect src = {glyph->x, glyph->y, glyph->w, glyph->h};
+			i32 draw_x = pen_x + glyph->xoff;
+			SDL_FRect dst = {draw_x, baseline_y + glyph->yoff, glyph->w,
+							 glyph->h};
+			SDL_RenderTexture(r, font_atlas.texture, &src, &dst);
+		}
+
+		pen_x += (i32)roundf(glyph->advance);
+	}
 }

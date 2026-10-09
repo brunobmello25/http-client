@@ -244,19 +244,8 @@ static void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData,
 		case CLAY_RENDER_COMMAND_TYPE_CUSTOM: {
 			Text_DrawInfo *info =
 				(Text_DrawInfo *)rcmd->renderData.custom.customData;
-			font_atlas_draw(rendererData->renderer, info);
-			// Text_DrawInfo* info =
-			// (Text_DrawInfo*)rcmd->renderData.custom.customData;
-			// SDL_Log("text(%.*s) len=%d", (int)info->length, info->text,
-			// info->length); SDL_SetRenderDrawBlendMode(rendererData->renderer,
-			// SDL_BLENDMODE_BLEND);
-			// SDL_SetRenderDrawColor(rendererData->renderer, 255, 0, 255, 255);
-			// SDL_FRect rect = {0};
-			// rect.x = rcmd->boundingBox.x;
-			// rect.y = rcmd->boundingBox.y;
-			// rect.w = rcmd->boundingBox.width;
-			// rect.h = rcmd->boundingBox.height;
-			// SDL_RenderFillRect(rendererData->renderer, &rect);
+			font_atlas_draw(rendererData->renderer, info, bounding_box.x,
+							bounding_box.y);
 		} break;
 
 		case CLAY_RENDER_COMMAND_TYPE_RECTANGLE: {

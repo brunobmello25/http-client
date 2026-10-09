@@ -17,7 +17,6 @@ void TextInput_(UI_TextInputParams params) {
 			.color = UI_BORDER, .width = CLAY_BORDER_ALL(UI_BORDER_WIDTH)
 		},
 		.layout = {
-			.padding = CLAY_PADDING_ALL(8),
 			.sizing = {
 				.width = CLAY_SIZING_GROW(),
 				.height = CLAY_SIZING_GROW(),

@@ -171,7 +171,7 @@ int main(void) {
 	i32 is_running = 1;
 
 #ifdef ENABLE_HACKY
-	String test_string = string_from_static(permanent_arena, "bananaaa");
+	String test_string = string_from_static(permanent_arena, "environments");
 	app_state->test_string = test_string;
 #endif
 
