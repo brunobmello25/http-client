@@ -41,10 +41,12 @@ If the author asks "how", answer the question and stop. Do not treat it as
   Only this layer may touch SDL / OS APIs.
 - `src/os/*.h` are **agnostic boundaries** (`os_core.h` includes only
   `base_core.h`), implemented by platform files like `os_core_linux.c`.
-  SDL-coupled platform code that has no agnostic interface — the Clay SDL
-  renderer and glyph rasterization — must **not** expose an `os/` header; it
-  lives in its own platform module `src/renderer/`
-  (`clay_renderer_sdl3.h`, `render_font.{h,c}`).
+- The font module follows that same shape, colocated in `src/renderer/`:
+  `render_font.h` is the **agnostic boundary** (no SDL; declares
+  `font_atlas_init` and the metric queries) and `render_font_sdl3.{h,c}` is the
+  platform implementation (SDL + stb). `app.so` includes only `render_font.h`.
+- SDL-coupled platform code with no agnostic interface — the Clay SDL renderer
+  and glyph rasterization — lives in `src/renderer/` (`clay_renderer_sdl3.h`).
 - Hot reload: `app.c` is compiled into `app.so` **without SDL include paths or
   SDL libraries** (`build.sh`). Any SDL/TTF code must live in the platform
   layer, never in `app.so`.
@@ -84,10 +86,11 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
 | Kerning | **Deferred** (optional polish). Current font has no legacy `kern` table (GPOS only), so stb cannot apply it — see open questions. |
 | Platform renderer | **Done:** Clay SDL renderer moved out of `lib/clay` into `src/renderer/clay_renderer_sdl3.h` (only `clay.h` stays in `lib/clay`). No renderer-callback indirection. |
 | Glyph atlas format | **RGBA, RGB=255 + A=coverage.** Tint at draw time via `SDL_SetTextureColorMod`; `SDL_SCALEMODE_NEAREST`; `SDL_BLENDMODE_BLEND`. |
-| Portable/platform seam | Portable `TextDrawInfo` (`src/text/text_draw.h`, no SDL) passed through Clay `customData`; the platform renderer consumes it. |
-| Custom-element sizing | With no `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to 0; the editor element needs an **explicit size** (fixed for milestone 1, measured from advances in milestone 2). |
+| Portable/platform seam | Portable `TextDrawInfo` (`src/text/text_draw.h`, no SDL, pure data) passed through Clay `customData`; the platform renderer consumes it. |
+| Metric seam | Portable code calls `text_measure_width` / `text_line_height` **directly** through the agnostic `render_font.h`; the linker resolves them against the main unit via `-rdynamic` (same mechanism as Clay). No callback struct. |
+| Custom-element sizing | With no `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to 0; the editor element needs an **explicit size** — **done:** measured from stb advances in milestone 2. |
 | Font byte loading | `OS_ReadEntireFile(arena, path) -> OS_File{bytes, size}` in the OS layer (`os_core.h`); read into `permanent_arena` so the bytes outlive the atlas. |
-| Atlas module | `src/renderer/render_font.{h,c}`, platform-only; file-static **global** atlas; lazy single-size build keyed off `info->font_size`. |
+| Atlas module | `src/renderer/render_font_sdl3.{h,c}` (platform) behind the agnostic boundary `src/renderer/render_font.h`; file-static **global** atlas; lazy single-size build keyed off the requested `font_size`. |
 | Atlas packing | Fixed 256×256, shelf packing; printable ASCII 32..126, indexed by byte value. |
 
 ---
@@ -100,17 +103,22 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
    text layout ........ wrapping, advances, caret rect, hit test
    input component .... builds a Clay custom element, supplies draw info
         |
-        |  TextDrawInfo (layout + buffer + caret + selection + colors)
+        |  TextDrawInfo (via Clay customData)  +  direct metric calls
         v
  platform (SDL only)
-   renderer/ .......... clay_renderer_sdl3.h: owns the Clay command loop,
-                         incl. CLAY_RENDER_COMMAND_TYPE_CUSTOM
-     render_font ...... stb_truetype atlas (lazy) + glyph drawing
-   os/ ................ OS_ReadEntireFile (reads the font bytes)
+   renderer/
+     render_font.h ........... agnostic boundary (no SDL): init + metrics
+     render_font_sdl3.{h,c} .. stb atlas (lazy) + glyph drawing
+     clay_renderer_sdl3.h .... owns the Clay command loop,
+                               incl. CLAY_RENDER_COMMAND_TYPE_CUSTOM
+   os/ ..................... OS_ReadEntireFile (reads the font bytes)
 ```
 
-Portable layout consumes font metrics; with the renderer owned by the platform,
-those are direct calls rather than a callback struct (see open questions).
+Portable code consumes font metrics through the direct calls declared in the
+agnostic `render_font.h` and defined in the platform `render_font_sdl3.c`; the
+dynamic linker resolves them from the main unit at `dlopen` (`-rdynamic`). Pure
+data (`TextDrawInfo`, `src/text/text_draw.h`, no SDL) rides through Clay
+`customData`.
 
 ---
 
@@ -159,22 +167,31 @@ those are direct calls rather than a callback struct (see open questions).
 
 ## Font metrics interface (portable boundary)
 
-The layout needs only a few things from the platform. Keep this the *only*
-platform-coupled surface:
+The layout needs only a few things from the platform. This is the *only*
+platform-coupled surface: declared in the SDL-free `src/renderer/render_font.h`
+and defined in the platform `src/renderer/render_font_sdl3.c` (colocated, the
+`os_core.h` / `os_core_linux.c` shape).
 
 ```c
-// owned by platform, used by portable layout
-f32  glyph_advance(i32 codepoint, f32 size);
-f32  kern(i32 a, i32 b, f32 size);
-f32  line_height(f32 size);
-f32  ascent(f32 size);
-void draw_glyph(i32 codepoint, f32 size, f32 x, f32 y, Color c); // platform
+void font_atlas_init(Arena *arena, OS_File font_bytes);          // startup
+i32  text_measure_width(const char *s, i32 len, i32 font_size);  // prefix-advance sum
+i32  text_line_height(i32 font_size);                            // ascent-descent+gap
 ```
 
-The exact shape is an open question below. With the Clay SDL renderer owned by
-the platform, the portable-layout ↔ platform seam is leaning toward **direct
-calls into the platform module** rather than a callback struct; revisit only if
-layout must run without SDL.
+Call shape: portable code includes `render_font.h` and calls these directly.
+`main` is linked `-rdynamic` (`build.sh`), so `dlopen` resolves the undefined
+symbols in `app.so` against definitions compiled into the main unit — no
+callback struct, no renderer indirection. Revisit only if layout must run
+without SDL.
+
+- Both metric functions call `font_atlas_set_size(font_size)` internally, so
+  they are correct even when invoked during layout, before any draw.
+- `text_measure_width` sums `(i32)roundf(glyph.advance)` per byte and skips
+  non-printable bytes **without advancing** — byte-for-byte identical to the
+  draw pen loop, so measurement and rendering cannot drift.
+- The earlier sketch's `kern` / `ascent` / `draw_glyph` are not exposed:
+  `ascent` is used platform-side by `font_atlas_draw`, kerning is deferred, and
+  glyph drawing stays inside the custom-element routine.
 
 ---
 
@@ -199,10 +216,21 @@ Do these in order; each should run and be understood before moving on.
      rounding). Blank glyphs advance without a blit.
    Note: the custom element must be given an **explicit size** — with no
    `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to zero.
-2. **Real advances + box sizing.** Measure the buffer with stb_truetype
-   advances, compute line height, size the Clay element from it.
-3. **Caret from layout.** Cache prefix x offsets; draw a 1px caret at the
-   caret offset. Blink optionally.
+2. **Real advances + box sizing. [done]** `text_measure_width` /
+   `text_line_height` measure the buffer with stb advances; `ui_components.c`
+   sizes the Clay element to the measured width and line height
+   (`CLAY_SIZING_FIXED`) instead of `GROW`.
+3. **Caret from layout (next).** Draw a 1px caret at a caret byte offset.
+   Increment 3a (solid caret):
+   - add a caret field to `TextDrawInfo` (`i32 caret`, `-1` = hidden); reuse
+     `color` for the caret for now (separate `caret_color` is an open question);
+   - source the caret offset from the input component (temporary: buffer
+     length; real editing state arrives in milestone 4 — see open questions);
+   - in `font_atlas_draw`, capture `pen_x` when `byte_index == caret` (and the
+     final `pen_x` when `caret >= length`), then after the glyph loop
+     `SDL_RenderFillRect` a `1 × round(line_height)` rect at that x.
+   Deferred: blinking (needs a timer); the cached prefix-x array (pays off at
+   milestone 5/6).
 4. **Keyboard editing model.** Insert/delete at caret, left/right/home/end,
    caret + anchor updates. No selection highlight yet.
 5. **Hit testing + selection.** Mouse down/drag → caret; highlight selection
@@ -217,18 +245,27 @@ Do these in order; each should run and be understood before moving on.
 
 ## Status snapshot
 
-- `lib/clay` now holds only `clay.h`; the SDL renderer lives in
-  `src/renderer/clay_renderer_sdl3.h`.
-- `OS_ReadEntireFile` added to the OS layer; the font is read into
-  `permanent_arena`.
-- `FontAtlas` is a file-static global in `src/renderer/render_font.c`:
-  `stbtt_InitFont` at startup, then a lazy per-size build of a 256×256 RGBA
-  atlas (white + coverage, shelf-packed), uploaded once as a `STATIC` `RGBA32`
-  texture with `NEAREST` scaling.
-- `font_atlas_draw` draws the buffer with a per-glyph pen/advance loop:
-  integer `pen_x`, `draw_x = pen_x + glyph->xoff`, `baseline_y` rounded once,
-  and `pen_x += (i32)roundf(glyph->advance)` (matches SDL_ttf's per-glyph
-  integer rounding). Step 1(d) is complete.
+- Milestones 1 and 2 are complete. The input measures its buffer with stb
+  advances and sizes its Clay element to the measured text (`ui_components.c`).
+- Font module (Option A layout): `src/renderer/render_font.h` is the SDL-free
+  **agnostic boundary**; `src/renderer/render_font_sdl3.{h,c}` is the platform
+  implementation (colocated, `_sdl3`-suffixed). `render_font.h` declares
+  `font_atlas_init`, `text_measure_width`, `text_line_height`; the two metric
+  queries call `font_atlas_set_size` internally and mirror the draw pen loop.
+- `Text_DrawInfo` lives in `src/text/text_draw.h` (pure data, no SDL) and rides
+  through Clay `customData`. The dead `ui_text.h` / `ui_text_sdl.c` (unused
+  SDL_ttf backend stub) were deleted.
+- `FontAtlas` is a file-static global in `render_font_sdl3.c`: `stbtt_InitFont`
+  at startup, then a lazy **single-size** build of a 256×256 RGBA atlas
+  (white + coverage, shelf-packed), uploaded once as a `STATIC` `RGBA32`
+  texture with `NEAREST` scaling. Metrics (`scale`, `ascent`, `line_height`,
+  per-glyph advances) are computed by `font_atlas_set_size` separately from the
+  texture, so measurement works before the first draw. `font_atlas_set_size` is
+  guarded by a `metrics_px` sentinel and owns the glyph-array `MemoryZero`.
+- `font_atlas_draw` draws the buffer with the integer pen/advance loop
+  (`pen_x += (i32)roundf(glyph->advance)`).
+- `main` is linked `-rdynamic`; `app.so` resolves `text_measure_width` /
+  `text_line_height` at `dlopen`, the same way it resolves every `Clay_*` call.
 
 ---
 
@@ -271,8 +308,17 @@ Do these in order; each should run and be understood before moving on.
   grayscale path does, so stb glyph ink is ~1px lighter/thinner than SDL_ttf at
   the same size even when metrics and inter-glyph spacing match. Placement can
   be matched; per-pixel ink cannot (without adding a coverage filter/gamma).
-- `app.so` must never see SDL or stb includes — keep all of the above in the
-  platform module and pass only plain data (`TextDrawInfo`) across the seam.
+- Metric/draw agreement: `text_measure_width` and `font_atlas_draw` must use
+  the same `(i32)roundf(advance)` step and the same "skip non-printable without
+  advancing" rule, or the measured box won't match the glyphs. Both read the
+  cached `glyphs[c].advance` filled by `font_atlas_set_size`.
+- `font_atlas_set_size` owns the `MemoryZero` of the glyph array (it is the
+  authority on when metrics change, gated by `metrics_px`); `font_atlas_build`
+  must **not** zero the array separately, or it would wipe the advances a prior
+  measurement fill.
+- `app.so` must never see SDL or stb includes — it includes only the agnostic
+  boundaries (`render_font.h`, `text_draw.h`) and passes plain data
+  (`TextDrawInfo`) across the seam.
 
 ---
 
@@ -289,18 +335,25 @@ Reconsider only if requirements change; these are the expensive parts.
 
 ## Open questions
 
-- Exact `TextDrawInfo` payload contents (currently `{text, length, font_size,
-  color}`) and ownership. Leaning **frame arena**, since it's consumed within
-  the same frame.
+- Exact `TextDrawInfo` payload contents and ownership. Currently
+  `{text, length, font_size, color}`; milestone 3 adds a caret offset (and
+  possibly a separate caret color). Leaning **frame arena**, since it's
+  consumed within the same frame.
 - Per-tab arena: leaning yes (long-lived, not the frame arena; atlas global) —
   not finalized.
-- Font metric interface shape: leaning **direct platform calls** now that we
-  own the renderer, rather than callbacks on a struct.
+- Font metric interface shape: **resolved** — direct calls declared in the
+  agnostic `render_font.h`, defined in `render_font_sdl3.c`, resolved against
+  the main unit via `-rdynamic`. No callback struct.
+- Caret state ownership (milestones 3/4): throwaway offset in the component, a
+  field on `AppState` / `UI_TextInputParams`, or start a `text/` module with
+  `TextEdit { String buffer; i32 caret; i32 anchor; }` now. Leaning throwaway
+  for 3a and the real state in milestone 4.
+- Caret color: reuse `Text_DrawInfo.color`, or add a dedicated `caret_color`.
 - Atlas dimensions: **resolved** — fixed 256×256 with shelf packing (see Locked
   decisions). Revisit only if a second font size or a larger glyph set needs it.
-- Single-size vs per-size atlas caching: currently one size at a time (the
-  atlas is rebuilt when `px` changes); reconsider at milestone 2 if multiple
-  sizes must coexist.
+- Single-size vs per-size atlas caching: still one size at a time (the atlas is
+  rebuilt when `px` changes); milestone 2 only exercised one size, so this
+  remains unresolved — reconsider when a second size must coexist.
 - Kerning in v1 or later: leaning later, and now effectively blocked for the
   current font — `Quicksand-Semibold.ttf` has **no legacy `kern` table** (GPOS
   only, unitsPerEm 1000), and `stbtt_GetCodepointKernAdvance` reads only `kern`,
