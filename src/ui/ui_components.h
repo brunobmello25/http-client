@@ -9,6 +9,7 @@ typedef struct {
 	Clay_ElementId id;
 	Arena *frame_arena;
 	String buffer;
+	i32 font_size;
 } UI_TextInputParams;
 
 #define TextInput(...) TextInput_((UI_TextInputParams){__VA_ARGS__})

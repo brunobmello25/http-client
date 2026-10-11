@@ -3,10 +3,9 @@
 
 #include "../base/base_arena.h"
 #include "../os/os_core.h"
-#include "../text/text_draw.h"
-#include <SDL3/SDL.h>
 
 void font_atlas_init(Arena *arena, OS_File font_bytes);
-void font_atlas_draw(SDL_Renderer *r, const Text_DrawInfo *info, f32 x, f32 y);
+i32 text_measure_width(const char *s, i32 len, i32 font_size);
+i32 text_line_height(i32 font_size);
 
 #endif

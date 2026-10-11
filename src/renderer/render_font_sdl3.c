@@ -1,4 +1,8 @@
-#include "render_font.h"
+#include "render_font_sdl3.h"
+
+#include "../base/base_arena.h"
+#include "../base/base_core.h"
+#include "../os/os_core.h"
 
 #include <SDL3/SDL.h>
 #include <math.h>
@@ -25,6 +29,7 @@ typedef struct {
 					   // eventually
 	i32 shelf_x, shelf_y, shelf_h;
 	i32 atlas_w, atlas_h;
+	i32 metrics_px;
 } FontAtlas;
 
 static FontAtlas font_atlas = {0};
@@ -46,6 +51,32 @@ void font_atlas_init(Arena *arena, OS_File font_bytes) {
 	font_atlas.initialized = 1;
 }
 
+static void font_atlas_set_size(i32 px) {
+	if (!font_atlas.initialized || font_atlas.metrics_px == px)
+		return;
+
+	f32 scale = stbtt_ScaleForMappingEmToPixels(&font_atlas.font, px);
+
+	i32 ascent, descent, line_gap;
+	stbtt_GetFontVMetrics(&font_atlas.font, &ascent, &descent, &line_gap);
+
+	font_atlas.ascent = scale * ascent;
+	font_atlas.line_height = (ascent - descent + line_gap) * scale;
+	font_atlas.scale = scale;
+
+	MemoryZero(font_atlas.glyphs, sizeof(font_atlas.glyphs));
+
+	for (u8 cp = ' '; cp <= '~'; cp += 1) {
+		i32 adv, lsb;
+		stbtt_GetCodepointHMetrics(&font_atlas.font, cp, &adv, &lsb);
+
+		f32 advance = scale * adv;
+		font_atlas.glyphs[cp].advance = advance;
+	}
+
+	font_atlas.metrics_px = px;
+}
+
 static void font_atlas_build(SDL_Renderer *r, i32 px) {
 	if (font_atlas.texture && font_atlas.pixel_height == px)
 		return;
@@ -56,16 +87,7 @@ static void font_atlas_build(SDL_Renderer *r, i32 px) {
 	font_atlas.shelf_x = font_atlas.shelf_y = font_atlas.shelf_h = 0;
 	font_atlas.atlas_w = font_atlas.atlas_h = 256;
 
-	MemoryZero(font_atlas.glyphs, sizeof(font_atlas.glyphs));
-
-	i32 ascent, descent, line_gap;
-	stbtt_GetFontVMetrics(&font_atlas.font, &ascent, &descent, &line_gap);
-
-	f32 scale = stbtt_ScaleForMappingEmToPixels(&font_atlas.font, px);
-
-	font_atlas.ascent = scale * ascent;
-	font_atlas.line_height = (ascent - descent + line_gap) * scale;
-	font_atlas.scale = scale;
+	font_atlas_set_size(px);
 
 	Temp temp = TempBegin(font_atlas.arena);
 
@@ -75,16 +97,10 @@ static void font_atlas_build(SDL_Renderer *r, i32 px) {
 
 	for (u8 cp = ' '; cp <= '~'; cp += 1) {
 		i32 w, h, xoff, yoff;
-		u8 *bmp = stbtt_GetCodepointBitmap(&font_atlas.font, 0, scale, cp, &w,
-										   &h, &xoff, &yoff);
-
-		i32 adv, lsb;
-		stbtt_GetCodepointHMetrics(&font_atlas.font, cp, &adv, &lsb);
-
-		f32 advance = scale * adv;
+		u8 *bmp = stbtt_GetCodepointBitmap(
+			&font_atlas.font, 0, font_atlas.scale, cp, &w, &h, &xoff, &yoff);
 
 		if (w <= 0 || h <= 0) {
-			font_atlas.glyphs[cp].advance = advance;
 			continue;
 		}
 
@@ -106,7 +122,6 @@ static void font_atlas_build(SDL_Renderer *r, i32 px) {
 		font_atlas.glyphs[cp].h = h;
 		font_atlas.glyphs[cp].xoff = xoff;
 		font_atlas.glyphs[cp].yoff = yoff;
-		font_atlas.glyphs[cp].advance = advance;
 		font_atlas.glyphs[cp].valid = 1;
 
 		i32 gx = font_atlas.glyphs[cp].x;
@@ -167,4 +182,33 @@ void font_atlas_draw(SDL_Renderer *r, const Text_DrawInfo *info, f32 origin_x,
 
 		pen_x += (i32)roundf(glyph->advance);
 	}
+}
+
+i32 text_measure_width(const char *s, i32 len, i32 font_size) {
+	if (!font_atlas.initialized)
+		return 0;
+
+	font_atlas_set_size(font_size);
+
+	i32 result = 0;
+
+	for (i32 char_index = 0; char_index < len; char_index += 1) {
+		u8 ch = s[char_index];
+
+		if (ch < ' ' || ch > '~')
+			continue;
+
+		result += (i32)roundf(font_atlas.glyphs[ch].advance);
+	}
+
+	return result;
+}
+
+i32 text_line_height(i32 font_size) {
+	if (!font_atlas.initialized)
+		return 0;
+
+	font_atlas_set_size(font_size);
+
+	return (i32)roundf(font_atlas.line_height);
 }

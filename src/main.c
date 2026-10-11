@@ -269,7 +269,7 @@ int main(void) {
 #include "./base/base_arena.c"
 #include "./base/base_string.c"
 #include "./os/os_core_linux.c"
-#include "./renderer/render_font.c"
+#include "./renderer/render_font_sdl3.c"
 #ifndef HOT_RELOAD
 #include "./app/app.c"
 #endif

@@ -4,8 +4,8 @@
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
+#include "../renderer/render_font_sdl3.h"
 #include "../text/text_draw.h"
-#include "render_font.h"
 
 typedef struct {
 	SDL_Renderer *renderer;
