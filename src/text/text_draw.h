@@ -9,6 +9,7 @@ typedef struct {
 	i32 length;
 	i32 font_size;
 	Clay_Color color;
+	i32 caret;
 } Text_DrawInfo;
 
 #endif

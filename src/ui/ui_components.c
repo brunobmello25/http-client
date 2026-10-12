@@ -17,6 +17,7 @@ void TextInput_(UI_TextInputParams params) {
 	draw_info->length = params.buffer.length;
 	draw_info->font_size = font_size;
 	draw_info->color = UI_TEXT_PRIMARY;
+	draw_info->caret = 2;
 
 	CLAY(params.id, {
 		.backgroundColor = UI_BG_PRIMARY,

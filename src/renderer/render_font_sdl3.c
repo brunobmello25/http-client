@@ -163,9 +163,13 @@ void font_atlas_draw(SDL_Renderer *r, const Text_DrawInfo *info, f32 origin_x,
 	SDL_SetTextureAlphaMod(font_atlas.texture, info->color.a);
 
 	i32 pen_x = (i32)roundf(origin_x);
+	i32 caret_x = pen_x;
 	i32 baseline_y = (i32)roundf(origin_y + font_atlas.ascent);
 	for (i32 byte_index = 0; byte_index < info->length; byte_index += 1) {
 		u8 c = info->text[byte_index];
+
+		if (byte_index == info->caret)
+			caret_x = pen_x;
 
 		if (c < ' ' || c > '~')
 			continue;
@@ -181,6 +185,19 @@ void font_atlas_draw(SDL_Renderer *r, const Text_DrawInfo *info, f32 origin_x,
 		}
 
 		pen_x += (i32)roundf(glyph->advance);
+	}
+	if (info->caret >= info->length)
+		caret_x = pen_x;
+
+	SDL_SetRenderDrawColor(r, info->color.r, info->color.g, info->color.b,
+						   info->color.a);
+	if (info->caret != -1) {
+		SDL_FRect caret_rect = {0};
+		caret_rect.w = 1;
+		caret_rect.h = text_line_height(info->font_size);
+		caret_rect.x = caret_x;
+		caret_rect.y = origin_y;
+		SDL_RenderFillRect(r, &caret_rect);
 	}
 }
 
