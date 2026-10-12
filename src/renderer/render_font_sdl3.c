@@ -3,6 +3,7 @@
 #include "../base/base_arena.h"
 #include "../base/base_core.h"
 #include "../os/os_core.h"
+#include "./render_font.h"
 
 #include <SDL3/SDL.h>
 #include <math.h>
