@@ -220,18 +220,24 @@ Do these in order; each should run and be understood before moving on.
    `text_line_height` measure the buffer with stb advances; `ui_components.c`
    sizes the Clay element to the measured width and line height
    (`CLAY_SIZING_FIXED`) instead of `GROW`.
-3. **Caret from layout (next).** Draw a 1px caret at a caret byte offset.
-   Increment 3a (solid caret):
-   - add a caret field to `TextDrawInfo` (`i32 caret`, `-1` = hidden); reuse
-     `color` for the caret for now (separate `caret_color` is an open question);
-   - source the caret offset from the input component (temporary: buffer
-     length; real editing state arrives in milestone 4 — see open questions);
-   - in `font_atlas_draw`, capture `pen_x` when `byte_index == caret` (and the
-     final `pen_x` when `caret >= length`), then after the glyph loop
-     `SDL_RenderFillRect` a `1 × round(line_height)` rect at that x.
+3. **Caret from layout. [done — increment 3a, solid caret]** Draw a 1px caret
+   at a caret byte offset.
+   - `Text_DrawInfo` gained `i32 caret` (`-1` = hidden); the caret reuses
+     `color` for now (`caret_color` remains an open question).
+   - the caret offset is sourced from the input component (temporary:
+     hardcoded in `ui_components.c`; real editing state arrives in
+     milestone 4).
+   - `font_atlas_draw` captures `pen_x` when `byte_index == caret` — the
+     capture sits *above* the non-printable `continue`, so a caret on a
+     skipped byte still lands — falls back to the final `pen_x` when
+     `caret >= length`, sets the render draw color from `info->color`, and
+     `SDL_RenderFillRect`s a `1 × text_line_height(font_size)` rect at that x.
+     (Use `SDL_SetRenderDrawColor` — the caret fill ignores the glyph
+     texture's color mod — and `SDL_RenderFillRect`, not `SDL_RenderRect`,
+     which outlines and yields a ~2px caret.)
    Deferred: blinking (needs a timer); the cached prefix-x array (pays off at
    milestone 5/6).
-4. **Keyboard editing model.** Insert/delete at caret, left/right/home/end,
+4. **Keyboard editing model (next).** Insert/delete at caret, left/right/home/end,
    caret + anchor updates. No selection highlight yet.
 5. **Hit testing + selection.** Mouse down/drag → caret; highlight selection
    rects; shift+arrows.
@@ -264,6 +270,12 @@ Do these in order; each should run and be understood before moving on.
   guarded by a `metrics_px` sentinel and owns the glyph-array `MemoryZero`.
 - `font_atlas_draw` draws the buffer with the integer pen/advance loop
   (`pen_x += (i32)roundf(glyph->advance)`).
+- Milestone 3a is complete: `Text_DrawInfo.caret` drives a solid caret.
+  `font_atlas_draw` captures `pen_x` at `byte_index == caret` (above the
+  non-printable skip), falls back to the final `pen_x` for `caret >= length`,
+  sets `SDL_SetRenderDrawColor` from `info->color`, and `SDL_RenderFillRect`s a
+  `1 × text_line_height` rect. The offset is still a hardcoded placeholder in
+  `ui_components.c`; blinking is deferred.
 - `main` is linked `-rdynamic`; `app.so` resolves `text_measure_width` /
   `text_line_height` at `dlopen`, the same way it resolves every `Clay_*` call.
 
@@ -344,11 +356,13 @@ Reconsider only if requirements change; these are the expensive parts.
 - Font metric interface shape: **resolved** — direct calls declared in the
   agnostic `render_font.h`, defined in `render_font_sdl3.c`, resolved against
   the main unit via `-rdynamic`. No callback struct.
-- Caret state ownership (milestones 3/4): throwaway offset in the component, a
-  field on `AppState` / `UI_TextInputParams`, or start a `text/` module with
-  `TextEdit { String buffer; i32 caret; i32 anchor; }` now. Leaning throwaway
-  for 3a and the real state in milestone 4.
-- Caret color: reuse `Text_DrawInfo.color`, or add a dedicated `caret_color`.
+- Caret state ownership (milestones 3/4): 3a used a throwaway hardcoded offset
+  in the component (as leaned); the real state arrives in milestone 4 —
+  a field on `AppState` / `UI_TextInputParams`, or a `text/` module with
+  `TextEdit { String buffer; i32 caret; i32 anchor; }`. Not finalized.
+- Caret color: 3a reused `Text_DrawInfo.color`; whether to add a dedicated
+  `caret_color` is still open (worth it once selection highlight lands in
+  milestone 5).
 - Atlas dimensions: **resolved** — fixed 256×256 with shelf packing (see Locked
   decisions). Revisit only if a second font size or a larger glyph set needs it.
 - Single-size vs per-size atlas caching: still one size at a time (the atlas is
