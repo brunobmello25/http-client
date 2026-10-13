@@ -105,7 +105,7 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
 				case UI_TAB_REQUESTS: {
 					TextInput(.id = CLAY_ID("input-teste"),
 							  .frame_arena = s->frame_arena,
-							  .buffer = s->test_string);
+							  .buffer = s->input.text);
 				} break;
 				case UI_TAB_ENVIRONMENTS: {
 					CLAY_TEXT(

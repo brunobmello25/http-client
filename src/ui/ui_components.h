@@ -1,6 +1,7 @@
 #ifndef UI_H
 #define UI_H
 
+#include "../app/app.h"
 #include "../base/base_arena.h"
 #include "../base/base_string.h"
 #include "clay.h"

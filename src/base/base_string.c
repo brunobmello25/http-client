@@ -6,15 +6,13 @@
 #include <string.h>
 
 String string_alloc_capacity(Arena *arena, i32 capacity) {
-	String str = { 0 };
+	String str = {0};
 	str.capacity = capacity;
 	str.s = PushArray(arena, char, str.capacity);
 	return str;
 }
 
-String string_alloc(Arena *arena) {
-	return string_alloc_capacity(arena, 128);
-}
+String string_alloc(Arena *arena) { return string_alloc_capacity(arena, 128); }
 
 String string_concat(Arena *arena, String left, String right) {
 	String new = string_alloc_capacity(arena, left.capacity + right.capacity);
@@ -87,9 +85,5 @@ String string_from_static(Arena *arena, const char *static_str) {
 }
 
 void string_print(FILE *out, String string) {
-	// TODO(perf): improve this print. instead of fprintf each char, print all at once
-	for (i32 i = 0; i < string.length; i += 1) {
-		fprintf(out, "%c", string.s[i]);
-	}
-	fprintf(out, "\n");
+	fprintf(out, "%.*s", string.length, string.s);
 }

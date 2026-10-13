@@ -97,6 +97,32 @@ void draw_debug_info(SDL_Renderer *renderer, i32 width, i32 height,
 	SDL_SetRenderDrawColor(renderer, r, g, b, a);
 }
 
+App_Key map_sdl_key(SDL_Keycode sdl_key) {
+	switch (sdl_key) {
+	case SDLK_LEFT: {
+		return APP_KEY_LEFT;
+	} break;
+	case SDLK_RIGHT: {
+		return APP_KEY_RIGHT;
+	} break;
+	case SDLK_HOME: {
+		return APP_KEY_HOME;
+	} break;
+	case SDLK_END: {
+		return APP_KEY_END;
+	} break;
+	case SDLK_BACKSPACE: {
+		return APP_KEY_BACKSPACE;
+	} break;
+	case SDLK_DELETE: {
+		return APP_KEY_DELETE;
+	} break;
+	default: {
+		return APP_KEY_NONE;
+	} break;
+	}
+}
+
 int main(void) {
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		fprintf(stderr, "%s\n", SDL_GetError());
@@ -170,15 +196,8 @@ int main(void) {
 	f32 dt = 0.0f;
 	i32 is_running = 1;
 
-#ifdef ENABLE_HACKY
-	String test_string = string_from_static(permanent_arena, "environments");
-	app_state->test_string = test_string;
-#endif
-
 	last_ticks = SDL_GetTicks();
 	while (is_running) {
-		String input_buffer = {0};
-
 		i32 fps;
 
 		{
@@ -196,8 +215,11 @@ int main(void) {
 #endif
 
 		{
+			app_state->input = (App_Input){0};
+
 			SDL_Event event;
 			while (SDL_PollEvent(&event)) {
+
 				switch (event.type) {
 				case SDL_EVENT_QUIT: {
 					is_running = 0;
@@ -206,14 +228,26 @@ int main(void) {
 					screen_width = event.window.data1;
 					screen_height = event.window.data2;
 				} break;
+				case SDL_EVENT_KEY_DOWN: {
+					App_Key app_key = map_sdl_key(event.key.key);
+					if (app_key != APP_KEY_NONE &&
+						app_state->input.key_count <
+							ArrayCount(app_state->input.keys)) {
+
+						app_state->input.keys[app_state->input.key_count++] =
+							app_key;
+					}
+
+				} break;
 				case SDL_EVENT_TEXT_INPUT: {
 					const char *text = event.text.text;
-					input_buffer = string_alloc(frame_arena);
+					String input_buffer = string_alloc(frame_arena);
 					while (*text != '\0') {
 						input_buffer = string_concat_char(frame_arena,
 														  input_buffer, *text);
 						text += 1;
 					}
+					app_state->input.text = input_buffer;
 				} break;
 				}
 			}
@@ -245,11 +279,6 @@ int main(void) {
 
 			draw_debug_info(renderer, screen_width, screen_height,
 							(DebugInfo){.fps = fps});
-			if (input_buffer.length > 0) {
-				char buf[1024];
-				string_to_cstr(input_buffer, buf, ArrayCount(buf));
-				printf("Input buffer: %s\n", buf);
-			}
 
 			SDL_RenderPresent(renderer);
 		}
