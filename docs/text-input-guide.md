@@ -88,6 +88,7 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
 | Glyph atlas format | **RGBA, RGB=255 + A=coverage.** Tint at draw time via `SDL_SetTextureColorMod`; `SDL_SCALEMODE_NEAREST`; `SDL_BLENDMODE_BLEND`. |
 | Portable/platform seam | Portable `TextDrawInfo` (`src/text/text_draw.h`, no SDL, pure data) passed through Clay `customData`; the platform renderer consumes it. |
 | Metric seam | Portable code calls `text_measure_width` / `text_line_height` **directly** through the agnostic `render_font.h`; the linker resolves them against the main unit via `-rdynamic` (same mechanism as Clay). No callback struct. |
+| Input seam | Portable `App_Input` (`App_Key keys[]` + `String text` + `u32 mods`) in `app.h`, built in `main.c` from SDL events. **One frame's worth** of input, zeroed once per frame *before* polling — not a queue, no linked list. Lives on `AppState` for now (a by-value local param was the alternative). |
 | Custom-element sizing | With no `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to 0; the editor element needs an **explicit size** — **done:** measured from stb advances in milestone 2. |
 | Font byte loading | `OS_ReadEntireFile(arena, path) -> OS_File{bytes, size}` in the OS layer (`os_core.h`); read into `permanent_arena` so the bytes outlive the atlas. |
 | Atlas module | `src/renderer/render_font_sdl3.{h,c}` (platform) behind the agnostic boundary `src/renderer/render_font.h`; file-static **global** atlas; lazy single-size build keyed off the requested `font_size`. |
@@ -237,8 +238,21 @@ Do these in order; each should run and be understood before moving on.
      which outlines and yields a ~2px caret.)
    Deferred: blinking (needs a timer); the cached prefix-x array (pays off at
    milestone 5/6).
-4. **Keyboard editing model (next).** Insert/delete at caret, left/right/home/end,
-   caret + anchor updates. No selection highlight yet.
+4. **Keyboard editing model (in progress).** Insert/delete at caret,
+   left/right/home/end, caret + anchor updates. No selection highlight yet.
+   Sub-steps:
+   - (a) **[partial]** input seam. Portable `App_Input` (`App_Key` enum +
+     `String text` + `App_Key keys[]` + `u32 mods`) lives in `app.h` on
+     `AppState`; `main.c` zeroes it once per frame before `SDL_PollEvent`,
+     maps `SDL_EVENT_KEY_DOWN` through `map_sdl_key` (only the six action keys;
+     letters fall through to text input), and copies `SDL_EVENT_TEXT_INPUT`
+     bytes into `input.text` (frame arena). `app.c` now passes
+     `.buffer = s->input.text` into `TextInput`. **Remaining:** the caret is
+     still hardcoded `2` in `ui_components.c`; there is no `caret` / `anchor` /
+     `TextEdit` state, and nothing consumes `input.keys`, so typing still has no
+     editing effect.
+   - (b) apply the frame's `input.keys` as pure `TextEdit` operations
+     (insert/backspace/delete/move) in `app_update_and_render`, before layout.
 5. **Hit testing + selection.** Mouse down/drag → caret; highlight selection
    rects; shift+arrows.
 6. **Multiline + wrapping.** Greedy wrap to width; up/down navigation; per-line
@@ -276,6 +290,16 @@ Do these in order; each should run and be understood before moving on.
   sets `SDL_SetRenderDrawColor` from `info->color`, and `SDL_RenderFillRect`s a
   `1 × text_line_height` rect. The offset is still a hardcoded placeholder in
   `ui_components.c`; blinking is deferred.
+- Milestone 4a is **partially** done — the input seam only. `App_Input
+  { String text; App_Key keys[16]; i32 key_count; u32 mods; }` (plus the
+  `App_Key` enum) lives in `app.h` on `AppState`. `main.c` zeroes
+  `app_state->input` once per frame (before `SDL_PollEvent`), maps
+  `SDL_EVENT_KEY_DOWN` via `map_sdl_key` (unmapped keys → `APP_KEY_NONE`,
+  dropped), and copies `SDL_EVENT_TEXT_INPUT` bytes into `input.text`
+  (frame arena). `app.c` passes `.buffer = s->input.text` into `TextInput`.
+  Not yet done: the caret is still hardcoded `2`, there is no
+  `caret`/`anchor`/`TextEdit` state, and `input.keys`/`input.mods` have no
+  consumer, so typing produces no editing behavior yet.
 - `main` is linked `-rdynamic`; `app.so` resolves `text_measure_width` /
   `text_line_height` at `dlopen`, the same way it resolves every `Clay_*` call.
 
@@ -331,6 +355,21 @@ Do these in order; each should run and be understood before moving on.
 - `app.so` must never see SDL or stb includes — it includes only the agnostic
   boundaries (`render_font.h`, `text_draw.h`) and passes plain data
   (`TextDrawInfo`) across the seam.
+- `SDL_Event` is a union: `event.text.text` points *inside* the event and is
+  overwritten by the next `SDL_PollEvent`. Copy the bytes (as `main.c` does);
+  never store the pointer past the event.
+- Several `SDL_EVENT_TEXT_INPUT` events can land in one frame. `main.c`
+  currently *reassigns* `input.text` per event (`string_alloc` + assign), so a
+  second event drops the first character. Accumulate onto the existing
+  `input.text` instead — required before 4b inserts anything.
+- `SDL_EVENT_KEY_UP` carries no action for this editor; only `KEY_DOWN`
+  appends. Auto-repeat re-fires `KEY_DOWN` (`event.key.repeat == true`) and is
+  treated as a fresh press, which is what gives hold-to-repeat — and the only
+  realistic way to fill `keys[]`.
+- The per-frame `App_Input` reset must sit **once per frame, before**
+  `SDL_PollEvent`. Putting it inside the poll loop (or never clearing
+  `input.text`) leaves a stale/dangling buffer that the per-frame render prints
+  forever — the bug 4a fixed.
 
 ---
 
@@ -357,9 +396,15 @@ Reconsider only if requirements change; these are the expensive parts.
   agnostic `render_font.h`, defined in `render_font_sdl3.c`, resolved against
   the main unit via `-rdynamic`. No callback struct.
 - Caret state ownership (milestones 3/4): 3a used a throwaway hardcoded offset
-  in the component (as leaned); the real state arrives in milestone 4 —
-  a field on `AppState` / `UI_TextInputParams`, or a `text/` module with
-  `TextEdit { String buffer; i32 caret; i32 anchor; }`. Not finalized.
+  in the component; 4a wired the *buffer* end to end but left the caret
+  hardcoded `2`. The real state still isn't placed — a field on `AppState` /
+  `UI_TextInputParams`, or a `text/` module with
+  `TextEdit { String buffer; i32 caret; i32 anchor; }`. Not finalized; leaning
+  the `text/` module, since it's where 5/6 (hit testing, wrap) will live.
+- `input.text` on `AppState` vs a by-value `App_Input` local passed into
+  `app_update_and_render`: 4a chose the `AppState` field. The by-value local
+  would make the one-frame lifetime structural (no hand-written per-frame
+  zeroing to forget). Revisit if the manual reset causes bugs.
 - Caret color: 3a reused `Text_DrawInfo.color`; whether to add a dedicated
   `caret_color` is still open (worth it once selection highlight lands in
   milestone 5).
