@@ -216,6 +216,7 @@ int main(void) {
 
 		{
 			app_state->input = (App_Input){0};
+			app_state->input.text = string_alloc(frame_arena);
 
 			SDL_Event event;
 			while (SDL_PollEvent(&event)) {
@@ -241,13 +242,11 @@ int main(void) {
 				} break;
 				case SDL_EVENT_TEXT_INPUT: {
 					const char *text = event.text.text;
-					String input_buffer = string_alloc(frame_arena);
 					while (*text != '\0') {
-						input_buffer = string_concat_char(frame_arena,
-														  input_buffer, *text);
+						app_state->input.text = string_concat_char(
+							frame_arena, app_state->input.text, *text);
 						text += 1;
 					}
-					app_state->input.text = input_buffer;
 				} break;
 				}
 			}
