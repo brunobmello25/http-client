@@ -114,4 +114,4 @@ if $BUILD_PLATFORM; then
     time_step "Platform Compile"
 fi
 
-print_report
+# print_report
