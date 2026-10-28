@@ -4,8 +4,7 @@
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
-#include "../renderer/render_font_sdl3.h"
-#include "../text/text_draw.h"
+#include "font_sdl3.h"
 
 typedef struct {
 	SDL_Renderer *renderer;
@@ -242,10 +241,9 @@ static void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData,
 
 		switch (rcmd->commandType) {
 		case CLAY_RENDER_COMMAND_TYPE_CUSTOM: {
-			Text_DrawInfo *info =
-				(Text_DrawInfo *)rcmd->renderData.custom.customData;
-			font_atlas_draw(rendererData->renderer, info, bounding_box.x,
-							bounding_box.y);
+			TextDrawInfo *info =
+				(TextDrawInfo *)rcmd->renderData.custom.customData;
+			font_draw(info, bounding_box.x, bounding_box.y);
 		} break;
 
 		case CLAY_RENDER_COMMAND_TYPE_RECTANGLE: {

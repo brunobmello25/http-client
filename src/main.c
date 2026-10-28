@@ -9,7 +9,7 @@
 #include "base/base_core.h"
 #include "base/base_string.h"
 #include "os/os_core.h"
-#include "renderer/render_font.h"
+#include "renderer/font_sdl3.h"
 
 #define CLAY_IMPLEMENTATION
 #include "clay.h"
@@ -97,32 +97,6 @@ void draw_debug_info(SDL_Renderer *renderer, i32 width, i32 height,
 	SDL_SetRenderDrawColor(renderer, r, g, b, a);
 }
 
-App_Key map_sdl_key(SDL_Keycode sdl_key) {
-	switch (sdl_key) {
-	case SDLK_LEFT: {
-		return APP_KEY_LEFT;
-	} break;
-	case SDLK_RIGHT: {
-		return APP_KEY_RIGHT;
-	} break;
-	case SDLK_HOME: {
-		return APP_KEY_HOME;
-	} break;
-	case SDLK_END: {
-		return APP_KEY_END;
-	} break;
-	case SDLK_BACKSPACE: {
-		return APP_KEY_BACKSPACE;
-	} break;
-	case SDLK_DELETE: {
-		return APP_KEY_DELETE;
-	} break;
-	default: {
-		return APP_KEY_NONE;
-	} break;
-	}
-}
-
 int main(void) {
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		fprintf(stderr, "%s\n", SDL_GetError());
@@ -179,11 +153,12 @@ int main(void) {
 	AppState *app_state = PushStruct(permanent_arena, AppState);
 	app_state->frame_arena = frame_arena;
 	app_state->permanent_arena = permanent_arena;
+	app_state->input_text = string_alloc(permanent_arena);
 
 	OS_File font_file = OS_ReadEntireFile(permanent_arena,
 										  "./resources/Quicksand-Semibold.ttf");
 	if (font_file.bytes)
-		font_atlas_init(permanent_arena, font_file);
+		font_init(permanent_arena, font_file, renderer);
 
 #ifdef HOT_RELOAD
 	AppCode app_code = {0};
@@ -215,9 +190,6 @@ int main(void) {
 #endif
 
 		{
-			app_state->input = (App_Input){0};
-			app_state->input.text = string_alloc(frame_arena);
-
 			SDL_Event event;
 			while (SDL_PollEvent(&event)) {
 
@@ -229,22 +201,11 @@ int main(void) {
 					screen_width = event.window.data1;
 					screen_height = event.window.data2;
 				} break;
-				case SDL_EVENT_KEY_DOWN: {
-					App_Key app_key = map_sdl_key(event.key.key);
-					if (app_key != APP_KEY_NONE &&
-						app_state->input.key_count <
-							ArrayCount(app_state->input.keys)) {
-
-						app_state->input.keys[app_state->input.key_count++] =
-							app_key;
-					}
-
-				} break;
 				case SDL_EVENT_TEXT_INPUT: {
 					const char *text = event.text.text;
 					while (*text != '\0') {
-						app_state->input.text = string_concat_char(
-							frame_arena, app_state->input.text, *text);
+						string_push_char(app_state->permanent_arena,
+										 &app_state->input_text, *text);
 						text += 1;
 					}
 				} break;
@@ -297,7 +258,7 @@ int main(void) {
 #include "./base/base_arena.c"
 #include "./base/base_string.c"
 #include "./os/os_core_linux.c"
-#include "./renderer/render_font_sdl3.c"
+#include "./renderer/font_sdl3.c"
 #ifndef HOT_RELOAD
 #include "./app/app.c"
 #endif

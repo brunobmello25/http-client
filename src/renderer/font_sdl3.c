@@ -1,9 +1,8 @@
-#include "render_font_sdl3.h"
+#include "font_sdl3.h"
 
 #include "../base/base_arena.h"
 #include "../base/base_core.h"
 #include "../os/os_core.h"
-#include "./render_font.h"
 
 #include <SDL3/SDL.h>
 #include <math.h>
@@ -22,8 +21,8 @@ typedef struct {
 	b32 initialized;
 	i32 pixel_height;
 	Arena *arena;
-	OS_File font_bytes; // outlives stbtt_fontinfo
-	stbtt_fontinfo font;
+	stbtt_fontinfo font; // points into the font bytes, which live in `arena`
+	SDL_Renderer *renderer;
 	f32 scale, ascent, line_height;
 	SDL_Texture *texture;
 	Glyph glyphs[128]; // indexed by ASCII codepoints. TODO: support utf-8
@@ -35,16 +34,16 @@ typedef struct {
 
 static FontAtlas font_atlas = {0};
 
-void font_atlas_init(Arena *arena, OS_File font_bytes) {
+void font_init(Arena *arena, OS_File font_bytes, SDL_Renderer *renderer) {
 	if (font_atlas.initialized)
 		return;
 
 	font_atlas.arena = arena;
-	font_atlas.font_bytes = font_bytes;
+	font_atlas.renderer = renderer;
 
 	i32 offset = stbtt_GetFontOffsetForIndex(font_bytes.bytes, 0);
 	if (!stbtt_InitFont(&font_atlas.font, font_bytes.bytes, offset)) {
-		SDL_Log("font_atlas_init: failed to parse font");
+		SDL_Log("font_init: failed to parse font");
 		Assert(!"failed to init stb font");
 		return;
 	}
@@ -52,7 +51,9 @@ void font_atlas_init(Arena *arena, OS_File font_bytes) {
 	font_atlas.initialized = 1;
 }
 
-static void font_atlas_set_size(i32 px) {
+// Metrics are needed during layout, before anything is drawn, so they are
+// computed separately from the atlas upload.
+static void font_set_size(i32 px) {
 	if (!font_atlas.initialized || font_atlas.metrics_px == px)
 		return;
 
@@ -70,15 +71,15 @@ static void font_atlas_set_size(i32 px) {
 	for (u8 cp = ' '; cp <= '~'; cp += 1) {
 		i32 adv, lsb;
 		stbtt_GetCodepointHMetrics(&font_atlas.font, cp, &adv, &lsb);
-
-		f32 advance = scale * adv;
-		font_atlas.glyphs[cp].advance = advance;
+		font_atlas.glyphs[cp].advance = scale * adv;
 	}
 
 	font_atlas.metrics_px = px;
 }
 
-static void font_atlas_build(SDL_Renderer *r, i32 px) {
+// Rasterizes the atlas at `px`. Called at draw time, when the renderer is
+// available.
+static void font_build_atlas(i32 px) {
 	if (font_atlas.texture && font_atlas.pixel_height == px)
 		return;
 
@@ -88,7 +89,7 @@ static void font_atlas_build(SDL_Renderer *r, i32 px) {
 	font_atlas.shelf_x = font_atlas.shelf_y = font_atlas.shelf_h = 0;
 	font_atlas.atlas_w = font_atlas.atlas_h = 256;
 
-	font_atlas_set_size(px);
+	font_set_size(px);
 
 	Temp temp = TempBegin(font_atlas.arena);
 
@@ -140,9 +141,9 @@ static void font_atlas_build(SDL_Renderer *r, i32 px) {
 		font_atlas.shelf_h = Max(font_atlas.shelf_h, h);
 	}
 
-	SDL_Texture *texture =
-		SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
-						  font_atlas.atlas_w, font_atlas.atlas_h);
+	SDL_Texture *texture = SDL_CreateTexture(
+		font_atlas.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+		font_atlas.atlas_w, font_atlas.atlas_h);
 	SDL_UpdateTexture(texture, 0, atlas_memory, font_atlas.atlas_w * 4);
 	SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
 	SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
@@ -153,11 +154,12 @@ static void font_atlas_build(SDL_Renderer *r, i32 px) {
 	TempEnd(temp);
 }
 
-void font_atlas_draw(SDL_Renderer *r, const Text_DrawInfo *info, f32 origin_x,
-					 f32 origin_y) {
+void font_draw(const TextDrawInfo *info, f32 origin_x, f32 origin_y) {
 	if (!font_atlas.initialized)
 		return;
-	font_atlas_build(r, info->font_size);
+	font_build_atlas(info->font_size);
+
+	SDL_Renderer *r = font_atlas.renderer;
 
 	SDL_SetTextureColorMod(font_atlas.texture, info->color.r, info->color.g,
 						   info->color.b);
@@ -206,7 +208,7 @@ i32 text_measure_width(const char *s, i32 len, i32 font_size) {
 	if (!font_atlas.initialized)
 		return 0;
 
-	font_atlas_set_size(font_size);
+	font_set_size(font_size);
 
 	i32 result = 0;
 
@@ -226,7 +228,7 @@ i32 text_line_height(i32 font_size) {
 	if (!font_atlas.initialized)
 		return 0;
 
-	font_atlas_set_size(font_size);
+	font_set_size(font_size);
 
 	return (i32)roundf(font_atlas.line_height);
 }
