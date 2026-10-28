@@ -19,8 +19,7 @@ typedef struct {
 
 typedef struct {
 	b32 initialized;
-	i32 metrics_px;
-	i32 atlas_px;
+	i32 pixel_height;
 	Arena *arena;
 	stbtt_fontinfo font; // points into the font bytes, which live in `arena`
 	SDL_Renderer *renderer;
@@ -30,7 +29,7 @@ typedef struct {
 					   // eventually
 	i32 shelf_x, shelf_y, shelf_h;
 	i32 atlas_w, atlas_h;
-	u8 color_r, color_g, color_b, color_a;
+	i32 metrics_px;
 } FontAtlas;
 
 static FontAtlas font_atlas = {0};
@@ -50,7 +49,6 @@ void font_init(Arena *arena, OS_File font_bytes, SDL_Renderer *renderer) {
 	}
 
 	font_atlas.initialized = 1;
-	SDL_Log("font: init renderer=%s", SDL_GetRendererName(renderer));
 }
 
 // Metrics are needed during layout, before anything is drawn, so they are
@@ -68,8 +66,6 @@ static void font_set_size(i32 px) {
 	font_atlas.line_height = (ascent - descent + line_gap) * scale;
 	font_atlas.scale = scale;
 
-	// New metrics invalidate the cached bitmap positions.
-	font_atlas.atlas_px = 0;
 	MemoryZero(font_atlas.glyphs, sizeof(font_atlas.glyphs));
 
 	for (u8 cp = ' '; cp <= '~'; cp += 1) {
@@ -83,39 +79,23 @@ static void font_set_size(i32 px) {
 
 // Rasterizes the atlas at `px`. Called at draw time, when the renderer is
 // available.
-static void font_build_atlas(i32 px, Clay_Color color) {
-	u8 cr = (u8)color.r;
-	u8 cg = (u8)color.g;
-	u8 cb = (u8)color.b;
-	u8 ca = (u8)color.a;
-
-	font_set_size(px);
-	if (!font_atlas.initialized ||
-		(font_atlas.atlas_px == px && font_atlas.color_r == cr &&
-		 font_atlas.color_g == cg && font_atlas.color_b == cb &&
-		 font_atlas.color_a == ca))
+static void font_build_atlas(i32 px) {
+	if (font_atlas.texture && font_atlas.pixel_height == px)
 		return;
-
-	SDL_Log("font: build px=%d color=%u,%u,%u,%u", px, cr, cg, cb, ca);
 
 	if (font_atlas.texture)
 		SDL_DestroyTexture(font_atlas.texture);
-	font_atlas.texture = 0;
 
 	font_atlas.shelf_x = font_atlas.shelf_y = font_atlas.shelf_h = 0;
 	font_atlas.atlas_w = font_atlas.atlas_h = 256;
+
+	font_set_size(px);
 
 	Temp temp = TempBegin(font_atlas.arena);
 
 	i32 atlas_memory_size = font_atlas.atlas_w * font_atlas.atlas_h * 4;
 	u8 *atlas_memory = PushBytesNonZero(temp.arena, atlas_memory_size);
-	i32 atlas_pixels = font_atlas.atlas_w * font_atlas.atlas_h;
-	for (i32 i = 0; i < atlas_pixels; i += 1) {
-		atlas_memory[i * 4 + 0] = cr;
-		atlas_memory[i * 4 + 1] = cg;
-		atlas_memory[i * 4 + 2] = cb;
-		atlas_memory[i * 4 + 3] = 0;
-	}
+	MemorySet(atlas_memory, 0xFF, atlas_memory_size);
 
 	for (u8 cp = ' '; cp <= '~'; cp += 1) {
 		i32 w, h, xoff, yoff;
@@ -151,9 +131,8 @@ static void font_build_atlas(i32 px, Clay_Color color) {
 		i32 atlas_w = font_atlas.atlas_w;
 		for (i32 row = 0; row < h; row += 1) {
 			for (i32 col = 0; col < w; col += 1) {
-				u8 coverage = bmp[row * w + col];
 				atlas_memory[((gy + row) * atlas_w + (gx + col)) * 4 + 3] =
-					(u8)((coverage * ca) / 255);
+					bmp[row * w + col];
 			}
 		}
 		stbtt_FreeBitmap(bmp, 0);
@@ -165,30 +144,12 @@ static void font_build_atlas(i32 px, Clay_Color color) {
 	SDL_Texture *texture = SDL_CreateTexture(
 		font_atlas.renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
 		font_atlas.atlas_w, font_atlas.atlas_h);
-	if (!texture) {
-		SDL_Log("font: failed to create atlas texture: %s", SDL_GetError());
-		TempEnd(temp);
-		return;
-	}
-
-	if (!SDL_UpdateTexture(texture, 0, atlas_memory, font_atlas.atlas_w * 4)) {
-		SDL_Log("font: failed to upload atlas texture: %s", SDL_GetError());
-		SDL_DestroyTexture(texture);
-		TempEnd(temp);
-		return;
-	}
-
+	SDL_UpdateTexture(texture, 0, atlas_memory, font_atlas.atlas_w * 4);
 	SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
 	SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
 
 	font_atlas.texture = texture;
-	font_atlas.atlas_px = px;
-	font_atlas.color_r = cr;
-	font_atlas.color_g = cg;
-	font_atlas.color_b = cb;
-	font_atlas.color_a = ca;
-
-	SDL_Log("font: atlas tex=%p px=%d", (void *)texture, px);
+	font_atlas.pixel_height = px;
 
 	TempEnd(temp);
 }
@@ -196,20 +157,13 @@ static void font_build_atlas(i32 px, Clay_Color color) {
 void font_draw(const TextDrawInfo *info, f32 origin_x, f32 origin_y) {
 	if (!font_atlas.initialized)
 		return;
-	font_build_atlas(info->font_size, info->color);
+	font_build_atlas(info->font_size);
 
 	SDL_Renderer *r = font_atlas.renderer;
 
-	static b32 dbg_logged = 0;
-	if (!dbg_logged && info->length > 0) {
-		dbg_logged = 1;
-		SDL_Log("font: draw len=%d tex=%p H.valid=%d H.adv=%.2f ascent=%.2f "
-				"line=%.2f origin=%.1f,%.1f color=%.1f,%.1f,%.1f,%.1f",
-				info->length, (void *)font_atlas.texture,
-				font_atlas.glyphs['H'].valid, font_atlas.glyphs['H'].advance,
-				font_atlas.ascent, font_atlas.line_height, origin_x, origin_y,
-				info->color.r, info->color.g, info->color.b, info->color.a);
-	}
+	SDL_SetTextureColorMod(font_atlas.texture, info->color.r, info->color.g,
+						   info->color.b);
+	SDL_SetTextureAlphaMod(font_atlas.texture, info->color.a);
 
 	i32 pen_x = (i32)roundf(origin_x);
 	i32 caret_x = pen_x;
@@ -230,13 +184,7 @@ void font_draw(const TextDrawInfo *info, f32 origin_x, f32 origin_y) {
 			i32 draw_x = pen_x + glyph->xoff;
 			SDL_FRect dst = {draw_x, baseline_y + glyph->yoff, glyph->w,
 							 glyph->h};
-			if (!SDL_RenderTexture(r, font_atlas.texture, &src, &dst)) {
-				static b32 dbg_render_failed = 0;
-				if (!dbg_render_failed) {
-					dbg_render_failed = 1;
-					SDL_Log("font: RenderTexture failed: %s", SDL_GetError());
-				}
-			}
+			SDL_RenderTexture(r, font_atlas.texture, &src, &dst);
 		}
 
 		pen_x += (i32)roundf(glyph->advance);

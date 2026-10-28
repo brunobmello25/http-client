@@ -87,13 +87,13 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
 | Pen placement | Integer `pen_x`; advance by `round(advance)` per glyph; baseline rounded once. Mirrors SDL_ttf/FreeType integer positioning, so spacing matches the SDL_ttf path. |
 | Kerning | **Deferred** (optional polish). Current font has no legacy `kern` table (GPOS only), so stb cannot apply it — see open questions. |
 | Platform renderer | **Done:** Clay SDL renderer moved out of `lib/clay` into `src/renderer/clay_renderer_sdl3.h` (only `clay.h` stays in `lib/clay`). No renderer-callback indirection. |
-| Glyph atlas format | **RGBA, RGB=text color + A=coverage.** The color is baked when the atlas is built; no draw-time color mod. `SDL_SCALEMODE_NEAREST`; `SDL_BLENDMODE_BLEND`. |
+| Glyph atlas format | **RGBA, RGB=255 + A=coverage.** Tint at draw time via `SDL_SetTextureColorMod`; `SDL_SCALEMODE_NEAREST`; `SDL_BLENDMODE_BLEND`. |
 | Portable/platform seam | Portable `TextDrawInfo` (`src/renderer/font.h`, no SDL) passed through Clay `customData`; the platform renderer consumes it. |
 | Metric seam | Portable code calls `text_measure_width` / `text_line_height` **directly** through `src/renderer/font.h`; the linker resolves them against the main unit via `-rdynamic` (same mechanism as Clay). No callback struct. |
 | Input seam | `AppState.input_text` (`String`, permanent arena), allocated at startup and appended from `SDL_EVENT_TEXT_INPUT` in `main.c`. Key capture is added when the editing model actually consumes it. |
 | Custom-element sizing | With no `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to 0; the editor element needs an **explicit size** — measured from stb advances. |
 | Font byte loading | `OS_ReadEntireFile(arena, path) -> OS_File{bytes, size}` in the OS layer (`os_core.h`); read into `permanent_arena` so the bytes outlive the atlas. |
-| Atlas module | `src/renderer/font_sdl3.{h,c}` (platform), behind `font.h`; file-static **global** atlas; one lazy build per requested `font_size` + color. |
+| Atlas module | `src/renderer/font_sdl3.{h,c}` (platform), behind `font.h`; file-static **global** atlas; one lazy build per requested `font_size`. |
 | Atlas packing | Fixed 256×256, shelf packing; printable ASCII 32..126, indexed by byte value. |
 
 ---
@@ -195,9 +195,9 @@ Call shape: portable code includes `font.h` and calls the metrics directly.
 symbols in `app.so` against definitions compiled into the main unit — no
 callback struct, no renderer indirection.
 
-- `font_init` keeps the `SDL_Renderer`. `font_set_size` computes only metrics
-  (needed during layout); `font_build_atlas` rasterizes and uploads the
-  texture lazily at draw time. Changing metrics invalidates the cached atlas.
+- `font_init` keeps the `SDL_Renderer`. `font_set_size` computes metrics during
+  layout; `font_build_atlas` rasterizes and uploads the texture lazily at draw
+  time.
 - `text_measure_width` sums `(i32)roundf(glyph.advance)` per byte and skips
   non-printable bytes **without advancing** — byte-for-byte identical to the
   draw pen loop, so measurement and rendering cannot drift.
@@ -220,7 +220,7 @@ Do these in order; each should run and be understood before moving on.
    - (b) **[done]** platform renderer draws from the command's `boundingBox`
      (the magenta placeholder; now replaced).
    - (c) **[done]** font bytes loaded via `OS_ReadEntireFile`; stb_truetype
-     atlas built (RGBA, RGB=text color + A=coverage), shelf-packed 256×256.
+     atlas built (RGBA, RGB=255 + A=coverage), shelf-packed 256×256.
    - (d) **[done]** draw glyph quads with a pen/advance loop: integer `pen_x`,
      `draw_x = pen_x + glyph->xoff`, `baseline_y` rounded once, and
      `pen_x += round(advance)` per glyph (mirrors SDL_ttf's per-glyph integer
@@ -275,15 +275,14 @@ Do these in order; each should run and be understood before moving on.
   (`TextDrawInfo`, `text_measure_width`, `text_line_height`);
   `src/renderer/font_sdl3.{h,c}` is the platform implementation
   (`font_init`, `font_draw`, stb atlas).
-- The editor is a single Clay element in `app.c` carrying `backgroundColor`,
-  `border`, `sizing` and `custom` together. Clay passes the background through
-  the `CUSTOM` command, so the renderer fills it before drawing glyphs — no
-  extra element, no separate component file.
+- The editor in `app.c` keeps the original Clay shape: an outer element for
+  the background, border and explicit size, and a `GROW` child carrying
+  `.custom` for the text. The renderer draws only the glyphs; Clay draws the
+  box.
 - `FontAtlas` is a file-static global in `font_sdl3.c`. `font_init` stores the
   renderer. `font_set_size` computes metrics during layout; `font_build_atlas`
-  lazily rasterizes and uploads one 256×256 RGBA atlas per size and color at
-  draw time (text color + coverage, shelf-packed, `STATIC` `RGBA32`,
-  `NEAREST`). Changing metrics invalidates the cached atlas.
+  lazily rasterizes and uploads one 256×256 RGBA atlas per size at draw time
+  (white + coverage, shelf-packed, `STATIC` `RGBA32`, `NEAREST`).
 - `font_draw` uses the integer pen loop
   (`pen_x += (i32)roundf(glyph->advance)`) and draws the caret at
   `info->caret` (`-1` hides it). The caret is currently drawn at the end of the
@@ -319,10 +318,10 @@ Do these in order; each should run and be understood before moving on.
   length.
 - `scale_x == 0` is a sentinel meaning "use `scale_y`" — pass `0, scale` for a
   uniform (non-condensed) font.
-- The atlas stores the **text color** in RGB and coverage in A. The color is
-  baked at build time, so there is no draw-time `SDL_SetTextureColorMod` to be
-  ignored by a renderer. A color change rebuilds the atlas. On little-endian,
-  `SDL_PIXELFORMAT_RGBA32` stores alpha at byte `+3` of each texel.
+- The atlas is RGB=255 (white) + A=coverage; color is applied at draw time via
+  `SDL_SetTextureColorMod`, which is **persistent texture state**. On
+  little-endian, `SDL_PIXELFORMAT_RGBA32` stores alpha at byte `+3` of each
+  texel.
 - Glyph placement: `xoff/yoff` are relative to the pen position and baseline,
   with **y increasing downward**; the top-left of a glyph's bitmap lands at
   `(pen_x + xoff, baseline_y + yoff)`, and the baseline sits `ascent` below the
@@ -344,10 +343,10 @@ Do these in order; each should run and be understood before moving on.
   advancing" rule, or the measured box won't match the glyphs. Both read the
   cached `glyphs[c].advance` filled by `font_set_size`.
 - `font_set_size` is the only place that changes metrics or zeroes the glyph
-  array (guarded by `metrics_px`); it also invalidates the atlas
-  (`atlas_px = 0`). `font_build_atlas` is the only place that rasterizes and
-  uploads the texture (guarded by `atlas_px`), and only `font_draw` calls it.
-  Do not build the texture during layout.
+  array (guarded by `metrics_px`). `font_build_atlas` is the only place that
+  rasterizes and uploads the texture (guarded by `texture` +
+  `pixel_height`), and only `font_draw` calls it. Do not build the texture
+  during layout.
 - `app.so` must never see SDL or stb includes — it includes only `font.h` and
   passes plain data (`TextDrawInfo`) across the seam.
 - `SDL_Event` is a union: `event.text.text` points *inside* the event and is

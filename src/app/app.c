@@ -62,11 +62,20 @@ void TextInput(Clay_ElementId id, Arena *frame_arena, String text) {
 				.width = CLAY_SIZING_FIXED(text_width),
 				.height = CLAY_SIZING_FIXED(line_height),
 			}
-		},
-		.custom = {
-			.customData = draw_info,
-		},
+		}
 	}) {
+		CLAY_AUTO_ID({
+			.custom = {
+				.customData = draw_info,
+			},
+			.layout = {
+				.sizing = {
+					.width = CLAY_SIZING_GROW(),
+					.height = CLAY_SIZING_GROW(),
+				}
+			}
+		}) {
+		}
 	}
 }
 
