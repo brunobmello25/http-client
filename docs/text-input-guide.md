@@ -90,7 +90,12 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
 | Glyph atlas format | **RGBA, RGB=255 + A=coverage.** Tint at draw time via `SDL_SetTextureColorMod`; `SDL_SCALEMODE_NEAREST`; `SDL_BLENDMODE_BLEND`. |
 | Portable/platform seam | Portable `TextDrawInfo` (`src/renderer/font.h`, no SDL) passed through Clay `customData`; the platform renderer consumes it. |
 | Metric seam | Portable code calls `text_measure_width` / `text_line_height` **directly** through `src/renderer/font.h`; the linker resolves them against the main unit via `-rdynamic` (same mechanism as Clay). No callback struct. |
-| Input seam | `AppState.input_text` (`String`, permanent arena), allocated at startup and appended from `SDL_EVENT_TEXT_INPUT` in `main.c`. Key capture is added when the editing model actually consumes it. |
+| Input seam | One per-frame **`InputQueue`** in `AppState`: arena-allocated `InputEvent` nodes appended in `main.c`, drained **in order** by `app.c` before layout. One channel, so arrival order survives the frame. |
+| Event kinds | `TEXT_INPUT` → **content** (a byte run). `KEY_DOWN` → **intent** (editing keys only). Character keys are ignored on `KEY_DOWN`: inserting from both paths would double every character. |
+| Why `KEY_DOWN` alone is not enough | Keycodes carry keys, not characters. Shift/caps, AltGr levels, dead keys and clipboard paste all exist only on the `TEXT_INPUT` path. |
+| Queue storage | Nodes pushed from `frame_arena` (`ArenaPush` zeroes, so `next` starts NULL). The header lives **by value** in `AppState` and is zeroed once before `SDL_PollEvent`. The reset is load-bearing — a stale `first` points into recycled arena memory. |
+| Text payload | Bytes are **copied** (`PushArray` + `MemoryCopy`) at exact size; no per-event cap and no splitting rule. Never store `event.text.text`. |
+| Edit state | `String buffer` + `i32 caret` on `AppState`, in `app.c`. **No `anchor` yet** — it arrives with selection (milestone 5). |
 | Custom-element sizing | With no `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to 0; the editor element needs an **explicit size** — measured from stb advances. |
 | Font byte loading | `OS_ReadEntireFile(arena, path) -> OS_File{bytes, size}` in the OS layer (`os_core.h`); read into `permanent_arena` so the bytes outlive the atlas. |
 | Atlas module | `src/renderer/font_sdl3.{h,c}` (platform), behind `font.h`; file-static **global** atlas; one lazy build per requested `font_size`. |
@@ -102,7 +107,7 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
 
 ```
  app / ui  (portable, compiled into app.so)
-   app.c .............. UI, TextInput component, editing state (later)
+   app.c .............. UI, TextInput component, edit state (milestone 4)
    font.h ............. TextDrawInfo + text_measure_width / text_line_height
         |
         |  TextDrawInfo (via Clay customData)  +  direct metric calls
@@ -247,15 +252,23 @@ Do these in order; each should run and be understood before moving on.
      which outlines and yields a ~2px caret.)
    Deferred: blinking (needs a timer); the cached prefix-x array (pays off at
    milestone 5/6).
-4. **Keyboard editing model (next).** Insert/delete at caret,
-   left/right/home/end, caret + anchor updates. No selection highlight yet.
-   - The text half of the input seam is done: `main.c` appends
-     `SDL_EVENT_TEXT_INPUT` to `AppState.input_text` (allocated once in the
-     permanent arena) and `app.c` draws it. The caret is placed at the end of
-     the buffer as a placeholder.
-   - Add key capture and a `TextEdit { String buffer; i32 caret; i32 anchor; }`
-     when this milestone starts. Capture keys then, not before: unused input
-     plumbing is exactly the kind of layer this project avoids.
+4. **Keyboard editing model (in progress).** Insert/delete at caret,
+   left/right/home/end. No selection highlight yet.
+   - (a) **[done]** input seam: a single per-frame `InputQueue` on `AppState`
+     (arena-linked `InputEvent` nodes), filled in `main.c`. `TEXT_INPUT` byte
+     runs are copied into `frame_arena`; the header is zeroed once before
+     `SDL_PollEvent`.
+   - (b) **next** edit state (`String buffer` + `i32 caret`),
+     `string_insert_at` / `string_remove_at` in `base_string.c`, and the drain
+     in `app.c` **before layout**. Insert takes a byte run, not a char, because
+     that is what an event carries.
+   - (c) key enum + `KEY_DOWN` translation (left/right/home/end/backspace/
+     delete) and caret clamping to `0..length`.
+   - Placeholder to delete in (b): `app.c` guards `TextInput`'s argument behind
+     `#if ENABLE_HACKY` and `build.sh` passes `-DENABLE_HACKY`. There is no
+     `#else`, so `app.c` does not compile without the flag (clangd sees the
+     error). It exists only because `AppState.input_text` is gone while the
+     buffer has no home yet.
 5. **Hit testing + selection.** Mouse down/drag → caret; highlight selection
    rects; shift+arrows.
 6. **Multiline + wrapping.** Greedy wrap to width; up/down navigation; per-line
@@ -285,12 +298,13 @@ Do these in order; each should run and be understood before moving on.
   (white + coverage, shelf-packed, `STATIC` `RGBA32`, `NEAREST`).
 - `font_draw` uses the integer pen loop
   (`pen_x += (i32)roundf(glyph->advance)`) and draws the caret at
-  `info->caret` (`-1` hides it). The caret is currently drawn at the end of the
-  buffer (`text.length`) as a placeholder; blinking is deferred.
-- Input: `AppState.input_text` is allocated once in the permanent arena at
-  startup; `main.c` appends `SDL_EVENT_TEXT_INPUT` with `string_push_char`
-  (in-place grow), so typed text persists. Keys are not captured yet; they
-  arrive with the editing model.
+  `info->caret` (`-1` hides it); blinking is deferred.
+- Input: milestone 4 is half-built. `AppState.input_text` is **gone**;
+  `main.c` no longer touches the buffer. `SDL_EVENT_TEXT_INPUT` enqueues an
+  `InputEvent` (bytes copied into `frame_arena`) via `DLL_PUSH`, and
+  `app_state->input_queue` is zeroed before each poll. `KEY_DOWN` is matched but
+  the case is empty, and nothing drains the queue yet: there is no edit state,
+  so `app.c` still needs the `ENABLE_HACKY` placeholder to compile.
 - `main` is linked `-rdynamic`; `app.so` resolves `text_measure_width` /
   `text_line_height` at `dlopen`, the same way it resolves every `Clay_*` call.
 - Deleted in the simplification pass: `src/text/`, `ui_components.{h,c}`, and
@@ -352,11 +366,22 @@ Do these in order; each should run and be understood before moving on.
 - `SDL_Event` is a union: `event.text.text` points *inside* the event and is
   overwritten by the next `SDL_PollEvent`. Copy the bytes (as `main.c` does);
   never store the pointer past the event.
-- Several `SDL_EVENT_TEXT_INPUT` events can land in one frame.
-  `string_push_char` accumulates in place, so nothing is dropped.
-- When key capture returns with the editing model, reset only the frame's key
-  queue once **before** `SDL_PollEvent`; never clear the text buffer. Clearing
-  either inside the poll loop loses events.
+- Several `SDL_EVENT_TEXT_INPUT` events can land in one frame; each becomes its
+  own queue node, so nothing is dropped.
+- Reset the queue once **before** `SDL_PollEvent`, never inside the loop —
+  clearing inside loses the events already enqueued this frame.
+- A printable key produces *both* a `KEY_DOWN` and a `TEXT_INPUT`. Queue only
+  editing keys from `KEY_DOWN`; queueing the character as well inserts it twice.
+- Nodes live in `frame_arena`, which `ArenaClear` recycles at the end of every
+  loop iteration. The drain must therefore happen in the same frame, after the
+  poll loop and before layout, and no node pointer may outlive it. Keep the
+  header **by value** in `AppState`: pushing against a local and copying the
+  header afterwards drops the `first`/`last` written by later pushes.
+- `ArenaPush` zero-fills, so a `PushStruct` node arrives with `next == NULL`.
+  That does not apply to the header, which must be zeroed explicitly each frame.
+- Do not mutate the buffer during the poll loop. Ordering only exists because
+  `app.c` applies events in queue order afterwards; applying text at poll time
+  turns `type A, left, type B` into `AB` instead of `BA`.
 
 ---
 
@@ -373,10 +398,14 @@ Reconsider only if requirements change; these are the expensive parts.
 
 ## Open questions
 
-- Caret state ownership: the offset is currently the end of the buffer
-  (`text.length`) in `app.c`. Decide between a field on `AppState` and a small
-  `TextEdit { String buffer; i32 caret; i32 anchor; }` when milestone 4
-  starts. Do not place it before then.
+- Caret state ownership: **decided** — `String buffer` + `i32 caret` on
+  `AppState`, in `app.c` (not yet built). No `anchor` until milestone 5 needs
+  it; adding a field later is cheaper than carrying an unused one now.
+- Non-ASCII input: `TEXT_INPUT` delivers UTF-8, so `á` arrives as two bytes and
+  the ASCII-only buffer inserts both, drawing two unknown glyphs with `caret`
+  landing between them. Undecided: drop bytes above `0x7F` on enqueue, or accept
+  the corruption until Latin-1 is in scope. Either way a multi-byte sequence
+  currently contributes two advances to the measured width.
 - Caret color: 3a reused `TextDrawInfo.color`; add `caret_color` only when
   selection highlight makes it necessary.
 - Atlas sizes: one size at a time; the atlas is rebuilt when `px` changes.
