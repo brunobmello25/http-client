@@ -4,8 +4,7 @@
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
-#include "../renderer/render_font_sdl3.h"
-#include "../text/text_draw.h"
+#include "font_sdl3.h"
 
 typedef struct {
 	SDL_Renderer *renderer;
@@ -242,10 +241,55 @@ static void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData,
 
 		switch (rcmd->commandType) {
 		case CLAY_RENDER_COMMAND_TYPE_CUSTOM: {
-			Text_DrawInfo *info =
-				(Text_DrawInfo *)rcmd->renderData.custom.customData;
-			font_atlas_draw(rendererData->renderer, info, bounding_box.x,
-							bounding_box.y);
+			Clay_CustomRenderData *custom = &rcmd->renderData.custom;
+
+			// Clay passes the element background through to the custom command
+			// instead of emitting a separate rectangle, so draw it here.
+			if (custom->backgroundColor.a > 0) {
+				SDL_SetRenderDrawBlendMode(rendererData->renderer,
+										   SDL_BLENDMODE_BLEND);
+				SDL_SetRenderDrawColor(
+					rendererData->renderer, custom->backgroundColor.r,
+					custom->backgroundColor.g, custom->backgroundColor.b,
+					custom->backgroundColor.a);
+				SDL_RenderFillRect(rendererData->renderer, &rect);
+			}
+
+			TextDrawInfo *info = (TextDrawInfo *)custom->customData;
+			font_draw(info, bounding_box.x, bounding_box.y);
+
+			static b32 dbg_logged = 0;
+			if (!dbg_logged && info->length > 0) {
+				dbg_logged = 1;
+				SDL_Log("clay: custom box=%.0f,%.0f %.0fx%.0f "
+						"bg=%.0f,%.0f,%.0f,%.0f len=%d",
+						bounding_box.x, bounding_box.y, bounding_box.width,
+						bounding_box.height, custom->backgroundColor.r,
+						custom->backgroundColor.g, custom->backgroundColor.b,
+						custom->backgroundColor.a, info->length);
+
+				SDL_Rect rr = {(int)bounding_box.x, (int)bounding_box.y,
+							   (int)bounding_box.width,
+							   (int)bounding_box.height};
+				SDL_Surface *surf =
+					SDL_RenderReadPixels(rendererData->renderer, &rr);
+				if (surf) {
+					int dark = 0;
+					for (int py = 0; py < surf->h; py++) {
+						for (int px = 0; px < surf->w; px++) {
+							Uint8 r, g, b, a;
+							SDL_ReadSurfacePixel(surf, px, py, &r, &g, &b, &a);
+							if (r < 128)
+								dark++;
+						}
+					}
+					SDL_Log("clay: pixels %dx%d dark=%d", surf->w, surf->h,
+							dark);
+					SDL_DestroySurface(surf);
+				} else {
+					SDL_Log("clay: readpixels failed: %s", SDL_GetError());
+				}
+			}
 		} break;
 
 		case CLAY_RENDER_COMMAND_TYPE_RECTANGLE: {

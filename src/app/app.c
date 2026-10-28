@@ -2,10 +2,8 @@
 #include "clay.h"
 
 #include "../base/base_core.h"
-#include "../ui/ui_components.h"
+#include "../renderer/font.h"
 #include "../ui/ui_constants.h"
-
-#define UI_FONT 0
 
 typedef struct {
 	i32 clicked, hovered;
@@ -37,6 +35,38 @@ void NavbarButton(AppState *s, Clay_String name, UI_Tab tab) {
 
 	CLAY(id, { .backgroundColor = bg, .layout = { .padding = CLAY_PADDING_ALL(10) } }) {
 		CLAY_TEXT(name, { .textColor = UI_TEXT_PRIMARY, .fontSize = 10 });
+	}
+}
+
+void TextInput(Clay_ElementId id, Arena *frame_arena, String text) {
+	i32 font_size = UI_FONT_SIZE_BODY;
+	i32 text_width = text_measure_width(text.s, text.length, font_size);
+	i32 line_height = text_line_height(font_size);
+
+	TextDrawInfo *draw_info = PushStruct(frame_arena, TextDrawInfo);
+	*draw_info = (TextDrawInfo){
+		.text = text.s,
+		.length = text.length,
+		.font_size = font_size,
+		.color = UI_TEXT_PRIMARY,
+		.caret = text.length, // placeholder: caret follows the appended text
+	};
+
+	CLAY(id, {
+		.backgroundColor = UI_BG_PRIMARY,
+		.border = {
+			.color = UI_BORDER, .width = CLAY_BORDER_ALL(UI_BORDER_WIDTH)
+		},
+		.layout = {
+			.sizing = {
+				.width = CLAY_SIZING_FIXED(text_width),
+				.height = CLAY_SIZING_FIXED(line_height),
+			}
+		},
+		.custom = {
+			.customData = draw_info,
+		},
+	}) {
 	}
 }
 
@@ -103,9 +133,8 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
 			}) {
 				switch (s->active_tab) {
 				case UI_TAB_REQUESTS: {
-					TextInput(.id = CLAY_ID("input-teste"),
-							  .frame_arena = s->frame_arena,
-							  .buffer = s->input.text);
+					TextInput(CLAY_ID("input-teste"), s->frame_arena,
+							  s->input_text);
 				} break;
 				case UI_TAB_ENVIRONMENTS: {
 					CLAY_TEXT(
@@ -121,5 +150,3 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
 	Clay_RenderCommandArray render_commands = Clay_EndLayout(dt);
 	return render_commands;
 }
-
-#include "../ui/ui_components.c"

@@ -14,29 +14,13 @@ typedef enum UI_Tab {
 	UI_TAB_COUNT,
 } UI_Tab;
 
-typedef enum {
-	APP_KEY_NONE,
-	APP_KEY_LEFT,
-	APP_KEY_RIGHT,
-	APP_KEY_HOME,
-	APP_KEY_END,
-	APP_KEY_BACKSPACE,
-	APP_KEY_DELETE,
-} App_Key;
-
-typedef struct {
-	String text;
-	App_Key keys[16];
-	i32 key_count;
-	u32 mods;
-} App_Input;
-
 typedef struct {
 	UI_Tab active_tab;
 	Arena *permanent_arena;
 	Arena *frame_arena;
 
-	App_Input input;
+	// This frame's typed text. Rebuilt from SDL events every frame.
+	String input_text;
 } AppState;
 
 Clay_RenderCommandArray app_update_and_render(AppState *app_state, f32 dt,
