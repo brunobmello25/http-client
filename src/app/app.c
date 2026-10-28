@@ -2,6 +2,7 @@
 #include "clay.h"
 
 #include "../base/base_core.h"
+#include "../base/base_string.h"
 #include "../renderer/font.h"
 #include "../ui/ui_constants.h"
 
@@ -142,8 +143,10 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
 			}) {
 				switch (s->active_tab) {
 				case UI_TAB_REQUESTS: {
-					TextInput(CLAY_ID("input-teste"), s->frame_arena,
-							  s->input_text);
+#if ENABLE_HACKY
+					String tmp = {0};
+#endif
+					TextInput(CLAY_ID("input-teste"), s->frame_arena, tmp);
 				} break;
 				case UI_TAB_ENVIRONMENTS: {
 					CLAY_TEXT(

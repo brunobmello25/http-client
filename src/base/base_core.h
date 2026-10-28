@@ -18,6 +18,8 @@ typedef i32 b32;
 typedef float f32;
 typedef double f64;
 
+typedef size_t usize;
+
 #define local_persist static
 
 #define AlignPow2(x, b) (((x) + (b) - 1) & ~((b) - 1))
@@ -48,5 +50,17 @@ typedef double f64;
 
 #define MemoryZero(ptr, size) memset((ptr), 0, (size))
 #define MemorySet(ptr, value, size) memset((ptr), (value), (size))
+#define MemoryCopy(dest, src, size) memcpy((dest), (src), (size))
+
+#define DLL_PUSH(queue, node)                                                  \
+	do {                                                                       \
+		if ((queue)->count == 0) {                                             \
+			(queue)->first = (queue)->last = node;                             \
+		} else {                                                               \
+			(queue)->last->next = node;                                        \
+			(queue)->last = node;                                              \
+		}                                                                      \
+		(queue)->count += 1;                                                   \
+	} while (0);
 
 #endif

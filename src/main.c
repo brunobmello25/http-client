@@ -7,7 +7,6 @@
 #include "app/app.h"
 #include "base/base_arena.h"
 #include "base/base_core.h"
-#include "base/base_string.h"
 #include "os/os_core.h"
 #include "renderer/font_sdl3.h"
 
@@ -153,7 +152,6 @@ int main(void) {
 	AppState *app_state = PushStruct(permanent_arena, AppState);
 	app_state->frame_arena = frame_arena;
 	app_state->permanent_arena = permanent_arena;
-	app_state->input_text = string_alloc(permanent_arena);
 
 	OS_File font_file = OS_ReadEntireFile(permanent_arena,
 										  "./resources/Quicksand-Semibold.ttf");
@@ -191,6 +189,8 @@ int main(void) {
 
 		{
 			SDL_Event event;
+			app_state->input_queue = (InputQueue){0};
+
 			while (SDL_PollEvent(&event)) {
 
 				switch (event.type) {
@@ -201,13 +201,21 @@ int main(void) {
 					screen_width = event.window.data1;
 					screen_height = event.window.data2;
 				} break;
+				case SDL_EVENT_KEY_DOWN: {
+				} break;
 				case SDL_EVENT_TEXT_INPUT: {
 					const char *text = event.text.text;
-					while (*text != '\0') {
-						string_push_char(app_state->permanent_arena,
-										 &app_state->input_text, *text);
-						text += 1;
-					}
+					usize len = strlen(text);
+					u8 *bytes = PushArray(frame_arena, u8, len);
+					MemoryCopy(bytes, text, len);
+
+					InputEvent *input_event =
+						PushStruct(frame_arena, InputEvent);
+
+					input_event->kind = INPUT_EVENT_CHAR;
+					input_event->bytes = bytes;
+					input_event->len = len;
+					DLL_PUSH(&app_state->input_queue, input_event);
 				} break;
 				}
 			}
