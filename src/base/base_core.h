@@ -26,8 +26,6 @@ typedef size_t usize;
 #define TRUE 1
 #define FALSE 0
 
-#define AlignOf(T) __alignof(T)
-#define AlignPow2(x, b) (((x) + (b) - 1) & ~((b) - 1))
 #define MemoryZero(ptr, size) memset(ptr, 0, size)
 #define MemoryCopy(dst, src, size) memcpy(dst, src, size)
 

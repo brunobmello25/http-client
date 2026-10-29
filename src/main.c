@@ -8,8 +8,8 @@ static Font quicksans_semibold;
 int main(void) {
 	InitWindow(900, 600, "HTTP Client");
 
-	Arena *permanent_arena = ArenaAlloc(GB(64), KB(512));
-	Arena *frame_arena = ArenaAlloc(GB(64), KB(512));
+	Arena *permanent_arena = ArenaAlloc(KB(512));
+	Arena *frame_arena = ArenaAlloc(KB(512));
 
 	String input_content =
 		string_from_cstr(permanent_arena, "Hello Text Input");
@@ -43,4 +43,3 @@ int main(void) {
 
 #include "base/base_arena.c"
 #include "base/base_string.c"
-#include "os/os_core_linux.c"
