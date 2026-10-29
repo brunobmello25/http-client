@@ -82,6 +82,19 @@ void TextInput(Clay_ElementId id, Arena *frame_arena, String text) {
 
 Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
 											  i32 height) {
+	for (InputEvent *e = s->input_queue.first; e; e = e->next) {
+		switch (e->kind) {
+		default:
+			break;
+		case INPUT_EVENT_CHAR: {
+			for (i32 byte_index = 0; byte_index < e->len; byte_index += 1) {
+				string_insert_at(s->permanent_arena, &s->input_buffer,
+								 s->input_caret, e->bytes[byte_index]);
+			}
+		} break;
+		}
+	}
+
 	Clay_Sizing sizing_expand = {
 		.width = CLAY_SIZING_GROW(),
 		.height = CLAY_SIZING_GROW(),
@@ -142,18 +155,16 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
 				.backgroundColor = UI_BG_SECONDARY,
 			}) {
 				switch (s->active_tab) {
+				case UI_TAB_NONE:
+					break;
 				case UI_TAB_REQUESTS: {
-#if ENABLE_HACKY
-					String tmp = {0};
-#endif
-					TextInput(CLAY_ID("input-teste"), s->frame_arena, tmp);
+					TextInput(CLAY_ID("input-teste"), s->frame_arena,
+							  s->input_buffer);
 				} break;
 				case UI_TAB_ENVIRONMENTS: {
 					CLAY_TEXT(
 					CLAY_STRING("environments"), { .fontSize = 16, .textColor = UI_TEXT_PRIMARY });
 				} break;
-				default:
-					break;
 				}
 			}
 		}

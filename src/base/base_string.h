@@ -12,5 +12,7 @@ typedef struct {
 
 String string_alloc(Arena *arena);
 void string_push_char(Arena *arena, String *string, char c);
+void string_insert_at(Arena *arena, String *string, i32 index, char c);
+String string_from_cstr(Arena *arena, const char *cstr);
 
 #endif

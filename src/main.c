@@ -7,6 +7,7 @@
 #include "app/app.h"
 #include "base/base_arena.h"
 #include "base/base_core.h"
+#include "base/base_string.h"
 #include "os/os_core.h"
 #include "renderer/font_sdl3.h"
 

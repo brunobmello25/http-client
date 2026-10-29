@@ -3,6 +3,7 @@
 
 #include "../base/base_arena.h"
 #include "../base/base_core.h"
+#include "../base/base_string.h"
 
 #include "clay.h"
 
@@ -31,7 +32,6 @@ typedef enum UI_Tab {
 	UI_TAB_NONE = -1,
 	UI_TAB_REQUESTS,
 	UI_TAB_ENVIRONMENTS,
-	UI_TAB_COUNT,
 } UI_Tab;
 
 typedef struct {
@@ -39,6 +39,13 @@ typedef struct {
 	Arena *permanent_arena;
 	Arena *frame_arena;
 	InputQueue input_queue;
+#if ENABLE_HACKY
+	// this is hacky, because eventually each request tab will have it's own
+	// input buffer, probably with it's own arena. For now, we just have a
+	// single input buffer
+	i32 input_caret;
+	String input_buffer;
+#endif
 } AppState;
 
 Clay_RenderCommandArray app_update_and_render(AppState *app_state, f32 dt,

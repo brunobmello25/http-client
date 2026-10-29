@@ -51,6 +51,7 @@ typedef size_t usize;
 #define MemoryZero(ptr, size) memset((ptr), 0, (size))
 #define MemorySet(ptr, value, size) memset((ptr), (value), (size))
 #define MemoryCopy(dest, src, size) memcpy((dest), (src), (size))
+#define MemoryMove(dest, src, size) memmove((dest), (src), (size))
 
 #define DLL_PUSH(queue, node)                                                  \
 	do {                                                                       \

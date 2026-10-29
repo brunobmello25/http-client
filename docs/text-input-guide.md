@@ -24,6 +24,11 @@ piece, not receive finished files to paste. Therefore an AI assistant must:
 - **Batch tightly-coupled increments.** Don't insert throwaway verification
   steps between steps that only make sense together (e.g. build the atlas, then
   immediately draw with it).
+- **Be terse.** Answer what was asked. No essays, no restating the doc back.
+- **Lead with usage.** Show where the code is called before proposing new
+  structures or helpers.
+- **No speculative infrastructure.** Don't add a function or macro until a
+  real call site needs it.
 
 If the author asks "how", answer the question and stop. Do not treat it as
 "write this for me."
