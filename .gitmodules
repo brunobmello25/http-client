@@ -1,9 +1,3 @@
-[submodule "lib/sdl"]
-	path = lib/sdl
-	url = git@github.com:libsdl-org/SDL.git
-[submodule "lib/sdl_ttf"]
-	path = lib/sdl_ttf
-	url = git@github.com:libsdl-org/SDL_ttf.git
-[submodule "lib/sdl_image"]
-	path = lib/sdl_image
-	url = git@github.com:libsdl-org/SDL_image.git
+[submodule "lib/raylib"]
+	path = lib/raylib
+	url = git@github.com:raysan5/raylib.git

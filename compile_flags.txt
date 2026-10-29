@@ -2,12 +2,6 @@
 -Wall
 -DBUILD_INTERNAL
 -DENABLE_HACKY
--DHOT_RELOAD
 -Wno-unused-function
 -Wno-undefined-internal
--I./lib/clay
--I./lib/stb
--I./lib/sdl/include
--I./lib/sdl_ttf/include
--I./lib/sdl_image/include
--lOpenGL
+-I./lib/raylib/src
