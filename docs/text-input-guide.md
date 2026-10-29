@@ -195,6 +195,7 @@ typedef struct {
 
 i32 text_measure_width(const char *s, i32 len, i32 font_size);
 i32 text_line_height(i32 font_size);
+i32 text_index_at_point(const char *s, i32 len, i32 font_size, f32 x, f32 y);
 
 // platform only, src/renderer/font_sdl3.h
 void font_init(Arena *arena, OS_File font_bytes, SDL_Renderer *renderer);
@@ -212,6 +213,13 @@ callback struct, no renderer indirection.
 - `text_measure_width` sums `(i32)roundf(glyph.advance)` per byte and skips
   non-printable bytes **without advancing** — byte-for-byte identical to the
   draw pen loop, so measurement and rendering cannot drift.
+- `text_index_at_point` is the reverse map: it walks the same pen loop and
+  returns the byte whose boundary is nearest, snapping at
+  `x < pen_x + advance * 0.5f` (float, because `x` is a fractional mouse
+  coordinate; a bare `advance / 2` is integer division promoted to float and
+  trips `bugprone-integer-division`). Returns `len` past the end. `x` is
+  **text-local** (0 = left edge of the text box), `y` is `UNUSED` until
+  multiline. O(n) per call, no cached x array — fine at click rate.
 - `font_draw` owns ascent, baseline placement and the caret; none of that leaks
   into the portable header.
 
@@ -280,9 +288,19 @@ Do these in order; each should run and be understood before moving on.
      also has no caller. The keyboard branch in the drain is six `if`s on
      `e->key`; one `switch` reads better.
 5. **Hit testing + selection.** Mouse down/drag → caret; highlight selection
-   rects; shift+arrows. First step is the reverse mapping (`x → byte offset`),
-   not the click — see "Multiline: what it will cost" below before fixing that
-   signature.
+   rects; shift+arrows.
+   - (a) **[done]** `text_index_at_point` in `font.h` / `font_sdl3.c`: the
+     reverse of the pen loop, text-local `x` → byte offset, snapping to the
+     nearer boundary.
+   - (b) **next** wire the click. `TextInput` runs *inside* layout, so the
+     frame's box does not exist while it runs; do it after `Clay_EndLayout`:
+     `Clay_GetElementData(CLAY_ID("input-text")).boundingBox`, subtract its `x`
+     from the pointer, assign to `input_caret`. Needs the custom child's
+     `CLAY_AUTO_ID` replaced with `CLAY_ID("input-text")`. Gate it on
+     `active_tab == UI_TAB_REQUESTS`, or the hidden input takes clicks from
+     where it last sat. The caret set there draws one frame later, because
+     `TextDrawInfo` snapshots `*caret` during layout.
+   - Then drag (press + move, not only press) and `anchor` for selection.
 6. **Multiline + wrapping.** Greedy wrap to width; up/down navigation; per-line
    caret/hit-testing.
 7. **Scrolling + clipping.** Keep caret visible; Clay clip element.
@@ -300,13 +318,13 @@ Multiline is milestone 6, but three seams are being fixed **now**, in milestone
 |---|---|---|
 | `TextDrawInfo` (`font.h`) | `text`, `length`, `font_size`, `color`, `caret` — no width | a **wrap width** (or a pre-wrapped line array) so `font_draw` knows where to break |
 | `text_measure_width` / `text_line_height` | one line's width, one line's height | a **wrapped** width (max line width) and a **total height** = `lines * line_height` |
-| hit testing (milestone 5) | `text_index_at_x(state, x)` — 1D | point `(x, y)` → offset, and the inverse offset → `(x, y)` for the caret |
+| hit testing (milestone 5) | `text_index_at_point(s, len, px, x, y)` — takes a point, `y` `UNUSED`, 1D | pick the line from `y / line_height`, restrict the pen walk to that line's byte range, and add the inverse offset → `(x, y)` for the caret |
 
 Cheap forward-compatibility, no wrapping implemented now:
 
-- Make the hit-test query take a **point** and ignore `y` until lines exist —
-  `i32 line = y / text_line_height(font_size)` is the whole of the single-line
-  case, so the signature survives milestone 6 unchanged. A separate
+- The hit-test query already takes a **point** and ignores `y` until lines
+  exist — `i32 line = y / text_line_height(font_size)` is the whole of the
+  single-line case, so the signature survives milestone 6 unchanged. An
   `text_index_at_x` would have to be replaced rather than extended.
 - Leave `TextDrawInfo` alone until wrapping lands, but expect a `wrap_width`
   field and for `caret` to need a y (or for `font_draw` to recompute it).
@@ -327,9 +345,11 @@ matter more than they look.
   edit state, and keeps a persistent buffer that typed bytes and editing keys
   mutate.
 - Font module: `src/renderer/font.h` is the portable boundary
-  (`TextDrawInfo`, `text_measure_width`, `text_line_height`);
-  `src/renderer/font_sdl3.{h,c}` is the platform implementation
-  (`font_init`, `font_draw`, stb atlas).
+  (`TextDrawInfo`, `text_measure_width`, `text_line_height`,
+  `text_index_at_point`); `src/renderer/font_sdl3.{h,c}` is the platform
+  implementation (`font_init`, `font_draw`, stb atlas). Measure, draw and hit
+  test share one pen loop (`(i32)roundf(advance)`, non-printable bytes skip
+  without advancing), which is what keeps them from drifting apart.
 - The editor in `app.c` keeps the original Clay shape: an outer element for
   the background, border and explicit size, and a `GROW` child carrying
   `.custom` for the text. The renderer draws only the glyphs; Clay draws the
@@ -355,7 +375,13 @@ matter more than they look.
   from `*caret`. No selection, no wrapping: the caret moves by byte and the box
   is a single line.
 - `main` is linked `-rdynamic`; `app.so` resolves `text_measure_width` /
-  `text_line_height` at `dlopen`, the same way it resolves every `Clay_*` call.
+  `text_line_height` / `text_index_at_point` at `dlopen`, the same way it
+  resolves every `Clay_*` call.
+- Hit testing: 5(a) done — `text_index_at_point` exists and compiles into the
+  platform unit. 5(b) not started: nothing calls it yet, the custom child is
+  still `CLAY_AUTO_ID`, so no element id is available for
+  `Clay_GetElementData`. The mouse therefore still cannot move the caret; only
+  keys do.
 - Deleted in the simplification pass: `src/text/`, `ui_components.{h,c}`, and
   the split `render_font*` headers. A layer comes back only when a second real
   user appears.
