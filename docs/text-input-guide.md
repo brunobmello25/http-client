@@ -268,17 +268,21 @@ Do these in order; each should run and be understood before moving on.
      `AppState`, zero-initialised) and the drain in `app.c` **before layout**.
      `string_insert_at` inserts **one char** (the drain loops the event's
      bytes), guarded to `0..length`; `MemoryMove` (memmove) shifts the tail
-     right. `input_caret` is still 0 every frame, so text inserts at the front
-     and comes out reversed.
-   - (c) **next** advance `input_caret` after each insert and pass it to
-     `TextInput` so the drawn caret matches the insert position; then the key
-     enum + `KEY_DOWN` translation (left/right/home/end/backspace/delete) and
-     caret clamping to `0..length`.
-   - Cleanup: `app.h` still guards the edit-state fields with `#if ENABLE_HACKY`
-     and `build.sh` passes `-DENABLE_HACKY` twice — nothing needs the flag now,
-     so delete the guard and both flags. `string_from_cstr` also has no caller.
+     right, and `string_remove_at` closes the gap on backspace/delete.
+   - (c) **[done]** caret advances with each insert, `TextInput` draws from
+     `*caret`, `InputKey` enum + `KEY_DOWN` translation in `main.c` (one switch
+     with an `INPUT_KEY_NONE` sentinel — the local must be **initialised** to
+     it; an enum's first value is not a default for an automatic variable), and
+     `app.c` applies the key intents in the drain.
+   - Cleanup still open: `app.h` guards the edit-state fields with
+     `#if ENABLE_HACKY` and `build.sh` passes `-DENABLE_HACKY` twice — nothing
+     needs the flag now, so delete the guard and both flags. `string_from_cstr`
+     also has no caller. The keyboard branch in the drain is six `if`s on
+     `e->key`; one `switch` reads better.
 5. **Hit testing + selection.** Mouse down/drag → caret; highlight selection
-   rects; shift+arrows.
+   rects; shift+arrows. First step is the reverse mapping (`x → byte offset`),
+   not the click — see "Multiline: what it will cost" below before fixing that
+   signature.
 6. **Multiline + wrapping.** Greedy wrap to width; up/down navigation; per-line
    caret/hit-testing.
 7. **Scrolling + clipping.** Keep caret visible; Clay clip element.
@@ -287,11 +291,41 @@ Do these in order; each should run and be understood before moving on.
 
 ---
 
+## Multiline: what it will cost
+
+Multiline is milestone 6, but three seams are being fixed **now**, in milestone
+5, and each one is single-line by construction:
+
+| Seam | Today | What multiline needs |
+|---|---|---|
+| `TextDrawInfo` (`font.h`) | `text`, `length`, `font_size`, `color`, `caret` — no width | a **wrap width** (or a pre-wrapped line array) so `font_draw` knows where to break |
+| `text_measure_width` / `text_line_height` | one line's width, one line's height | a **wrapped** width (max line width) and a **total height** = `lines * line_height` |
+| hit testing (milestone 5) | `text_index_at_x(state, x)` — 1D | point `(x, y)` → offset, and the inverse offset → `(x, y)` for the caret |
+
+Cheap forward-compatibility, no wrapping implemented now:
+
+- Make the hit-test query take a **point** and ignore `y` until lines exist —
+  `i32 line = y / text_line_height(font_size)` is the whole of the single-line
+  case, so the signature survives milestone 6 unchanged. A separate
+  `text_index_at_x` would have to be replaced rather than extended.
+- Leave `TextDrawInfo` alone until wrapping lands, but expect a `wrap_width`
+  field and for `caret` to need a y (or for `font_draw` to recompute it).
+- Keep every caller measuring through `text_measure_width` — it becomes
+  "wrapped width" with no call-site change.
+
+The caret also stops being one `pen_x`: with wrapping it is `(x, y)`, and
+up/down navigation needs "same x on the line above", which is why the per-line
+glyph x offsets ("each line records its byte range and per-glyph x offsets")
+matter more than they look.
+
+---
+
 ## Status snapshot
 
-- Milestones 1–3a and 4(a)–(b) are complete: the input measures its buffer with
-  stb advances, sizes its Clay custom element to that measurement, draws a
-  solid caret, and keeps a persistent buffer that typed bytes land in.
+- Milestones 1–4 are complete: the input measures its buffer with stb advances,
+  sizes its Clay custom element to that measurement, draws a solid caret from
+  edit state, and keeps a persistent buffer that typed bytes and editing keys
+  mutate.
 - Font module: `src/renderer/font.h` is the portable boundary
   (`TextDrawInfo`, `text_measure_width`, `text_line_height`);
   `src/renderer/font_sdl3.{h,c}` is the platform implementation
@@ -307,17 +341,19 @@ Do these in order; each should run and be understood before moving on.
 - `font_draw` uses the integer pen loop
   (`pen_x += (i32)roundf(glyph->advance)`) and draws the caret at
   `info->caret` (`-1` hides it); blinking is deferred.
-- Input: milestone 4 is half-built. Edit state lives on `AppState`
+- Input: milestone 4 is **done**. Edit state lives on `AppState`
   (`String input_buffer`, `i32 input_caret`); the buffer starts as a zero-init
   `String`, and `string_grow`'s 0→128 floor is what stops the first insert from
   writing through NULL. `main.c` enqueues `SDL_EVENT_TEXT_INPUT` byte runs
-  (copied into `frame_arena`) via `DLL_PUSH` and zeroes `input_queue` before
-  each poll. `app.c` drains `INPUT_EVENT_CHAR` at the top of
-  `app_update_and_render`, before `Clay_BeginLayout`, inserting one byte at a
-  time at `input_caret`. `KEY_DOWN` is matched but its case is empty, and
-  `input_caret` never moves, so inserts pile up at offset 0 and the text reads
-  reversed. `TextInput` still draws the caret at `text.length` rather than from
-  the edit state.
+  (copied into `frame_arena`) and `KEY_DOWN` intents (`InputKey`, filtered by a
+  single switch with an `INPUT_KEY_NONE` sentinel) via `DLL_PUSH`, and zeroes
+  `input_queue` before each poll. `app.c` drains the queue at the top of
+  `app_update_and_render`, before `Clay_BeginLayout`: chars insert one byte at a
+  time at `input_caret` (which advances with each byte), keys move the caret
+  (left/right/home/end) or delete around it (backspace at `caret - 1`, delete at
+  `caret` — delete leaves the caret where it is). `TextInput` draws the caret
+  from `*caret`. No selection, no wrapping: the caret moves by byte and the box
+  is a single line.
 - `main` is linked `-rdynamic`; `app.so` resolves `text_measure_width` /
   `text_line_height` at `dlopen`, the same way it resolves every `Clay_*` call.
 - Deleted in the simplification pass: `src/text/`, `ui_components.{h,c}`, and

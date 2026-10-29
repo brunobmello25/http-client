@@ -64,4 +64,6 @@ typedef size_t usize;
 		(queue)->count += 1;                                                   \
 	} while (0);
 
+#define UNUSED(x) ((void)x)
+
 #endif

@@ -16,6 +16,7 @@ typedef struct {
 // Defined by the platform font module (font_sdl3.c). app.so resolves these at
 // dlopen time through -rdynamic.
 i32 text_measure_width(const char *s, i32 len, i32 font_size);
+i32 text_index_at_point(const char *str, i32 len, i32 font_size, f32 x, f32 y);
 i32 text_line_height(i32 font_size);
 
 #endif

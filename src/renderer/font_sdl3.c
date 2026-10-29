@@ -232,3 +232,31 @@ i32 text_line_height(i32 font_size) {
 
 	return (i32)roundf(font_atlas.line_height);
 }
+
+i32 text_index_at_point(const char *str, i32 len, i32 font_size, f32 x, f32 y) {
+	// TODO: support multiline
+	UNUSED(y);
+
+	if (!font_atlas.initialized)
+		return 0;
+
+	font_set_size(font_size);
+
+	i32 pen_x = 0;
+	for (i32 i = 0; i < len; i += 1) {
+		u8 ch = str[i];
+		if (ch < ' ' || ch > '~') {
+			continue;
+		}
+
+		i32 advance = (i32)roundf(font_atlas.glyphs[ch].advance);
+
+		if (x < pen_x + advance * 0.5f) {
+			return i;
+		}
+
+		pen_x += advance;
+	}
+
+	return len;
+}
