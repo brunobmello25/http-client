@@ -12,7 +12,8 @@ fi
 ## -------------------------------------
 if [ ! -f "lib/raylib/src/libraylib.a" ]; then
 	pushd lib/raylib/src
-	make PLATFORM=PLATFORM_DESKTOP
+	make clean
+	make PLATFORM=PLATFORM_DESKTOP RAYLIB_BUILD_MODE=DEBUG
 	popd
 fi
 
