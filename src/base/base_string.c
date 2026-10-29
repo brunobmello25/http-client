@@ -52,6 +52,14 @@ void string_insert_at(Arena *arena, String *string, i32 index, char c) {
 	}
 }
 
+void string_remove_at(String *string, i32 index) {
+	if (index >= 0 && index < string->length) {
+		MemoryMove(string->s + index, string->s + index + 1,
+				   string->length - index - 1);
+		string->length -= 1;
+	}
+}
+
 String string_from_cstr(Arena *arena, const char *cstr) {
 	String result = {0};
 	result.length = (i32)strlen(cstr);

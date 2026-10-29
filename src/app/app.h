@@ -12,12 +12,23 @@ typedef enum InputEventKind {
 	INPUT_EVENT_KEY,
 } InputEventKind;
 
+typedef enum InputKey {
+	INPUT_KEY_NONE,
+	INPUT_KEY_LEFT,
+	INPUT_KEY_RIGHT,
+	INPUT_KEY_HOME,
+	INPUT_KEY_END,
+	INPUT_KEY_BACKSPACE,
+	INPUT_KEY_DELETE,
+} InputKey;
+
 typedef struct InputEvent InputEvent;
 struct InputEvent {
 	InputEvent *next;
 	InputEvent *prev;
 	InputEventKind kind;
 
+	InputKey key;
 	u8 *bytes;
 	u64 len;
 };

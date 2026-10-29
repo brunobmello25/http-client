@@ -7,7 +7,6 @@
 #include "app/app.h"
 #include "base/base_arena.h"
 #include "base/base_core.h"
-#include "base/base_string.h"
 #include "os/os_core.h"
 #include "renderer/font_sdl3.h"
 
@@ -203,6 +202,37 @@ int main(void) {
 					screen_height = event.window.data2;
 				} break;
 				case SDL_EVENT_KEY_DOWN: {
+					InputKey key;
+
+					switch (event.key.key) {
+					case SDLK_LEFT:
+						key = INPUT_KEY_LEFT;
+						break;
+					case SDLK_RIGHT:
+						key = INPUT_KEY_RIGHT;
+						break;
+					case SDLK_HOME:
+						key = INPUT_KEY_HOME;
+						break;
+					case SDLK_END:
+						key = INPUT_KEY_END;
+						break;
+					case SDLK_BACKSPACE:
+						key = INPUT_KEY_BACKSPACE;
+						break;
+					case SDLK_DELETE:
+						key = INPUT_KEY_DELETE;
+						break;
+					}
+
+					if (key != INPUT_KEY_NONE) {
+						InputEvent *input_event =
+							PushStruct(frame_arena, InputEvent);
+						input_event->kind = INPUT_EVENT_KEY;
+						input_event->key = key;
+
+						DLL_PUSH(&app_state->input_queue, input_event);
+					}
 				} break;
 				case SDL_EVENT_TEXT_INPUT: {
 					const char *text = event.text.text;
@@ -212,10 +242,10 @@ int main(void) {
 
 					InputEvent *input_event =
 						PushStruct(frame_arena, InputEvent);
-
 					input_event->kind = INPUT_EVENT_CHAR;
 					input_event->bytes = bytes;
 					input_event->len = len;
+
 					DLL_PUSH(&app_state->input_queue, input_event);
 				} break;
 				}

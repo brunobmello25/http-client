@@ -39,7 +39,7 @@ void NavbarButton(AppState *s, Clay_String name, UI_Tab tab) {
 	}
 }
 
-void TextInput(Clay_ElementId id, Arena *frame_arena, String text) {
+void TextInput(Clay_ElementId id, Arena *frame_arena, String text, i32 *caret) {
 	i32 font_size = UI_FONT_SIZE_BODY;
 	i32 text_width = text_measure_width(text.s, text.length, font_size);
 	i32 line_height = text_line_height(font_size);
@@ -50,7 +50,7 @@ void TextInput(Clay_ElementId id, Arena *frame_arena, String text) {
 		.length = text.length,
 		.font_size = font_size,
 		.color = UI_TEXT_PRIMARY,
-		.caret = text.length, // placeholder: caret follows the appended text
+		.caret = *caret,
 	};
 
 	CLAY(id, {
@@ -84,12 +84,31 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
 											  i32 height) {
 	for (InputEvent *e = s->input_queue.first; e; e = e->next) {
 		switch (e->kind) {
-		default:
-			break;
+		case INPUT_EVENT_KEY: {
+			if (e->key == INPUT_KEY_LEFT && s->input_caret > 0)
+				s->input_caret -= 1;
+			if (e->key == INPUT_KEY_RIGHT &&
+				s->input_caret < s->input_buffer.length)
+				s->input_caret += 1;
+			if (e->key == INPUT_KEY_HOME)
+				s->input_caret = 0;
+			if (e->key == INPUT_KEY_END)
+				s->input_caret = s->input_buffer.length;
+			if (e->key == INPUT_KEY_BACKSPACE && s->input_caret > 0) {
+				string_remove_at(&s->input_buffer, s->input_caret - 1);
+				s->input_caret -= 1;
+			}
+			if (e->key == INPUT_KEY_DELETE &&
+				s->input_caret < s->input_buffer.length) {
+				string_remove_at(&s->input_buffer, s->input_caret);
+				s->input_caret -= 1;
+			}
+		} break;
 		case INPUT_EVENT_CHAR: {
 			for (i32 byte_index = 0; byte_index < e->len; byte_index += 1) {
 				string_insert_at(s->permanent_arena, &s->input_buffer,
 								 s->input_caret, e->bytes[byte_index]);
+				s->input_caret += 1;
 			}
 		} break;
 		}
@@ -159,7 +178,7 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
 					break;
 				case UI_TAB_REQUESTS: {
 					TextInput(CLAY_ID("input-teste"), s->frame_arena,
-							  s->input_buffer);
+							  s->input_buffer, &s->input_caret);
 				} break;
 				case UI_TAB_ENVIRONMENTS: {
 					CLAY_TEXT(
