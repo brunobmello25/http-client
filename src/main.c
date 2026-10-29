@@ -202,7 +202,7 @@ int main(void) {
 					screen_height = event.window.data2;
 				} break;
 				case SDL_EVENT_KEY_DOWN: {
-					InputKey key;
+					InputKey key = INPUT_KEY_NONE;
 
 					switch (event.key.key) {
 					case SDLK_LEFT:

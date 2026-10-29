@@ -101,7 +101,6 @@ Clay_RenderCommandArray app_update_and_render(AppState *s, f32 dt, i32 width,
 			if (e->key == INPUT_KEY_DELETE &&
 				s->input_caret < s->input_buffer.length) {
 				string_remove_at(&s->input_buffer, s->input_caret);
-				s->input_caret -= 1;
 			}
 		} break;
 		case INPUT_EVENT_CHAR: {
