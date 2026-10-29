@@ -100,7 +100,8 @@ The editor must not depend on `SDL_ttf` for layout or rendering.
 | Why `KEY_DOWN` alone is not enough | Keycodes carry keys, not characters. Shift/caps, AltGr levels, dead keys and clipboard paste all exist only on the `TEXT_INPUT` path. |
 | Queue storage | Nodes pushed from `frame_arena` (`ArenaPush` zeroes, so `next` starts NULL). The header lives **by value** in `AppState` and is zeroed once before `SDL_PollEvent`. The reset is load-bearing — a stale `first` points into recycled arena memory. |
 | Text payload | Bytes are **copied** (`PushArray` + `MemoryCopy`) at exact size; no per-event cap and no splitting rule. Never store `event.text.text`. |
-| Edit state | `String buffer` + `i32 caret` on `AppState`, in `app.c`. **No `anchor` yet** — it arrives with selection (milestone 5). |
+| Edit state | `String input_buffer` + `i32 input_caret` on `AppState` (`app.h`), zero-init. **No `anchor` yet** — it arrives with selection (milestone 5). |
+| Insert granularity | `string_insert_at` takes **one `char`**; the drain loops an event's bytes. ASCII-only, so a run and a loop are equivalent; revisit if caret math gets duplicated per byte. |
 | Custom-element sizing | With no `CLAY_TEXT` child, `CLAY_SIZING_FIT` collapses to 0; the editor element needs an **explicit size** — measured from stb advances. |
 | Font byte loading | `OS_ReadEntireFile(arena, path) -> OS_File{bytes, size}` in the OS layer (`os_core.h`); read into `permanent_arena` so the bytes outlive the atlas. |
 | Atlas module | `src/renderer/font_sdl3.{h,c}` (platform), behind `font.h`; file-static **global** atlas; one lazy build per requested `font_size`. |
@@ -263,17 +264,19 @@ Do these in order; each should run and be understood before moving on.
      (arena-linked `InputEvent` nodes), filled in `main.c`. `TEXT_INPUT` byte
      runs are copied into `frame_arena`; the header is zeroed once before
      `SDL_PollEvent`.
-   - (b) **next** edit state (`String buffer` + `i32 caret`),
-     `string_insert_at` / `string_remove_at` in `base_string.c`, and the drain
-     in `app.c` **before layout**. Insert takes a byte run, not a char, because
-     that is what an event carries.
-   - (c) key enum + `KEY_DOWN` translation (left/right/home/end/backspace/
-     delete) and caret clamping to `0..length`.
-   - Placeholder to delete in (b): `app.c` guards `TextInput`'s argument behind
-     `#if ENABLE_HACKY` and `build.sh` passes `-DENABLE_HACKY`. There is no
-     `#else`, so `app.c` does not compile without the flag (clangd sees the
-     error). It exists only because `AppState.input_text` is gone while the
-     buffer has no home yet.
+   - (b) **[done]** edit state (`String input_buffer` + `i32 input_caret` on
+     `AppState`, zero-initialised) and the drain in `app.c` **before layout**.
+     `string_insert_at` inserts **one char** (the drain loops the event's
+     bytes), guarded to `0..length`; `MemoryMove` (memmove) shifts the tail
+     right. `input_caret` is still 0 every frame, so text inserts at the front
+     and comes out reversed.
+   - (c) **next** advance `input_caret` after each insert and pass it to
+     `TextInput` so the drawn caret matches the insert position; then the key
+     enum + `KEY_DOWN` translation (left/right/home/end/backspace/delete) and
+     caret clamping to `0..length`.
+   - Cleanup: `app.h` still guards the edit-state fields with `#if ENABLE_HACKY`
+     and `build.sh` passes `-DENABLE_HACKY` twice — nothing needs the flag now,
+     so delete the guard and both flags. `string_from_cstr` also has no caller.
 5. **Hit testing + selection.** Mouse down/drag → caret; highlight selection
    rects; shift+arrows.
 6. **Multiline + wrapping.** Greedy wrap to width; up/down navigation; per-line
@@ -286,9 +289,9 @@ Do these in order; each should run and be understood before moving on.
 
 ## Status snapshot
 
-- Milestones 1–3a are complete: the input measures its buffer with stb
-  advances, sizes its Clay custom element to that measurement, and draws a
-  solid caret.
+- Milestones 1–3a and 4(a)–(b) are complete: the input measures its buffer with
+  stb advances, sizes its Clay custom element to that measurement, draws a
+  solid caret, and keeps a persistent buffer that typed bytes land in.
 - Font module: `src/renderer/font.h` is the portable boundary
   (`TextDrawInfo`, `text_measure_width`, `text_line_height`);
   `src/renderer/font_sdl3.{h,c}` is the platform implementation
@@ -304,12 +307,17 @@ Do these in order; each should run and be understood before moving on.
 - `font_draw` uses the integer pen loop
   (`pen_x += (i32)roundf(glyph->advance)`) and draws the caret at
   `info->caret` (`-1` hides it); blinking is deferred.
-- Input: milestone 4 is half-built. `AppState.input_text` is **gone**;
-  `main.c` no longer touches the buffer. `SDL_EVENT_TEXT_INPUT` enqueues an
-  `InputEvent` (bytes copied into `frame_arena`) via `DLL_PUSH`, and
-  `app_state->input_queue` is zeroed before each poll. `KEY_DOWN` is matched but
-  the case is empty, and nothing drains the queue yet: there is no edit state,
-  so `app.c` still needs the `ENABLE_HACKY` placeholder to compile.
+- Input: milestone 4 is half-built. Edit state lives on `AppState`
+  (`String input_buffer`, `i32 input_caret`); the buffer starts as a zero-init
+  `String`, and `string_grow`'s 0→128 floor is what stops the first insert from
+  writing through NULL. `main.c` enqueues `SDL_EVENT_TEXT_INPUT` byte runs
+  (copied into `frame_arena`) via `DLL_PUSH` and zeroes `input_queue` before
+  each poll. `app.c` drains `INPUT_EVENT_CHAR` at the top of
+  `app_update_and_render`, before `Clay_BeginLayout`, inserting one byte at a
+  time at `input_caret`. `KEY_DOWN` is matched but its case is empty, and
+  `input_caret` never moves, so inserts pile up at offset 0 and the text reads
+  reversed. `TextInput` still draws the caret at `text.length` rather than from
+  the edit state.
 - `main` is linked `-rdynamic`; `app.so` resolves `text_measure_width` /
   `text_line_height` at `dlopen`, the same way it resolves every `Clay_*` call.
 - Deleted in the simplification pass: `src/text/`, `ui_components.{h,c}`, and
