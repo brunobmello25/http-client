@@ -1,6 +1,7 @@
 #include "base_string.h"
 #include "base_arena.h"
 #include "base_core.h"
+#include "raylib.h"
 
 String string_from_lit(const char *lit) {
 	String result = {0};
@@ -22,9 +23,23 @@ String string_from_cstr(Arena *arena, const char *lit) {
 	return result;
 }
 
-char *string_to_cstr(Arena *arena, String str) {
-	char *result = PushArray(arena, char, str.length + 1);
-	MemoryCopy(result, str.data, str.length);
-	result[str.length] = '\0';
+char *cstr_from_chars_and_len(Arena *arena, char* chars, u64 len) {
+	char *result = PushArray(arena, char, len + 1);
+	MemoryCopy(result, chars, len);
+	result[len] = '\0';
+	return result;
+}
+
+char *cstr_from_codepoints(Arena* arena, const i32* codepoints, u64 length) {
+	char *result = PushArray(arena, char, length * 4 + 1);
+
+	u64 n = 0;
+	for(u64 i = 0; i < length; i++) {
+		i32 size = 0;
+		const char *bytes = CodepointToUTF8(codepoints[i], &size);
+		MemoryCopy(result + n, bytes, size);
+		n += size;
+	}
+	result[n] = '\0';
 	return result;
 }

@@ -13,6 +13,7 @@ typedef struct {
 
 String string_from_lit(const char *lit);
 String string_from_cstr(Arena *arena, const char *lit);
-char *string_to_cstr(Arena *arena, String str);
+char *cstr_from_chars_and_len(Arena *arena, char* chars, u64 len);
+char *cstr_from_codepoints(Arena* arena, const i32* codepoints, u64 length);
 
 #endif
