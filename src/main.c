@@ -10,7 +10,7 @@ typedef struct {
 	u8 *items;
 	u64 length;
 	u64 capacity;
-} TextInput;
+} TextBuffer;
 
 typedef struct {
 	u64 start;
@@ -23,14 +23,28 @@ typedef struct {
 	u64 capacity;
 } Lines;
 
+typedef struct {
+	TextBuffer buffer;
+	Lines lines;
+} TextInput;
+
+TextInput text_input_init() {
+	Lines lines = {0};
+	arr_init(&lines, 1000);
+
+	TextBuffer buffer = {0};
+	arr_init(&buffer, 1024 * lines.capacity);
+
+	TextInput result = {0};
+	result.buffer = buffer;
+	result.lines = lines;
+	return result;
+}
+
 int main(void) {
 	InitWindow(900, 600, "HTTP Client");
 
-	Arena *permanent_arena = ArenaAlloc(KB(512));
 	Arena *frame_arena = ArenaAlloc(KB(512));
-
-	String input_content =
-		string_from_cstr(permanent_arena, "Hello Text Input");
 
 	// TODO: bundle this into the compiled binary
 	quicksans_semibold = LoadFont("./resources/Quicksand-Semibold.ttf");
@@ -40,6 +54,8 @@ int main(void) {
 	i32 input_x = GetScreenWidth() / 2 - input_width / 2;
 	i32 input_y = GetScreenHeight() / 2 - input_height / 2;
 	i32 input_padding = 4;
+
+	TextInput input = text_input_init();
 
 	while (!WindowShouldClose()) {
 		BeginDrawing();

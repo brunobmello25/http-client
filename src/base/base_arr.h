@@ -5,6 +5,14 @@
 
 #define ARR_INITIAL_CAPACITY 128
 
+#define arr_init(arr, c)                                                                                    \
+	do {                                                                                                    \
+		if((arr)->capacity == 0) {                                                                          \
+			(arr)->capacity = c;                                                                            \
+			(arr)->items = malloc(sizeof(*(arr)->items) * (arr)->capacity);                                 \
+		}                                                                                                   \
+	} while(0);
+
 #define arr_push(arr, item)                                                                                 \
 	do {                                                                                                    \
 		if((arr)->length >= (arr)->capacity) {                                                              \
