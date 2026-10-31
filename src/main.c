@@ -5,7 +5,6 @@
 
 #include "base/base_arena.h"
 #include "base/base_core.h"
-
 #include "app/app.h"
 
 #define LIBPATH "./app.so"

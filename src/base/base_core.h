@@ -28,6 +28,7 @@ typedef size_t usize;
 
 #define MemoryZero(ptr, size) memset(ptr, 0, size)
 #define MemoryCopy(dst, src, size) memcpy(dst, src, size)
+#define MemoryMove(dst, src, size) memmove(dst, src, size)
 
 #if BUILD_INTERNAL
 #define Assert(expr)                                                           \

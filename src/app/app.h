@@ -3,11 +3,8 @@
 
 #include <raylib.h>
 #include "base/base_arena.h"
-#include "base/base_string.h"
 
 typedef struct {
-	Font quicksans_semibold;
-	String input_content;
 	Arena* permanent_arena;
 	Arena* frame_arena;
 } AppState;

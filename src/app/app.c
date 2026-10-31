@@ -15,11 +15,6 @@ extern APP_INIT(app_init) {
 	state->permanent_arena = permanent_arena;
 	state->frame_arena = frame_arena;
 
-	// TODO: bundle this into the compiled binary
-	state->quicksans_semibold = LoadFont("./resources/Quicksand-Semibold.ttf");
-
-	state->input_content = string_from_cstr(state->permanent_arena, "Hello Text Input");
-
 	s = state;
 
 	return state;
@@ -36,10 +31,10 @@ extern APP_LOOP(app_loop) {
 	i32 padding = 4;
 
 	DrawRectangle(x, y, width, height, GetColor(0x111111ff));
-	DrawTextPro(s->quicksans_semibold,
-				string_to_cstr(s->frame_arena, s->input_content),
+	DrawTextPro(GetFontDefault(),
+				"hello world",
 				(Vector2){.x = x + padding, .y = y + padding},
-				(Vector2){0, 0}, 0, 16, 0, WHITE);
+				(Vector2){0, 0}, 0, 32, 0, WHITE);
 	EndDrawing();
 
 	if(IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) {
