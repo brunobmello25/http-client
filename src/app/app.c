@@ -2,6 +2,8 @@
 #include "app.h"
 #include "raylib.h"
 
+#include "ui/ui.h"
+
 static AppState* s;
 
 extern APP_SET_STATE(app_set_state) {
@@ -46,3 +48,5 @@ extern APP_LOOP(app_loop) {
 
 	ArenaClear(s->frame_arena);
 }
+
+#include "ui/ui.c"

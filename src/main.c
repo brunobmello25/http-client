@@ -6,7 +6,7 @@
 #include "base/base_arena.h"
 #include "base/base_core.h"
 
-#include "./app/app.h"
+#include "app/app.h"
 
 #define LIBPATH "./app.so"
 
@@ -64,8 +64,8 @@ void reload_app(AppLib* lib, AppState* state) {
 int main(void) {
 	InitWindow(900, 600, "HTTP Client");
 
-	Arena *permanent_arena = ArenaAlloc(KB(512));
-	Arena *frame_arena = ArenaAlloc(KB(512));
+	Arena *permanent_arena = ArenaAlloc(MB(8));
+	Arena *frame_arena = ArenaAlloc(MB(8));
 
 	AppLib applib = {0};
 	load_app(&applib);

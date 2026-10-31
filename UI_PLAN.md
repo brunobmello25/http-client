@@ -1,0 +1,487 @@
+# UI System Plan — HTTP Client
+
+**Status:** direction approved; M1 not started  
+**Project:** `/home/brubs/dev/personal/http-client`  
+**Reference articles:** `/home/brubs/dev/personal/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
+**Last updated:** 2026-10-31
+
+---
+
+## Operating rules for the assistant
+
+Read these before doing anything in this project.
+
+1. **Never write code.** Do not create, edit, generate, paste, or complete application code. The user types every line by hand.
+2. **Never modify source files.** Do not use edit/write on `src/`, `build.sh`, or any other project source. Only this plan document may be edited, and only when the user explicitly asks.
+3. **Never produce patches or diffs.** No patch files, no applied changes, no “here is the implementation.”
+4. **Guide only.** Answer questions, explain concepts, review code the user pasted, propose designs, give checklists, and point at files/lines.
+5. **If the user asks for code**, remind them of this rule and offer prose guidance, API/type descriptions, or review instead. Wait for an explicit rule change.
+6. **Start every session by reading this file**, plus the current source files, before giving advice.
+7. **Do not commit, push, open PRs, or modify GitHub resources** unless explicitly asked. Global confirmation rules still apply.
+8. The project is intentionally hand-written. Preserve that constraint.
+
+The user has explicitly said: “you will *never* write any code, only guide me when/if I ask.”
+
+---
+
+## Goal
+
+Build a small immediate-mode UI system for an HTTP client written in C with raylib. The immediate needs are:
+
+- draw boxes
+- draw text
+- lay out rows, columns, padding, gaps, fills, and percentages
+
+The system must be simple enough to understand and hand-write, but structured so it can grow into the real HTTP-client interface without a rewrite.
+
+## Non-goals for v1
+
+- custom GPU renderer or instanced shader
+- rounded corners, gradients, drop shadows
+- text wrapping and multiline editing
+- keyboard/gamepad navigation
+- popups, dropdowns, tooltips
+- docking, multiple windows, windowed lists
+- retained widget hierarchy
+- theming system
+
+These are later phases, not reasons to complicate the first version.
+
+---
+
+## Source guidance
+
+| Article | Takeaway used here |
+|---|---|
+| Part 1: The Interaction Medium | Keep a small core and put most code in builder code. Provide common widget fast paths plus escape hatches. Appearance and animation matter. |
+| Part 2: Every Single Frame (IMGUI) | Immediate-mode builder API. Build a box hierarchy every frame. Parent stack. Offline autolayout. Persistent keyed cache. One-frame-stale rectangles for input. `hot_t`/`active_t`. |
+| Part 3: The Widget Building Language | One box type plus feature flags, not widget-kind structs or unions. `UI_Button` is just a helper. Memory is cheap; 1,000 boxes is not a problem. |
+| Part 4: The Widget Is A Lie | A “widget” is composed from multiple boxes. Complex widgets are decompositions: list box, text field, menu bar, keybinding display. No hidden state in the core. |
+| Part 5: Visual Content | Spacers are featureless boxes. Style stacks reduce repetition. Windowing can use spacers later. |
+| Part 6: Rendering | A unified renderer can express rectangles, text, icons, borders, gradients, rounded corners, and shadows. For v1, raylib primitives are the simplest implementation of the same idea. |
+| Part 7: Where IMGUI Ends | Tabs, windows, panels, and other entities belong to builder/app state, not the core. Use a command buffer for important mutations. |
+| Part 8: State Mutation, Jank, and Hotkeys | Encode state changes as commands/deltas and apply them before building the UI. Avoid changing state mid-frame while other code still uses the old state. |
+| Part 9: Keyboard and Gamepad Navigation | Keyboard selection is a filtered depth-first traversal of clickable boxes. Interface stack for navigation scopes. Deferred for v1. |
+| Bonus: Simple Single-Line Text Input | Model editing as `TextAction` → `TextOp`. Use cursor + mark. Avoid branching on “is there a selection?” by always having a selection range. |
+
+---
+
+## Decisions
+
+- **Demo screen first.** M1 proves boxes, text, and layout with a generic screen before the HTTP-client shell.
+- **Two-pass layout.** Measure intrinsic sizes, then arrange positions and sizes. Use the previous frame's rectangles for input. Do not start with a single-pass layout and rewrite later.
+- **One `UI_Box` type plus flags.** No `Button`/`Checkbox` structs, no `UI_WidgetKind` enum, no unions.
+- **Per-frame tree, persistent state.** The box tree lives in the frame arena. Cross-frame state is keyed by a stable string ID and lives in a persistent arena.
+- **Deferred rendering.** Builder code only constructs boxes and consumes interaction. Layout runs after the build; rendering runs after layout.
+- **raylib primitives for rendering.** `DrawRectangleRec`, `DrawRectangleLinesEx`, `DrawTextPro`, `BeginScissorMode`. A custom batcher/shader is a later escape hatch.
+- **No text wrapping or keyboard navigation in v1.** Add them after the core is stable.
+- **No `##`/`###` key syntax initially.** Require explicit unique IDs for interactive boxes.
+
+---
+
+## Architecture
+
+### Core vs builder
+
+- **Core** (`src/ui/`): box type, flags, parent stack, style stack, size model, layout, rendering, interaction, persistent cache.
+- **Builder** (`src/app/app.c` initially): the actual screens. Uses the core. App-specific widgets are built from boxes and thin helpers, not added to the core.
+
+### Files
+
+- `src/ui/ui.h` — public types, enums, macros, API
+- `src/ui/ui.c` — builder, cache, layout, render, interaction
+- `src/ui/ui_text.c` — text editing (`TextAction`/`TextOp`), added in M3
+- `src/app/app.h` — `AppState`, `UI *`, app entities
+- `src/app/app.c` — init, frame loop, builder code, demo screen
+- `src/main.c` — only arena size changes
+- `build.sh` — compile the new UI sources into `app.so`
+- `compile_flags.txt` — add `-I./src` if includes use `ui/ui.h`
+
+---
+
+## Data model
+
+### `UI_Box`
+
+Per-frame node in a frame arena. Fields:
+
+- tree links: `first`, `last`, `next`, `prev`, `parent`
+- `key`: 64-bit hash of an explicit string ID; zero means transient
+- `flags`: bitmask of features
+- `child_axis`: X or Y
+- `size[2]`: semantic width and height
+- `align`: cross-axis alignment (start, center, end, stretch)
+- `padding`, `gap`
+- `text`: copied into the frame arena with a NUL terminator
+- computed fields: `rect`, `clip`, `intrinsic`
+
+### `UI_Size`
+
+Five kinds:
+
+- **Pixels** — exact value
+- **Text** — measured text size plus padding/border
+- **Percent** — fraction of the parent's inner size
+- **Grow** — weighted share of leftover space
+- **Fit** — sum of children along the child axis, max along the cross axis
+
+Convenience constructors: `UI_Px`, `UI_Text`, `UI_Pct`, `UI_Grow`, `UI_Fit`.
+
+Percent and Grow are relative to the parent's inner size after padding and border. Do not use them inside a Fit parent unless the parent has a known minimum size.
+
+### `UI_BoxFlags`
+
+At least:
+
+- `DrawBackground`
+- `DrawBorder`
+- `DrawText`
+- `Clickable`
+- `Clip`
+- `ScrollX`
+- `ScrollY`
+- `HotAnimation`
+- `ActiveAnimation`
+- `TextInput`
+- `KeyboardFocusable`
+
+A button is a box with `Clickable | DrawBackground | DrawBorder | DrawText | HotAnimation | ActiveAnimation`.
+
+### `UI_BoxState`
+
+Persistent, keyed state:
+
+- `key`
+- `last_frame`
+- `last_rect`
+- `hot_t`, `active_t`
+- `scroll_x`, `scroll_y`
+- `active`
+- `cursor`, `mark` for text input
+- `text_scroll`
+
+Stored in a fixed-capacity open-addressing hash table in a persistent arena. Prune entries not touched for N frames.
+
+### `UI_Style`
+
+One struct for visual defaults:
+
+- background, hot background, active background
+- border color
+- text color
+- font size
+- border thickness
+- padding
+- gap
+- corner radius
+
+Use a style stack with push/pop. This is simpler than Part 5's per-property stacks; split later if needed.
+
+### `UI_Comm`
+
+Interaction result:
+
+- `clicked`
+- `pressed`
+- `released`
+- `hovering`
+- `dragging`
+- `mouse`
+- `drag_delta`
+
+`UI_Button` returns a `UI_Comm` so builder code can write `if (UI_Button(...).clicked) { ... }`.
+
+### Public API shape
+
+- `UI_BeginFrame`, `UI_EndFrame`
+- `UI_BoxMake`
+- `UI_RowMake`, `UI_ColumnMake`, `UI_TextMake`, `UI_Spacer`
+- `UI_PushParent`, `UI_PopParent`, `UI_Parent` macro
+- `UI_PushStyle`, `UI_PopStyle`
+- `UI_CommFromBox`, `UI_Button`
+- text input helper in M3
+
+No function may be named exactly like a typedef in C. The type is `UI_Box`; the constructor is `UI_BoxMake`.
+
+---
+
+## Frame lifecycle
+
+Follow Part 8's ordering:
+
+1. `UI_BeginFrame` — read input, reset per-frame tree, create root sized to the window.
+2. Builder code — create boxes, consume interaction, return commands/deltas.
+3. `UI_EndFrame`:
+   - measure intrinsic sizes, post-order
+   - arrange positions, sizes, and clip rectangles, pre-order
+   - render with raylib, painter's order
+   - update and prune persistent cache
+   - update focusable list for next frame
+4. App clears the frame arena.
+
+Interaction uses `last_rect` from the previous frame. This is the accepted one-frame delay from Part 2. Rendering always uses the current frame's layout.
+
+---
+
+## Layout
+
+### Measure pass (post-order)
+
+For each box and each axis:
+
+- Pixels → value
+- Text → measured text plus padding and border
+- Fit → if it has children: sum child intrinsic sizes along the child axis plus gaps and padding; cross axis uses the largest child plus padding and border
+- Percent/Grow → zero for now
+
+### Arrange pass (pre-order)
+
+For each box with an outer rectangle:
+
+1. Compute the inner rectangle after border and padding.
+2. Along the child axis:
+   - fixed children take their intrinsic sizes
+   - Percent children take `fraction * inner_main`
+   - Grow children split whatever remains by weight
+   - place children sequentially with `gap`
+3. On the cross axis:
+   - resolve Pixels/Text/Fit/Percent/Grow normally
+   - apply start/center/end/stretch alignment
+4. Compute the child clip rectangle as the intersection of the parent clip and this box's rectangle when `Clip` is set.
+5. Recurse.
+
+### Overflow
+
+No shrink-under-pressure solver in v1. If children do not fit, they overflow or are clipped. Add the article's strictness/overflow pass only when a real screen needs it. It slots into the arrange pass without changing builder code.
+
+### Scroll
+
+- `ScrollX`/`ScrollY` subtract the cached scroll offset from child positions.
+- Clamp the offset to content size minus view size.
+- Clip the container.
+- Scrollbars are later.
+
+---
+
+## Rendering
+
+After layout, traverse the tree and draw:
+
+- background: solid rectangle
+- border: rectangle outline
+- text: measure for alignment, then draw with the same font and size used for measurement
+- clipping: push a scissor rectangle for clipped subtrees, then pop
+- hot/active: lerp colors using `hot_t`/`active_t`
+
+Paint order is tree order: parent, children, text on top. This is enough for the HTTP client.
+
+Do not build a custom renderer yet. raylib already batches. Keep the flags and style data in a shape that a custom renderer could consume later.
+
+---
+
+## Interaction and cache
+
+- Read mouse state at frame start.
+- Look up persistent state by key.
+- `hot`: mouse is inside `last_rect`.
+- `active_key` lives in the `UI` context: set on press over a hot box; clear on release.
+- `clicked`: release while hot and `active_key` matches.
+- `pressed`/`released` come directly from mouse state.
+- `dragging`: active and mouse moved.
+- `hot_t` and `active_t` use self-correcting exponential smoothing with `dt`.
+- Transient boxes have no cache and cannot be interactive.
+
+V1 assumes interactive boxes do not overlap. When dropdowns or tooltips arrive, add an explicit topmost/pre-hit-test pass over the previous frame's layout, as Part 4 describes.
+
+---
+
+## Text input (M3)
+
+Follow the bonus article:
+
+- `TextEditState` stores `cursor` and `mark` per box key.
+- `TextActionFromEvent` maps key + modifiers to flags, a high-level delta, and an optional codepoint.
+- `TextOpFromStateAndAction` resolves navigation, selection, deletion, copy/paste, and insertion.
+- Apply the `TextOp` to the `String` owned by `AppState`.
+- Clamp cursor and mark after edits.
+
+Support at minimum:
+
+- left/right
+- Shift + left/right
+- Home/End
+- Shift + Home/End
+- Backspace/Delete
+- textual character insertion
+- Ctrl + C/X/V
+- Ctrl + left/right word movement (can follow after basics)
+
+Single-line only:
+
+- clip the container
+- keep the caret visible by adjusting `text_scroll`
+- blink the caret
+- use raylib codepoint functions for UTF-8 navigation and `CodepointToUTF8` for insertion
+- use raylib clipboard functions for copy/paste
+
+---
+
+## App entities and state mutation
+
+Follow Part 7:
+
+- Tabs, sidebar collections, open requests, and panel split percentages belong to `AppState`.
+- The UI core does not own windows, tabs, or panels.
+- Build UI for each app entity from app state.
+
+Follow Part 8 for important mutations:
+
+- Use a small command buffer for actions like send request, add/delete request, close tab.
+- Apply commands at the start of the frame, before builder code.
+- Do not free or mutate lists in the middle of a UI build.
+
+---
+
+## Build and integration
+
+- `app.so` currently compiles only `src/app/app.c`. Add `src/ui/ui.c` to the gcc command.
+- `main.c` includes `base_arena.c` and `base_string.c`; those symbols are exported to `app.so` via `-rdynamic`.
+- Text-editing helpers should live in `app.so` (e.g. `ui_text.c`) so hot reload picks them up. Avoid adding them to `base_string.c` unless a restart is acceptable.
+- Bump the permanent and frame arenas to roughly 4 MB each.
+- Add a debug assert or explicit failure when an arena grows, because `ArenaPush` currently reallocates and moves the arena, invalidating existing pointers.
+- Add `-I./src` to `compile_flags.txt` if includes use `ui/ui.h`.
+- Load the font at a fixed size (e.g. `LoadFontEx` at 32 or 48) and draw at the sizes defined by the style.
+
+---
+
+## Milestones
+
+### M1 — Static core + demo
+
+Implement:
+
+- `UI_Box`, flags, size kinds, parent stack, style stack
+- measure and arrange passes
+- raylib rendering with clipping
+- demo screen: top bar, left sidebar, main content, nested boxes and text
+- F1 toggles layout outlines and computed rectangles
+
+Acceptance:
+
+- window resizes and reflows correctly
+- text measures and draws with the same font/size
+- padding, gaps, percent, grow, and fit behave as described
+- no visual glitches from clipping
+
+### M2 — Interaction and persistent cache
+
+Implement:
+
+- keyed state table, last rectangles
+- hot/active/pressed/clicked
+- button helper
+- hover/press animation
+
+Acceptance:
+
+- button responds to hover, press, release, and click
+- animation is smooth
+- duplicate keys are detected in debug
+- interaction does not require per-widget builder state
+
+### M3 — Scrolling and single-line text input
+
+Implement:
+
+- scroll containers with wheel input and clipping
+- text input using `TextAction`/`TextOp`
+- caret, selection, horizontal scroll, clipboard
+
+Acceptance:
+
+- response pane scrolls with the wheel
+- URL field accepts typing, backspace, arrows, Home/End, and Shift-selection
+- caret stays visible while typing
+- copy/paste works
+
+### M4 — HTTP-client shell
+
+Implement:
+
+- sidebar collections
+- method + URL bar + Send button
+- request tabs
+- request/response panes
+- command buffer for app actions
+- mock request/response flow
+
+Acceptance:
+
+- can switch tabs
+- can type a URL
+- Send produces a mock response
+- deleting a request does not corrupt the frame
+
+### M5 — Polish
+
+- Tab/Shift+Tab focus
+- Enter/Space activation
+- dropdowns and tooltips from pre-built roots
+- rounded corners/shadows
+- wrapping/multiline text
+- windowed lists
+- optional custom renderer
+
+---
+
+## Deliberate simplifications
+
+| Article feature | V1 choice |
+|---|---|
+| Five-stage strictness/overflow solver | Two-pass layout plus clipping |
+| Custom instanced shader renderer | raylib primitives |
+| Per-property style stacks | One style struct stack |
+| `##`/`###` key syntax | Explicit unique IDs |
+| Retained widget hierarchy | Rebuild every frame |
+| Widget-kind enums/unions | One box type plus flags |
+| Keyboard navigation and interface stack | Deferred |
+| Text wrapping, windowing | Deferred |
+
+---
+
+## Risks and prerequisites
+
+1. **Arena realloc invalidates pointers.** `ArenaPush` reallocates and moves the arena when full, invalidating all existing pointers. Preallocate enough memory (about 4 MB for permanent and frame arenas) or implement a chunked arena before relying on large pointer-based trees. Add a debug check when growth occurs.
+2. **`string_from_cstr` does not NUL-terminate.** Use a UI helper that copies into the frame arena with a trailing NUL, or always use `string_to_cstr`.
+3. **`TextFormat` uses a static ring buffer.** Never store its pointer in a box. Copy immediately.
+4. **Duplicate IDs collide.** Assert or warn in debug. Loops must use unique IDs.
+5. **Hot reload and struct layout.** UI state lives in `app.so`, so code edits hot reload, but changing `UI` or `AppState` layouts while running can corrupt state. Restart after structural changes.
+6. **One-frame input lag.** Accepted tradeoff. The first frame a box appears, it cannot be clicked.
+7. **`MeasureTextEx` and `DrawTextPro` must use the same font size and spacing.** Otherwise measurement and rendering disagree.
+8. **Scissor rectangles are integer-valued.** Intersect and clamp to the screen before calling raylib.
+
+---
+
+## M1 definition of done
+
+M1 is done when:
+
+- the app starts with the demo screen and no crashes
+- the demo contains a top bar, sidebar, content area, nested boxes, labels, and at least one button-shaped box
+- resizing the window produces correct reflow
+- F1 shows box outlines and computed rectangles
+- all text is measured and drawn with the same font settings
+- boxes can use pixels, text size, percent, grow, and fit
+- clipping works for at least one nested region
+- the frame arena survives a full frame without growth
+
+---
+
+## Next session checklist
+
+1. Read this file.
+2. Read `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/base_arena.*`, `src/base/base_string.*`, and `build.sh`.
+3. Confirm the operating rules: **no code from the assistant**.
+4. Start M1 by explaining the first types and data flow in prose, then wait for the user to implement.
+5. Review the user's code when asked; do not rewrite it.
+6. Keep the demo screen generic until M4.

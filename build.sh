@@ -29,7 +29,7 @@ gcc $(realpath ./src/app/app.c) \
     -DBUILD_INTERNAL \
     -DENABLE_HACKY \
     -DHOT_RELOAD \
-    -I./lib/raylib/src \
+    -I./lib/raylib/src -I./src \
     -lGL -lm -lpthread -ldl -lrt -lX11 \
     -g -Wall -fPIC -shared \
     -o ./data/app.so.tmp
@@ -40,7 +40,7 @@ if [ "$build_platform" = true ]; then
 	-DBUILD_INTERNAL \
 	-DENABLE_HACKY \
 	-DHOT_RELOAD \
-	-I./lib/raylib/src \
+	-I./lib/raylib/src -I./src \
 	-L./lib/raylib/src -lraylib \
 	-Wl,-rpath,'$ORIGIN/../lib/raylib/src' \
 	-rdynamic -g -Wall -Werror \

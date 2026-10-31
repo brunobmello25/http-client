@@ -2,8 +2,8 @@
 #define APP_H
 
 #include <raylib.h>
-#include "../base/base_arena.h"
-#include "../base/base_string.h"
+#include "base/base_arena.h"
+#include "base/base_string.h"
 
 typedef struct {
 	Font quicksans_semibold;
