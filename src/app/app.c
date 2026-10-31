@@ -1,5 +1,6 @@
-#include <stdio.h>
 #include "app.h"
+#include "base/base_arena.h"
+#include "base/base_string.h"
 #include "raylib.h"
 
 #include "ui/ui.h"
@@ -15,31 +16,23 @@ extern APP_INIT(app_init) {
 	state->permanent_arena = permanent_arena;
 	state->frame_arena = frame_arena;
 
-	s = state;
+	state->ui = UI_Init(state->permanent_arena);
 
+	s = state;
 	return state;
 }
 
 extern APP_LOOP(app_loop) {
 	BeginDrawing();
 	ClearBackground(PURPLE);
+	UI_BeginFrame(s->ui);
 
-	i32 width = 200;
-	i32 height = 200;
-	i32 x = GetScreenWidth() / 2 - width / 2;
-	i32 y = GetScreenHeight() / 2 - height / 2;
-	i32 padding = 4;
+	UI_BoxMake( .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder | UI_BoxFlag_DrawText,
+				.text = string_from_lit("Hello, UI!"),
+				.size  = {UI_Grow(1), UI_Pix(48)});
 
-	DrawRectangle(x, y, width, height, GetColor(0x111111ff));
-	DrawTextPro(GetFontDefault(),
-				"hello world",
-				(Vector2){.x = x + padding, .y = y + padding},
-				(Vector2){0, 0}, 0, 32, 0, WHITE);
+	UI_EndFrame();
 	EndDrawing();
-
-	if(IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) {
-		printf("backspace\n");
-	}
 
 	ArenaClear(s->frame_arena);
 }

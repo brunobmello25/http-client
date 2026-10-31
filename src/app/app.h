@@ -3,10 +3,12 @@
 
 #include <raylib.h>
 #include "base/base_arena.h"
+#include "ui/ui.h"
 
 typedef struct {
 	Arena* permanent_arena;
 	Arena* frame_arena;
+	UI* ui;
 } AppState;
 
 #define APP_INIT(name) \

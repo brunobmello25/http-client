@@ -1,24 +1,27 @@
 #ifndef UI_H
 #define UI_H
 
+#include "base/base_arena.h"
 #include "base/base_core.h"
 #include "base/base_string.h"
 
 typedef enum UI_Axis2 {
-	UI_AXIS2_X,
-	UI_AXIS2_Y,
+	UI_Axis2_X,
+	UI_Axis2_Y,
+	UI_Axis2_COUNT,
 } UI_Axis2;
 
 typedef enum UI_SizeKind {
-	UI_SIZEKIND_PIXELS,
-	UI_SIZEKIND_TEXT,
-	UI_SIZEKIND_PERCENT,
-	UI_SIZEKIND_GROW,
-	UI_SIZEKIND_FIT,
+	UI_SizeKind_Pixels,
+	UI_SizeKind_Text,
+	UI_SizeKind_Percent,
+	UI_SizeKind_Grow,
+	UI_SizeKind_Fit,
 } UI_SizeKind;
 
 typedef struct {
 	UI_SizeKind kind;
+	f32 magnitude;
 } UI_Size;
 
 typedef u32 UI_BoxFlags;
@@ -45,10 +48,40 @@ struct UI_Box {
 	UI_Box* last;
 	UI_Box* next;
 	UI_Box* prev;
+
+	char* text;
+
+	UI_Size size[UI_Axis2_COUNT];
 };
 
 typedef struct {
 	b32 clicked;
 } UI_Comm;
+
+typedef struct {
+	UI_Box* current_parent;
+	u64 run_index;
+
+	Arena* build_arenas[2];
+	Arena* arena;
+
+	f32 window_width;
+	f32 window_height;
+} UI;
+
+UI* UI_Init(Arena* arena);
+void UI_BeginFrame(UI* ui);
+void UI_EndFrame();
+
+typedef struct {
+	UI_BoxFlags flags;
+	UI_Size size[UI_Axis2_COUNT];
+	String text;
+} UI_BoxMakeParams;
+UI_Box* UI_BoxMake_(UI_BoxMakeParams params);
+#define UI_BoxMake(...) UI_BoxMake_((UI_BoxMakeParams){__VA_ARGS__})
+
+#define UI_Grow(mag) ((UI_Size){.kind = UI_SizeKind_Grow,   .magnitude = mag})
+#define UI_Pix(px)   ((UI_Size){.kind = UI_SizeKind_Pixels, .magnitude = px})
 
 #endif

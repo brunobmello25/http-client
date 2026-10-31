@@ -1,9 +1,26 @@
 # UI System Plan — HTTP Client
 
-**Status:** direction approved; M1 not started  
+**Status:** direction approved; M1 in progress (UI skeleton + first top-bar box; no layout or render yet)  
 **Project:** `/home/brubs/dev/personal/http-client`  
-**Reference articles:** `/home/brubs/dev/personal/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
+**Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
 **Last updated:** 2026-10-31
+
+## Current progress (2026-10-31)
+
+- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, partial `UI_Box` (links, `char *text`, `size[2]`), `UI` context, and the `UI_BoxMake` params/macro. `UI_Grow` and `UI_Pix` exist.
+- `src/ui/ui.c`: `UI_Init` allocates the `UI` and two 8 MB build arenas; `UI_BeginFrame` stores the window size, selects an arena, and creates a window-sized root; `UI_EndFrame` clears the arena and advances `run_index`; `UI_BoxMake_` copies flags, sizes, and text (via `string_to_cstr`).
+- `src/app/app.c`: `AppState.ui` is wired in `app_init`; the loop calls `UI_BeginFrame`, makes one top-bar box (`DrawBackground | DrawBorder | DrawText`, width `UI_Grow(1)`, height `UI_Pix(48)`, text `"Hello, UI!"`), then `UI_EndFrame`.
+- `src/base/base_arena.c`: `ArenaPush` now zeroes the pushed memory.
+- `src/base/base_string.*`: added `string_to_cstr` (arena copy, NUL-terminated).
+- `build.sh` still compiles only `src/app/app.c`, which includes `src/ui/ui.c`.
+
+Not done yet in this slice:
+
+- `UI_BoxMake_` does not append the box to `current_parent`.
+- The root has no rect/clip, no `child_axis` (defaults to X), and still carries draw flags.
+- No measure, arrange, or render pass.
+
+Next: append boxes to `current_parent`, give the root its rect/clip and Y child axis, then implement measure → arrange → render in `UI_EndFrame`.
 
 ---
 
@@ -16,11 +33,25 @@ Read these before doing anything in this project.
 3. **Never produce patches or diffs.** No patch files, no applied changes, no “here is the implementation.”
 4. **Guide only.** Answer questions, explain concepts, review code the user pasted, propose designs, give checklists, and point at files/lines.
 5. **If the user asks for code**, remind them of this rule and offer prose guidance, API/type descriptions, or review instead. Wait for an explicit rule change.
-6. **Start every session by reading this file**, plus the current source files, before giving advice.
+6. **Start every session by reading this file**, plus the current source files, before giving advice. Re-read the files on disk immediately before any review or claim about what is missing; never rely on what you saw earlier in the session.
 7. **Do not commit, push, open PRs, or modify GitHub resources** unless explicitly asked. Global confirmation rules still apply.
 8. The project is intentionally hand-written. Preserve that constraint.
 
 The user has explicitly said: “you will *never* write any code, only guide me when/if I ask.”
+
+---
+
+## Review discipline (non-negotiable)
+
+These rules exist because earlier sessions repeatedly did the wrong thing. Follow them literally.
+
+1. **Trust the disk, not memory.** Re-read `build.sh`, `compile_flags.txt`, `src/ui/*`, and `src/app/*` immediately before claiming something is missing, stale, or wrong. Never act on a picture from earlier in the session.
+2. **Review only what is written, against the current milestone step.** Do not list fields, types, flags, constructors, includes, functions, or files the user has not written yet. If an omission does not break the current step (compile, link, or the behavior being built), say nothing about it.
+3. **Never turn plan items into “gaps” to resolve.** Items such as `-I./src`, `LoadFontEx`, arena bumps, raylib types, and custom rendering are implementation steps for when the user reaches them. Do not ask the user to do, decide, or confirm them early.
+4. **Do not re-open locked decisions.** The Decisions, Data model, and Lifecycle sections are authoritative. Do not ask the user to re-decide anything written there. If a decision is genuinely absent and blocks the current step, ask once, then stop.
+5. **Accept “done.”** When the user says a piece is done, it is done for the current step. Do not relitigate it or restate a dismissed point later.
+6. **Review means review.** When asked to review, comment on the code that exists. Do not append a wishlist, a “before you move on” list, or a summary of what is still missing.
+7. **Answer “why” directly.** If the user challenges a claim, answer that claim; do not restate the original assertion with more detail.
 
 ---
 
@@ -480,8 +511,9 @@ M1 is done when:
 ## Next session checklist
 
 1. Read this file.
-2. Read `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/base_arena.*`, `src/base/base_string.*`, and `build.sh`.
-3. Confirm the operating rules: **no code from the assistant**.
-4. Start M1 by explaining the first types and data flow in prose, then wait for the user to implement.
-5. Review the user's code when asked; do not rewrite it.
-6. Keep the demo screen generic until M4.
+2. Read `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/base_arena.*`, `src/base/base_string.*`, `src/ui/*`, `build.sh`, and `compile_flags.txt`.
+3. Confirm the operating rules: **no code from the assistant**, and the **Review discipline** section.
+4. Continue M1 by explaining only the current step in prose, then wait for the user to implement. Do not plan ahead into later steps.
+5. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
+6. Do not ask the user to re-confirm decisions already recorded in this file.
+7. Keep the demo screen generic until M4.

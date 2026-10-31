@@ -27,6 +27,7 @@ void* ArenaPush(Arena *arena, u64 size) {
 	}
 
 	void *result = arena->base + arena->offset;
+	MemoryZero(result, size);
 	arena->offset += size;
 
 	return result;

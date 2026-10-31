@@ -41,4 +41,6 @@ typedef size_t usize;
 #define Assert(expr)
 #endif
 
+#define ArrayCount(arr) (sizeof(arr) / sizeof(arr[0]))
+
 #endif
