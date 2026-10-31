@@ -1,3 +1,4 @@
 imgui.ini
 __pycache__
 data/app
+**/*.so

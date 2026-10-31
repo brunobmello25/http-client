@@ -2,6 +2,7 @@
 -Wall
 -DBUILD_INTERNAL
 -DENABLE_HACKY
+-DHOT_RELOAD
 -Wno-unused-function
 -Wno-undefined-internal
 -I./lib/raylib/src
