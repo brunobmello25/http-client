@@ -13,7 +13,6 @@
 typedef struct {
 	struct timespec last_modtime;
 	app_init_fn* app_init;
-	app_should_loop_fn* app_should_loop;
 	app_loop_fn* app_loop;
 	app_set_state_fn* app_set_state;
 	void* gamelib;
@@ -38,7 +37,6 @@ void load_app(AppLib* lib) {
 	if(lib->gamelib) {
 		dlclose(lib->gamelib);
 		lib->app_init = NULL;
-		lib->app_should_loop = NULL;
 		lib->app_loop = NULL;
 		lib->app_set_state = NULL;
 	}
@@ -49,11 +47,9 @@ void load_app(AppLib* lib) {
 	}
 	Assert(lib->gamelib);
 	lib->app_init = dlsym(lib->gamelib, "app_init");
-	lib->app_should_loop = dlsym(lib->gamelib, "app_should_loop");
 	lib->app_loop = dlsym(lib->gamelib, "app_loop");
 	lib->app_set_state = dlsym(lib->gamelib, "app_set_state");
 	Assert(lib->app_init);
-	Assert(lib->app_should_loop);
 	Assert(lib->app_loop);
 	Assert(lib->app_set_state);
 }
@@ -73,10 +69,9 @@ int main(void) {
 
 	AppLib applib = {0};
 	load_app(&applib);
-
 	AppState* appstate = applib.app_init(permanent_arena, frame_arena);
 
-	while (applib.app_should_loop()) {
+	while (!WindowShouldClose()) {
 		reload_app(&applib, appstate);
 		applib.app_loop();
 	}

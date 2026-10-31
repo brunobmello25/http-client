@@ -23,10 +23,6 @@ extern APP_INIT(app_init) {
 	return state;
 }
 
-extern APP_SHOULD_LOOP(app_should_loop) {
-	return !WindowShouldClose();
-}
-
 extern APP_LOOP(app_loop) {
 	BeginDrawing();
 	ClearBackground(PURPLE);

@@ -2,7 +2,6 @@
 #define APP_H
 
 #include <raylib.h>
-#include "../base/base_core.h"
 #include "../base/base_arena.h"
 #include "../base/base_string.h"
 
@@ -17,11 +16,6 @@ typedef struct {
 	AppState* name(Arena* permanent_arena, Arena* frame_arena)
 typedef APP_INIT(app_init_fn);
 extern APP_INIT(app_init);
-
-#define APP_SHOULD_LOOP(name) \
-	b32 name()
-typedef APP_SHOULD_LOOP(app_should_loop_fn);
-extern APP_SHOULD_LOOP(app_should_loop);
 
 #define APP_LOOP(name) \
 	void name()
