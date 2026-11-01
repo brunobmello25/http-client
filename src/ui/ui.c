@@ -7,6 +7,22 @@
 static UI* s_ui;
 
 static void measure_absolute_values(UI_Box* node) {
+	UI_Box* child = node->first;
+
+	i32 child_count = 0;
+	f32 max_child_axis_size = 0;
+
+	while(child) {
+		child_count += 1;
+		measure_absolute_values(child);
+
+		if(child->intrinsic[node->child_axis] > max_child_axis_size) {
+			max_child_axis_size = child->intrinsic[node->child_axis];
+		}
+
+		child = child->next;
+	}
+
 	for(UI_Axis2 axis = 0; axis < UI_Axis2_COUNT; axis++) {
 		switch(node->size[axis].kind) {
 		case UI_SizeKind_Pixels: {
@@ -16,10 +32,34 @@ static void measure_absolute_values(UI_Box* node) {
 			if(node->text) {
 				// TODO: support stack styles with multiple fonts and font sizes
 				Vector2 measure = MeasureTextEx(GetFontDefault(), node->text, 24, 0);
+
+				if(axis == UI_Axis2_X) {
+					node->intrinsic[axis] = measure.x;
+				} else if(axis == UI_Axis2_Y) {
+					node->intrinsic[axis] = measure.y;
+				}
 			}
 		} break;
-		}
-		if(node->size[axis].kind == UI_SizeKind_Pixels) {
+		case UI_SizeKind_Fit: {
+			UI_Box* child = node->first;
+
+			while(child) {
+				if(node->child_axis == axis) {
+					node->intrinsic[axis] += child->intrinsic[axis];
+				} else {
+					node->intrinsic[axis] = max_child_axis_size;
+				}
+
+				child = child->next;
+			}
+
+			// TODO: gap
+			node->intrinsic[axis] += 2 * node->padding;
+
+			if(node->child_axis == axis) {
+				node->intrinsic[axis] += (child_count - 1) * node->gap; // fencepost
+			}
+		} break;
 		}
 	}
 }
