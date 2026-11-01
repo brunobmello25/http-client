@@ -1,26 +1,28 @@
 # UI System Plan — HTTP Client
 
-**Status:** direction approved; M1 in progress (UI skeleton + first top-bar box; no layout or render yet)  
+**Status:** direction approved; M1 in progress (box fields + parent linking; layout and render not started)  
 **Project:** `/home/brubs/dev/personal/http-client`  
 **Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
 **Last updated:** 2026-10-31
 
 ## Current progress (2026-10-31)
 
-- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, partial `UI_Box` (links, `char *text`, `size[2]`), `UI` context, and the `UI_BoxMake` params/macro. `UI_Grow` and `UI_Pix` exist.
-- `src/ui/ui.c`: `UI_Init` allocates the `UI` and two 8 MB build arenas; `UI_BeginFrame` stores the window size, selects an arena, and creates a window-sized root; `UI_EndFrame` clears the arena and advances `run_index`; `UI_BoxMake_` copies flags, sizes, and text (via `string_to_cstr`).
+- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context, and the `UI_BoxMake` params/macro. `UI_Box` now has `flags`, `parent`/`first`/`next`, `char *text`, `size[2]`, `child_axis`, and the computed fields `computed_rect`, `clip_rect`, `intrinsic[2]`. `UI_Grow` and `UI_Pix` exist. `ui.h` includes `<raylib.h>` for `Rectangle`.
+- `src/ui/ui.c`: `UI_Init` allocates the `UI` and two 8 MB build arenas; `UI_BeginFrame` stores the window size, selects an arena, creates a window-sized root, sets its `computed_rect` to the window, and keeps its draw flags; `UI_EndFrame` clears the arena after the frame and advances `run_index`; `UI_BoxMake_` copies flags, sizes, and text (via `string_to_cstr`) and appends the box to `current_parent` by walking `first`/`next`, guarding the empty case.
 - `src/app/app.c`: `AppState.ui` is wired in `app_init`; the loop calls `UI_BeginFrame`, makes one top-bar box (`DrawBackground | DrawBorder | DrawText`, width `UI_Grow(1)`, height `UI_Pix(48)`, text `"Hello, UI!"`), then `UI_EndFrame`.
 - `src/base/base_arena.c`: `ArenaPush` now zeroes the pushed memory.
 - `src/base/base_string.*`: added `string_to_cstr` (arena copy, NUL-terminated).
 - `build.sh` still compiles only `src/app/app.c`, which includes `src/ui/ui.c`.
 
-Not done yet in this slice:
+User stopped here to implement later. Not done yet in this slice:
 
-- `UI_BoxMake_` does not append the box to `current_parent`.
-- The root has no rect/clip, no `child_axis` (defaults to X), and still carries draw flags.
-- No measure, arrange, or render pass.
+- Root `clip_rect` and `child_axis` (should be `UI_Axis2_Y`) are not set yet.
+- No `measure_absolute_values`, `measure_dependent_values`, or render pass.
+- `current_parent` is never pushed or popped, so every box is a root sibling.
 
-Next: append boxes to `current_parent`, give the root its rect/clip and Y child axis, then implement measure → arrange → render in `UI_EndFrame`.
+Next: set the root `clip_rect` and Y child axis, then implement `measure_absolute_values` → `measure_dependent_values` → render in `UI_EndFrame`.
+
+**Pass names (user decision):** the first layout pass is `measure_absolute_values` (bottom-up: Pixels, Text, Fit intrinsic sizes). The second pass is `measure_dependent_values` (top-down: resolve Percent/Grow against the parent's space and assign final positions/sizes; this is what earlier drafts called "arrange").
 
 ---
 
@@ -52,6 +54,20 @@ These rules exist because earlier sessions repeatedly did the wrong thing. Follo
 5. **Accept “done.”** When the user says a piece is done, it is done for the current step. Do not relitigate it or restate a dismissed point later.
 6. **Review means review.** When asked to review, comment on the code that exists. Do not append a wishlist, a “before you move on” list, or a summary of what is still missing.
 7. **Answer “why” directly.** If the user challenges a claim, answer that claim; do not restate the original assertion with more detail.
+
+---
+
+## Explanation discipline (assistant)
+
+The user has repeatedly asked for teaching, not task dumps. These rules record the complaints and are non-negotiable:
+
+1. **Assume this is the user's first UI implementation.** Explain the underlying model from first principles before any procedure. Define terms like intrinsic, computed rect, clip, and child axis in plain language.
+2. **Do not dump step lists.** A numbered plan with five steps is not an explanation. Explain the *why* and the dependency direction, use a concrete numeric example, then let the user pick the next step.
+3. **When the user says they do not understand, stop adding steps.** Re-explain the same concept with a smaller example; do not widen the scope or repeat the list with more words.
+4. **Do not contradict stated intent.** `ClearBackground(PURPLE)` is intentional debug scaffolding so undrawn areas stand out. The root is supposed to paint the full window and hide it. Never suggest removing the root's draw flags.
+5. **Separate choices from invariants.** `child_axis = Y` on the root is a choice that matches the demo (top bar, then a content row), not a rule. Say so.
+6. **Respect simplifications.** The user removed `last`/`prev` on purpose; do not call them missing or ask for them back. Append walks `first`/`next` and must handle the empty-parent case.
+7. **Use the user's names.** The layout passes are `measure_absolute_values` and `measure_dependent_values`; do not reintroduce "measure/arrange" as if they were different things.
 
 ---
 
@@ -100,7 +116,9 @@ These are later phases, not reasons to complicate the first version.
 ## Decisions
 
 - **Demo screen first.** M1 proves boxes, text, and layout with a generic screen before the HTTP-client shell.
-- **Two-pass layout.** Measure intrinsic sizes, then arrange positions and sizes. Use the previous frame's rectangles for input. Do not start with a single-pass layout and rewrite later.
+- **Two-pass layout.** First pass is `measure_absolute_values` (bottom-up: Pixels, Text, Fit intrinsic sizes). Second pass is `measure_dependent_values` (top-down: resolve Percent/Grow against the parent's space and assign final positions/sizes; formerly called "arrange"). Use the previous frame's rectangles for input. Do not start with a single-pass layout and rewrite later.
+- **Root stacks vertically.** `root->child_axis = UI_Axis2_Y`: first child is the top bar, second is a content row whose own `child_axis` is X (sidebar + main). This is a layout choice, not a constraint on other boxes.
+- **Debug clear color is intentional.** `ClearBackground(PURPLE)` exists so an undrawn area is obvious. The root keeps `DrawBackground | DrawBorder | DrawText` so a correct frame covers the window. Do not remove the root draw flags.
 - **One `UI_Box` type plus flags.** No `Button`/`Checkbox` structs, no `UI_WidgetKind` enum, no unions.
 - **Per-frame tree, persistent state.** The box tree lives in the frame arena. Cross-frame state is keyed by a stable string ID and lives in a persistent arena.
 - **Deferred rendering.** Builder code only constructs boxes and consumes interaction. Layout runs after the build; rendering runs after layout.
@@ -136,7 +154,7 @@ These are later phases, not reasons to complicate the first version.
 
 Per-frame node in a frame arena. Fields:
 
-- tree links: `first`, `last`, `next`, `prev`, `parent`
+- tree links: `parent`, `first`, `next` (no `last`/`prev` yet; append walks to the end and handles an empty parent; adding them back is optional later)
 - `key`: 64-bit hash of an explicit string ID; zero means transient
 - `flags`: bitmask of features
 - `child_axis`: X or Y
@@ -144,7 +162,7 @@ Per-frame node in a frame arena. Fields:
 - `align`: cross-axis alignment (start, center, end, stretch)
 - `padding`, `gap`
 - `text`: copied into the frame arena with a NUL terminator
-- computed fields: `rect`, `clip`, `intrinsic`
+- computed fields: `computed_rect`, `clip_rect`, `intrinsic[2]` (both rects are `Rectangle`)
 
 ### `UI_Size`
 
@@ -243,8 +261,8 @@ Follow Part 8's ordering:
 1. `UI_BeginFrame` — read input, reset per-frame tree, create root sized to the window.
 2. Builder code — create boxes, consume interaction, return commands/deltas.
 3. `UI_EndFrame`:
-   - measure intrinsic sizes, post-order
-   - arrange positions, sizes, and clip rectangles, pre-order
+   - `measure_absolute_values`: intrinsic sizes, post-order
+   - `measure_dependent_values`: Percent/Grow, positions, sizes, and clip rectangles, pre-order
    - render with raylib, painter's order
    - update and prune persistent cache
    - update focusable list for next frame
@@ -256,16 +274,16 @@ Interaction uses `last_rect` from the previous frame. This is the accepted one-f
 
 ## Layout
 
-### Measure pass (post-order)
+### `measure_absolute_values` (post-order)
 
-For each box and each axis:
+The name is the user's. This pass computes sizes that are knowable without the parent: Pixels, Text, and Fit. For each box and each axis:
 
 - Pixels → value
 - Text → measured text plus padding and border
 - Fit → if it has children: sum child intrinsic sizes along the child axis plus gaps and padding; cross axis uses the largest child plus padding and border
-- Percent/Grow → zero for now
+- Percent/Grow → zero for now, because they depend on the parent and are not absolute
 
-### Arrange pass (pre-order)
+### `measure_dependent_values` (pre-order)
 
 For each box with an outer rectangle:
 
@@ -283,7 +301,7 @@ For each box with an outer rectangle:
 
 ### Overflow
 
-No shrink-under-pressure solver in v1. If children do not fit, they overflow or are clipped. Add the article's strictness/overflow pass only when a real screen needs it. It slots into the arrange pass without changing builder code.
+No shrink-under-pressure solver in v1. If children do not fit, they overflow or are clipped. Add the article's strictness/overflow pass only when a real screen needs it. It slots into `measure_dependent_values` without changing builder code.
 
 ### Scroll
 
@@ -392,7 +410,7 @@ Follow Part 8 for important mutations:
 Implement:
 
 - `UI_Box`, flags, size kinds, parent stack, style stack
-- measure and arrange passes
+- `measure_absolute_values` and `measure_dependent_values` passes
 - raylib rendering with clipping
 - demo screen: top bar, left sidebar, main content, nested boxes and text
 - F1 toggles layout outlines and computed rectangles
@@ -469,7 +487,7 @@ Acceptance:
 
 | Article feature | V1 choice |
 |---|---|
-| Five-stage strictness/overflow solver | Two-pass layout plus clipping |
+| Five-stage strictness/overflow solver | `measure_absolute_values` + `measure_dependent_values` + clipping |
 | Custom instanced shader renderer | raylib primitives |
 | Per-property style stacks | One style struct stack |
 | `##`/`###` key syntax | Explicit unique IDs |
@@ -512,8 +530,8 @@ M1 is done when:
 
 1. Read this file.
 2. Read `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/base_arena.*`, `src/base/base_string.*`, `src/ui/*`, `build.sh`, and `compile_flags.txt`.
-3. Confirm the operating rules: **no code from the assistant**, and the **Review discipline** section.
-4. Continue M1 by explaining only the current step in prose, then wait for the user to implement. Do not plan ahead into later steps.
+3. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
+4. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: set root `clip_rect` and `child_axis = Y`, then implement `measure_absolute_values` → `measure_dependent_values` → render in `UI_EndFrame`.
 5. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
 6. Do not ask the user to re-confirm decisions already recorded in this file.
 7. Keep the demo screen generic until M4.

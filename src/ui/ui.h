@@ -1,6 +1,9 @@
 #ifndef UI_H
 #define UI_H
 
+// TODO: decide if i want to abstract raylib out of this ui layer and have our own data structures
+#include <raylib.h>
+
 #include "base/base_arena.h"
 #include "base/base_core.h"
 #include "base/base_string.h"
@@ -45,13 +48,16 @@ struct UI_Box {
 
 	UI_Box* parent;
 	UI_Box* first;
-	UI_Box* last;
 	UI_Box* next;
-	UI_Box* prev;
 
 	char* text;
 
 	UI_Size size[UI_Axis2_COUNT];
+	UI_Axis2 child_axis;
+
+	Rectangle computed_rect;
+	Rectangle clip_rect;
+	f32 intrinsic[UI_Axis2_COUNT];
 };
 
 typedef struct {

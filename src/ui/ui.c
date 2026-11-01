@@ -6,6 +6,24 @@
 
 static UI* s_ui;
 
+static void measure_absolute_values(UI_Box* node) {
+	for(UI_Axis2 axis = 0; axis < UI_Axis2_COUNT; axis++) {
+		switch(node->size[axis].kind) {
+		case UI_SizeKind_Pixels: {
+			node->intrinsic[axis] = node->size[axis].magnitude;
+		} break;
+		case UI_SizeKind_Text: {
+			if(node->text) {
+				// TODO: support stack styles with multiple fonts and font sizes
+				Vector2 measure = MeasureTextEx(GetFontDefault(), node->text, 24, 0);
+			}
+		} break;
+		}
+		if(node->size[axis].kind == UI_SizeKind_Pixels) {
+		}
+	}
+}
+
 UI* UI_Init(Arena* arena) {
 	UI* ui = PushStruct(arena, UI);
 
@@ -31,6 +49,10 @@ void UI_BeginFrame(UI* ui) {
 
 	root->flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawText | UI_BoxFlag_DrawBorder;
 
+	root->computed_rect = (Rectangle){.x = 0, .y = 0, .width = s_ui->window_width, .height = s_ui->window_height};
+	root->clip_rect = root->computed_rect;
+	root->child_axis = UI_Axis2_Y;
+
 	s_ui->current_parent = root;
 }
 
@@ -46,6 +68,18 @@ UI_Box* UI_BoxMake_(UI_BoxMakeParams params) {
 	box->size[UI_Axis2_X] = params.size[UI_Axis2_X];
 	box->size[UI_Axis2_Y] = params.size[UI_Axis2_Y];
 	box->text = string_to_cstr(s_ui->arena, params.text);
+
+	box->parent = s_ui->current_parent;
+
+	UI_Box* child = box->parent->first;
+	if(child) {
+		while(child->next) {
+			child = child->next;
+		}
+		child->next = box;
+	} else {
+		box->parent->first = box;
+	}
 
 	return box;
 }
