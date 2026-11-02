@@ -6,25 +6,43 @@
 
 static UI* s_ui;
 
+static Rectangle rect_intersect(Rectangle a, Rectangle b) {
+	f32 x1 = Max(a.x, b.x);
+	f32 y1 = Max(a.y, b.y);
+	f32 x2 = Min(a.x + a.width, b.x + b.width);
+	f32 y2 = Min(a.y + a.height, b.y + b.height);
+
+	if(x2 < x1 || y2 < y1) {
+		return (Rectangle){0};
+	}
+
+	return (Rectangle){.x = x1, .y = y1, .width = x2 - x1, .height = y2 - y1};
+}
+
 static void measure_absolute_values(UI_Box* node) {
-	UI_Box* child = node->first;
+	UI_Axis2 primary_axis = node->child_axis;
 
 	i32 child_count = 0;
-	f32 max_child_axis_size = 0;
+	f32 max_child_size[UI_Axis2_COUNT] = {0};
+	f32 total_child_size[UI_Axis2_COUNT] = {0};
 
+	UI_Box* child = node->first;
 	while(child) {
 		child_count += 1;
 		measure_absolute_values(child);
 
-		if(child->intrinsic[node->child_axis] > max_child_axis_size) {
-			max_child_axis_size = child->intrinsic[node->child_axis];
-		}
+		max_child_size[UI_Axis2_X] = Max(max_child_size[UI_Axis2_X], child->intrinsic[UI_Axis2_X]);
+		max_child_size[UI_Axis2_Y] = Max(max_child_size[UI_Axis2_Y], child->intrinsic[UI_Axis2_Y]);
+
+		total_child_size[UI_Axis2_X] += child->intrinsic[UI_Axis2_X];
+		total_child_size[UI_Axis2_Y] += child->intrinsic[UI_Axis2_Y];
 
 		child = child->next;
 	}
 
 	for(UI_Axis2 axis = 0; axis < UI_Axis2_COUNT; axis++) {
 		switch(node->size[axis].kind) {
+		default: break;
 		case UI_SizeKind_Pixels: {
 			node->intrinsic[axis] = node->size[axis].magnitude;
 		} break;
@@ -33,6 +51,7 @@ static void measure_absolute_values(UI_Box* node) {
 				// TODO: support stack styles with multiple fonts and font sizes
 				Vector2 measure = MeasureTextEx(GetFontDefault(), node->text, 24, 0);
 
+				Assert(UI_Axis2_COUNT == 2);
 				if(axis == UI_Axis2_X) {
 					node->intrinsic[axis] = measure.x;
 				} else if(axis == UI_Axis2_Y) {
@@ -41,26 +60,127 @@ static void measure_absolute_values(UI_Box* node) {
 			}
 		} break;
 		case UI_SizeKind_Fit: {
-			UI_Box* child = node->first;
-
-			while(child) {
-				if(node->child_axis == axis) {
-					node->intrinsic[axis] += child->intrinsic[axis];
-				} else {
-					node->intrinsic[axis] = max_child_axis_size;
-				}
-
-				child = child->next;
+			if(axis == primary_axis) {
+				node->intrinsic[axis] = total_child_size[axis];
+			} else {
+				node->intrinsic[axis] = max_child_size[axis];
 			}
 
-			// TODO: gap
+			// NOTE: padding for start and end
 			node->intrinsic[axis] += 2 * node->padding;
 
-			if(node->child_axis == axis) {
+			// NOTE: gap only on the child main axis
+			if(axis == primary_axis && child_count > 0) {
+				Assert(child_count > 0);
 				node->intrinsic[axis] += (child_count - 1) * node->gap; // fencepost
 			}
 		} break;
 		}
+	}
+}
+
+void measure_dependent_values(UI_Box* node) {
+	Assert(UI_Axis2_COUNT == 2);
+	f32 inner_pos[UI_Axis2_COUNT] = {0};
+	f32 inner_size[UI_Axis2_COUNT] = {0};
+
+	inner_pos[UI_Axis2_X] = node->computed_rect.x + node->padding;
+	inner_pos[UI_Axis2_Y] = node->computed_rect.y + node->padding;
+	inner_size[UI_Axis2_X] = node->computed_rect.width - 2 * node->padding;
+	inner_size[UI_Axis2_Y] = node->computed_rect.height - 2 * node->padding;
+
+	UI_Axis2 main_axis = node->child_axis;
+	UI_Axis2 cross_axis = (main_axis == UI_Axis2_X) ? UI_Axis2_Y : UI_Axis2_X;
+
+	i32 child_count = 0;
+	f32 fixed_main = 0;
+	f32 percent_main = 0;
+	f32 total_weight_main = 0;
+	f32 total_weight_cross = 0;
+
+	for(UI_Box* child = node->first; child; child = child->next) {
+		child_count += 1;
+
+		switch(child->size[main_axis].kind) {
+			case UI_SizeKind_Pixels:
+			case UI_SizeKind_Text:
+			case UI_SizeKind_Fit: {
+				fixed_main += child->intrinsic[main_axis];
+			} break;
+			case UI_SizeKind_Percent: {
+				percent_main += child->size[main_axis].magnitude * inner_size[main_axis];
+			} break;
+			case UI_SizeKind_Grow: {
+				total_weight_main += child->size[main_axis].magnitude;
+			} break;
+		}
+
+		if(child->size[cross_axis].kind == UI_SizeKind_Grow) {
+			total_weight_cross += child->size[cross_axis].magnitude;
+		}
+	}
+
+	f32 gap_total = (child_count > 0) ? ((child_count - 1) * node->gap) : 0;
+	f32 leftover_main = inner_size[main_axis] - fixed_main - percent_main - gap_total;
+	leftover_main = Max(leftover_main, 0);
+
+	f32 cursor_start = inner_pos[main_axis];
+
+	for(UI_Box* child = node->first; child; child = child->next) {
+		f32 child_size_main = 0;
+		f32 child_size_cross = 0;
+		switch(child->size[main_axis].kind) {
+			case UI_SizeKind_Fit:
+			case UI_SizeKind_Text:
+			case UI_SizeKind_Pixels: {
+				child_size_main = child->intrinsic[main_axis];
+			} break;
+			case UI_SizeKind_Percent: {
+				child_size_main = child->size[main_axis].magnitude * inner_size[main_axis];
+			} break;
+			case UI_SizeKind_Grow: {
+				child_size_main = (total_weight_main > 0) ? ((child->size[main_axis].magnitude / total_weight_main) * leftover_main) : 0;
+			} break;
+		}
+
+		switch(child->size[cross_axis].kind) {
+			case UI_SizeKind_Fit:
+			case UI_SizeKind_Text:
+			case UI_SizeKind_Pixels: {
+				child_size_cross = child->intrinsic[cross_axis];
+			} break;
+			case UI_SizeKind_Percent: {
+				child_size_cross = child->size[cross_axis].magnitude * inner_size[cross_axis];
+			} break;
+			case UI_SizeKind_Grow: {
+				child_size_cross = (total_weight_cross > 0) ? ((child->size[cross_axis].magnitude / total_weight_cross) * inner_size[cross_axis]) : 0;
+			} break;
+		}
+
+		if(main_axis == UI_Axis2_X) {
+			child->computed_rect.x = cursor_start;
+			child->computed_rect.y = inner_pos[cross_axis];
+			child->computed_rect.width = child_size_main;
+			child->computed_rect.height = child_size_cross;
+		} else {
+			child->computed_rect.x = inner_pos[cross_axis];
+			child->computed_rect.y = cursor_start;
+			child->computed_rect.width = child_size_cross;
+			child->computed_rect.height = child_size_main;
+		}
+		cursor_start += child_size_main + node->gap;
+
+		if(child->flags & UI_BoxFlag_Clip) {
+			// TODO: maybe we should intersect parent's clip to 
+			// the child's computed rect - padding, instead of
+			// just child computed rect. Currently, stuff that overflows can
+			// draw in the padding area of the parent. maybe i want this, maybe i dont.
+			child->clip_rect = rect_intersect(node->clip_rect, child->computed_rect);
+		} else {
+			child->clip_rect = node->clip_rect;
+		}
+
+		measure_dependent_values(child);
 	}
 }
 
@@ -94,9 +214,13 @@ void UI_BeginFrame(UI* ui) {
 	root->child_axis = UI_Axis2_Y;
 
 	s_ui->current_parent = root;
+	s_ui->root = root;
 }
 
 void UI_EndFrame() {
+	measure_absolute_values(s_ui->root);
+	measure_dependent_values(s_ui->root);
+
 	ArenaClear(s_ui->arena);
 	s_ui->run_index += 1;
 }

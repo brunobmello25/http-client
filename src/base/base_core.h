@@ -43,4 +43,8 @@ typedef size_t usize;
 
 #define ArrayCount(arr) (sizeof(arr) / sizeof(arr[0]))
 
+#define Max(a, b) ((a > b) ? a : b)
+#define Min(a, b) ((a < b) ? a : b)
+#define Clamp(a, min, max) (Min(Max(a, min), max))
+
 #endif

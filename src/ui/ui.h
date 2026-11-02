@@ -68,6 +68,7 @@ typedef struct {
 
 typedef struct {
 	UI_Box* current_parent;
+	UI_Box* root;
 	u64 run_index;
 
 	Arena* build_arenas[2];
