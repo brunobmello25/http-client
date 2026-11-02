@@ -6,6 +6,13 @@
 
 static UI* s_ui;
 
+#ifdef ENABLE_HACKY
+static Color bg_color = { 30, 30, 30, 255 };
+static Color border_color = { 255, 0, 0, 255 };
+static Color text_color = { 255, 255, 255, 255 };
+static f32 border_thickness = 1;
+#endif
+
 static Rectangle rect_intersect(Rectangle a, Rectangle b) {
 	f32 x1 = Max(a.x, b.x);
 	f32 y1 = Max(a.y, b.y);
@@ -207,7 +214,7 @@ void UI_BeginFrame(UI* ui) {
 	root->size[UI_Axis2_X] = UI_Pix(s_ui->window_width);
 	root->size[UI_Axis2_Y] = UI_Pix(s_ui->window_height);
 
-	root->flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawText | UI_BoxFlag_DrawBorder;
+	root->flags = UI_BoxFlag_DrawBackground;
 
 	root->computed_rect = (Rectangle){.x = 0, .y = 0, .width = s_ui->window_width, .height = s_ui->window_height};
 	root->clip_rect = root->computed_rect;
@@ -217,9 +224,32 @@ void UI_BeginFrame(UI* ui) {
 	s_ui->root = root;
 }
 
+static void render_box(UI_Box* node) {
+	if(node->flags & UI_BoxFlag_DrawBackground) {
+		DrawRectangleRec(node->computed_rect, bg_color);
+	}
+	if(node->flags & UI_BoxFlag_DrawBorder) {
+		DrawRectangleLinesEx(node->computed_rect, border_thickness, border_color);
+	}
+	for(UI_Box* child = node->first; child; child = child->next) {
+		render_box(child);
+	}
+	if(node->flags & UI_BoxFlag_DrawText && node->text) {
+		// TODO: should i consider padding in this position?
+		Vector2 pos = {node->computed_rect.x, node->computed_rect.y};
+		DrawTextEx(GetFontDefault(), node->text, pos, 24, 0, text_color);
+	}
+}
+
 void UI_EndFrame() {
-	measure_absolute_values(s_ui->root);
-	measure_dependent_values(s_ui->root);
+	UI_Box* root = s_ui->root;
+
+	measure_absolute_values(root);
+	measure_dependent_values(root);
+
+	BeginScissorMode(root->clip_rect.x, root->clip_rect.y, root->clip_rect.width, root->clip_rect.height);
+	render_box(root);
+	EndScissorMode();
 
 	ArenaClear(s_ui->arena);
 	s_ui->run_index += 1;

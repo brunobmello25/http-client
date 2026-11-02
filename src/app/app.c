@@ -27,7 +27,7 @@ extern APP_LOOP(app_loop) {
 	UI_BeginFrame(s->ui);
 
 	UI_BoxMake( .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder | UI_BoxFlag_DrawText,
-				.text = string_from_lit("Hello, UI!"),
+				.text = string_from_lit("Hello, World!"),
 				.size  = {UI_Grow(1), UI_Pix(48)});
 
 	UI_EndFrame();
