@@ -3,6 +3,7 @@
 #include "base/base_core.h"
 #include "base/base_string.h"
 #include <raylib.h>
+#include <math.h>
 
 static UI* s_ui;
 
@@ -86,7 +87,7 @@ static void measure_absolute_values(UI_Box* node) {
 	}
 }
 
-void measure_dependent_values(UI_Box* node) {
+static void measure_dependent_values(UI_Box* node) {
 	Assert(UI_Axis2_COUNT == 2);
 	f32 inner_pos[UI_Axis2_COUNT] = {0};
 	f32 inner_size[UI_Axis2_COUNT] = {0};
@@ -224,7 +225,20 @@ void UI_BeginFrame(UI* ui) {
 	s_ui->root = root;
 }
 
+static void scissor_box_begin(UI_Box* box) {
+	BeginScissorMode((i32)roundf(box->clip_rect.x),
+					 (i32)roundf(box->clip_rect.y),
+					 (i32)roundf(box->clip_rect.width),
+					 (i32)roundf(box->clip_rect.height));
+}
+
+static void scissor_box_end() {
+	EndScissorMode();
+}
+
 static void render_box(UI_Box* node) {
+	scissor_box_begin(node);
+
 	if(node->flags & UI_BoxFlag_DrawBackground) {
 		DrawRectangleRec(node->computed_rect, bg_color);
 	}
@@ -233,12 +247,15 @@ static void render_box(UI_Box* node) {
 	}
 	for(UI_Box* child = node->first; child; child = child->next) {
 		render_box(child);
+		scissor_box_begin(node);
 	}
 	if(node->flags & UI_BoxFlag_DrawText && node->text) {
 		// TODO: should i consider padding in this position?
 		Vector2 pos = {node->computed_rect.x, node->computed_rect.y};
 		DrawTextEx(GetFontDefault(), node->text, pos, 24, 0, text_color);
 	}
+
+	scissor_box_end();
 }
 
 void UI_EndFrame() {
@@ -247,9 +264,7 @@ void UI_EndFrame() {
 	measure_absolute_values(root);
 	measure_dependent_values(root);
 
-	BeginScissorMode(root->clip_rect.x, root->clip_rect.y, root->clip_rect.width, root->clip_rect.height);
 	render_box(root);
-	EndScissorMode();
 
 	ArenaClear(s_ui->arena);
 	s_ui->run_index += 1;

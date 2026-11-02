@@ -1,29 +1,36 @@
 # UI System Plan — HTTP Client
 
-**Status:** direction approved; M1 in progress (`measure_absolute_values` post-order traversal in place; cross-axis max and empty-Fit gap open; dependent pass and render not started)  
+**Status:** direction approved; M1 layout + render in place (both passes and `render_box` wired; top bar draws; demo screen scaffolding next)  
 **Project:** `/home/brubs/dev/personal/http-client`  
 **Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
-**Last updated:** 2026-11-01
+**Last updated:** 2026-11-02
 
-## Current progress (2026-11-01)
+## Current progress (2026-11-02)
 
-- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context, `UI_Comm`, and the `UI_BoxMake` params/macro. `UI_Box` has `flags`, `parent`/`first`/`next`, `char *text`, `size[2]`, `child_axis`, `padding`, `gap`, and the computed fields `computed_rect`, `clip_rect`, `intrinsic[2]`. `UI_Grow` and `UI_Pix` exist. `ui.h` includes `<raylib.h>` for `Rectangle`.
-- `src/ui/ui.c`: `UI_Init` allocates the `UI` and two 8 MB build arenas; `UI_BeginFrame` stores the window size, selects an arena, creates a window-sized root, sets its `computed_rect`, `clip_rect`, and `child_axis = UI_Axis2_Y`, keeps its draw flags, and marks it `current_parent`; `UI_EndFrame` clears the arena after the frame and advances `run_index`; `UI_BoxMake_` copies flags, sizes, and text (via `string_to_cstr`) and appends the box to `current_parent` by walking `first`/`next`, guarding the empty case.
-- `src/ui/ui.c`: `measure_absolute_values` now recurses once over `first`/`next` at the top of the function, so the walk is post-order and linear. It fills `intrinsic` for Pixels, Text, and Fit; Percent and Grow stay 0 by design.
-- `src/app/app.c`: `AppState.ui` is wired in `app_init`; the loop calls `UI_BeginFrame`, makes one top-bar box (`DrawBackground | DrawBorder | DrawText`, width `UI_Grow(1)`, height `UI_Pix(48)`, text `"Hello, UI!"`), then `UI_EndFrame`. No layout or render call yet.
+- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (with `root`), `UI_Comm`, and the `UI_BoxMake` params/macro. `UI_Box` has `flags`, `parent`/`first`/`next`, `char *text`, `size[2]`, `child_axis`, `padding`, `gap`, and the computed fields `computed_rect`, `clip_rect`, `intrinsic[2]`. `UI_Grow` and `UI_Pix` exist. `ui.h` includes `<raylib.h>` for `Rectangle`.
+- `src/ui/ui.c`: `UI_Init` allocates the `UI` and two 8 MB build arenas; `UI_BeginFrame` stores the window size, selects an arena, creates a window-sized root, sets its `computed_rect`, `clip_rect`, and `child_axis = UI_Axis2_Y`, keeps its draw flags, and marks it `current_parent`/`root`; `UI_BoxMake_` copies flags, sizes, and text (via `string_to_cstr`) and appends the box to `current_parent` by walking `first`/`next`, guarding the empty case.
+- `src/ui/ui.c`: `measure_absolute_values` is post-order and fills `intrinsic` for Pixels, Text, and Fit; Percent and Grow stay 0 by design. The cross axis now uses a per-axis `max_child_size`, and the gap fencepost is guarded by `child_count > 0`.
+- `src/ui/ui.c`: `measure_dependent_values` is pre-order: it derives the padding-shrunk inner rect, accumulates fixed sizes, Percent pixels, Grow weights, and gaps, computes `leftover_main`, resolves main and cross sizes (Grow shares `leftover_main` on the main axis and `inner_cross` on the cross axis), writes each child's `computed_rect`, advances the cursor by `size + gap`, propagates `clip_rect` (`rect_intersect` for `Clip` boxes, inherit otherwise), and recurses. Weight divisions are guarded against zero.
+- `src/ui/ui.c`: `UI_EndFrame` runs `measure_absolute_values(root)` → `measure_dependent_values(root)` → `render_box(root)`, then clears the build arena and advances `run_index`.
+- `src/ui/ui.c`: `render_box` is pre-order and draws background (`DrawRectangleRec`), border (`DrawRectangleLinesEx`), children, then text (`DrawTextEx` with the default font, size 24, spacing 0 — matching the measurement). Scissor is symmetric per node: `BeginScissorMode` at entry, re-applied after each child, `EndScissorMode` at exit; `UI_EndFrame` makes no scissor calls. Rect floats are rounded with `roundf`.
+- `src/ui/ui.c`: hardcoded debug colors and border thickness live under `#ifdef ENABLE_HACKY`; `render_box` uses them unguarded on purpose, so removing the flag fails the build until the hacky code is deleted.
+- `src/app/app.c`: `AppState.ui` is wired in `app_init`; the loop builds one top-bar box (`DrawBackground | DrawBorder | DrawText`, `UI_Grow(1)` × `UI_Pix(48)`, text `"Hello, World!"`). The root paints the window, so `ClearBackground(PURPLE)` is covered on a full frame.
+- `src/base/base_core.h`: `Max`, `Min`, `Clamp`.
 - `src/base/base_arena.c`: `ArenaPush` zeroes the pushed memory.
 - `src/base/base_string.*`: `string_to_cstr` (arena copy, NUL-terminated).
 - `build.sh` compiles only `src/app/app.c`, which includes `src/ui/ui.c`; `compile_flags.txt` already has `-I./src`.
 
-Known issues in this slice:
+Remaining issues in this slice:
 
-- Fit on the cross axis uses `max_child_axis_size`, which is the maximum along `node->child_axis` (the main axis). The cross axis therefore gets the main-axis maximum instead of its own.
-- The empty-Fit fencepost still applies `(child_count - 1) * gap`, so a Fit box with no children measures `2 * padding - gap`.
-- `Text` intrinsic does not add padding. This does not bite yet because `padding` is always 0 through `UI_BoxMake`.
+- `Text` intrinsic does not add padding. It does not bite yet because `padding` is always 0 through `UI_BoxMake`.
 - `UI_BoxMakeParams` exposes only `flags`, `size`, and `text`, so every non-root box keeps `padding = 0`, `gap = 0`, and `child_axis = X`. Padding, gap, and the child axis are only exercised once the params (or the style stack) carry them.
-- `measure_absolute_values` exists but is not called from `UI_EndFrame`, so it is currently dead code.
+- There is no `align` field yet, so the cross-axis position is always the inner start.
+- Cross-axis `Grow` is a weight share of `inner_cross` (a single Grow child fills it). Percent/Grow children inside a Fit parent measure as 0 in the absolute pass, per the documented constraint.
+- `Clip` intersects against the full `computed_rect`, not the inner padding rect (see the code TODO).
+- Scissor rects are rounded but not clamped to the window (risk item 8).
+- No F1 outlines, interaction, or persistent cache yet.
 
-Next: guard the empty-Fit gap and fix the cross-axis Fit maximum, then call `measure_absolute_values(root)` from `UI_EndFrame`, then implement `measure_dependent_values` → render.
+Next: build the M1 demo screen — top bar, content row with sidebar + main, nested boxes and text — thread `padding`/`gap`/`child_axis` through the params (or a style stack) so those features are actually exercised, then add F1 layout outlines and verify clipping on a nested region. That completes M1.
 
 **Pass names (user decision):** the first layout pass is `measure_absolute_values` (bottom-up: Pixels, Text, Fit intrinsic sizes). The second pass is `measure_dependent_values` (top-down: resolve Percent/Grow against the parent's space and assign final positions/sizes; this is what earlier drafts called "arrange").
 
@@ -534,7 +541,7 @@ M1 is done when:
 1. Read this file.
 2. Read `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/base_arena.*`, `src/base/base_string.*`, `src/ui/*`, `build.sh`, and `compile_flags.txt`.
 3. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
-4. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: fix the cross-axis Fit maximum and the empty-Fit gap in `measure_absolute_values`, then call `measure_absolute_values(root)` from `UI_EndFrame`, then implement `measure_dependent_values` → render.
+4. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: both layout passes and `render_box` are wired and the top bar renders; next is the M1 demo screen (top bar, sidebar/content row, nested boxes), exercising padding/gap/fit/percent, then F1 outlines.
 5. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
 6. Do not ask the user to re-confirm decisions already recorded in this file.
 7. Keep the demo screen generic until M4.
