@@ -66,6 +66,9 @@ static void measure_absolute_values(UI_Box* node) {
 					node->intrinsic[axis] = measure.y;
 				}
 			}
+
+			// NOTE: padding for start and end
+			node->intrinsic[axis] += 2 * node->padding;
 		} break;
 		case UI_SizeKind_Fit: {
 			if(axis == primary_axis) {
@@ -80,7 +83,7 @@ static void measure_absolute_values(UI_Box* node) {
 			// NOTE: gap only on the child main axis
 			if(axis == primary_axis && child_count > 0) {
 				Assert(child_count > 0);
-				node->intrinsic[axis] += (child_count - 1) * node->gap; // fencepost
+				node->intrinsic[axis] += (child_count - 1) * node->child_gap; // fencepost
 			}
 		} break;
 		}
@@ -128,8 +131,8 @@ static void measure_dependent_values(UI_Box* node) {
 		}
 	}
 
-	f32 gap_total = (child_count > 0) ? ((child_count - 1) * node->gap) : 0;
-	f32 leftover_main = inner_size[main_axis] - fixed_main - percent_main - gap_total;
+	f32 child_gap_total = (child_count > 0) ? ((child_count - 1) * node->child_gap) : 0;
+	f32 leftover_main = inner_size[main_axis] - fixed_main - percent_main - child_gap_total;
 	leftover_main = Max(leftover_main, 0);
 
 	f32 cursor_start = inner_pos[main_axis];
@@ -176,7 +179,7 @@ static void measure_dependent_values(UI_Box* node) {
 			child->computed_rect.width = child_size_cross;
 			child->computed_rect.height = child_size_main;
 		}
-		cursor_start += child_size_main + node->gap;
+		cursor_start += child_size_main + node->child_gap;
 
 		if(child->flags & UI_BoxFlag_Clip) {
 			// TODO: maybe we should intersect parent's clip to 
@@ -221,8 +224,8 @@ void UI_BeginFrame(UI* ui) {
 	root->clip_rect = root->computed_rect;
 	root->child_axis = UI_Axis2_Y;
 
-	s_ui->current_parent = root;
 	s_ui->root = root;
+	UI_PushParent(root);
 }
 
 static void scissor_box_begin(UI_Box* box) {
@@ -266,8 +269,22 @@ void UI_EndFrame() {
 
 	render_box(root);
 
+	UI_PopParent();
+
 	ArenaClear(s_ui->arena);
 	s_ui->run_index += 1;
+}
+
+void UI_PushParent(UI_Box* parent) {
+	UI_BoxStackNode* node = PushStruct(s_ui->arena, UI_BoxStackNode);
+	node->e = parent;
+	s_ui->parent_stack->next = node;
+	s_ui->parent_stack = node;
+}
+
+void UI_PopParent() {
+	Assert(s_ui->parent_stack);
+	s_ui->parent_stack = s_ui->parent_stack->next;
 }
 
 UI_Box* UI_BoxMake_(UI_BoxMakeParams params) {
@@ -277,8 +294,9 @@ UI_Box* UI_BoxMake_(UI_BoxMakeParams params) {
 	box->size[UI_Axis2_X] = params.size[UI_Axis2_X];
 	box->size[UI_Axis2_Y] = params.size[UI_Axis2_Y];
 	box->text = string_to_cstr(s_ui->arena, params.text);
-
-	box->parent = s_ui->current_parent;
+	box->padding = params.padding;
+	box->child_gap = params.child_gap;
+	box->child_axis = params.child_axis;
 
 	UI_Box* child = box->parent->first;
 	if(child) {

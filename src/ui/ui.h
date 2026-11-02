@@ -59,15 +59,21 @@ struct UI_Box {
 	Rectangle clip_rect;
 	f32 intrinsic[UI_Axis2_COUNT];
 	f32 padding;
-	f32 gap;
+	f32 child_gap;
 };
 
 typedef struct {
 	b32 clicked;
 } UI_Comm;
 
+// TODO: MAYBE make this generic. not sure
+typedef struct UI_BoxStackNode UI_BoxStackNode;
+struct UI_BoxStackNode {
+	UI_Box* e;
+	UI_BoxStackNode* next;
+};
+
 typedef struct {
-	UI_Box* current_parent;
 	UI_Box* root;
 	u64 run_index;
 
@@ -76,16 +82,23 @@ typedef struct {
 
 	f32 window_width;
 	f32 window_height;
+
+	UI_BoxStackNode* parent_stack;
 } UI;
 
 UI* UI_Init(Arena* arena);
 void UI_BeginFrame(UI* ui);
 void UI_EndFrame();
+void UI_PushParent(UI_Box* parent);
+void UI_PopParent();
 
 typedef struct {
 	UI_BoxFlags flags;
 	UI_Size size[UI_Axis2_COUNT];
 	String text;
+	f32 padding;
+	f32 child_gap;
+	UI_Axis2 child_axis;
 } UI_BoxMakeParams;
 UI_Box* UI_BoxMake_(UI_BoxMakeParams params);
 #define UI_BoxMake(...) UI_BoxMake_((UI_BoxMakeParams){__VA_ARGS__})
