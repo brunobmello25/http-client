@@ -32,8 +32,7 @@ gcc $(realpath ./src/app/app.c) \
     -I./lib/raylib/src -I./src \
     -lGL -lm -lpthread -ldl -lrt -lX11 \
     -g -Wall -fPIC -shared \
-    -o ./data/app.so.tmp
-mv ./data/app.so.tmp ./data/app.so
+    -o ./data/app.so.tmp && mv ./data/app.so.tmp ./data/app.so
 
 if [ "$build_platform" = true ]; then
     gcc $(realpath ./src/main.c) \

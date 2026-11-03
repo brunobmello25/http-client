@@ -278,7 +278,9 @@ void UI_EndFrame() {
 void UI_PushParent(UI_Box* parent) {
 	UI_BoxStackNode* node = PushStruct(s_ui->arena, UI_BoxStackNode);
 	node->e = parent;
-	s_ui->parent_stack->next = node;
+	if(s_ui->parent_stack) {
+		s_ui->parent_stack->next = node;
+	}
 	s_ui->parent_stack = node;
 }
 
@@ -297,6 +299,9 @@ UI_Box* UI_BoxMake_(UI_BoxMakeParams params) {
 	box->padding = params.padding;
 	box->child_gap = params.child_gap;
 	box->child_axis = params.child_axis;
+
+	Assert(s_ui->parent_stack); // there should always be a valid parent on the stack
+	box->parent = s_ui->parent_stack->e;
 
 	UI_Box* child = box->parent->first;
 	if(child) {
