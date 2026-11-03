@@ -9,7 +9,6 @@ static UI* s_ui;
 
 #ifdef ENABLE_HACKY
 static Color bg_color = { 30, 30, 30, 255 };
-static Color border_color = { 255, 0, 0, 255 };
 static Color text_color = { 255, 255, 255, 255 };
 static f32 border_thickness = 1;
 #endif
@@ -246,7 +245,7 @@ static void render_box(UI_Box* node) {
 		DrawRectangleRec(node->computed_rect, bg_color);
 	}
 	if(node->flags & UI_BoxFlag_DrawBorder) {
-		DrawRectangleLinesEx(node->computed_rect, border_thickness, border_color);
+		DrawRectangleLinesEx(node->computed_rect, border_thickness, node->border_color);
 	}
 	for(UI_Box* child = node->first; child; child = child->next) {
 		render_box(child);
@@ -278,9 +277,7 @@ void UI_EndFrame() {
 void UI_PushParent(UI_Box* parent) {
 	UI_BoxStackNode* node = PushStruct(s_ui->arena, UI_BoxStackNode);
 	node->e = parent;
-	if(s_ui->parent_stack) {
-		s_ui->parent_stack->next = node;
-	}
+	node->next = s_ui->parent_stack;
 	s_ui->parent_stack = node;
 }
 
@@ -299,6 +296,7 @@ UI_Box* UI_BoxMake_(UI_BoxMakeParams params) {
 	box->padding = params.padding;
 	box->child_gap = params.child_gap;
 	box->child_axis = params.child_axis;
+	box->border_color = params.border_color;
 
 	Assert(s_ui->parent_stack); // there should always be a valid parent on the stack
 	box->parent = s_ui->parent_stack->e;

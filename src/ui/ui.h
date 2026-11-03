@@ -60,6 +60,7 @@ struct UI_Box {
 	f32 intrinsic[UI_Axis2_COUNT];
 	f32 padding;
 	f32 child_gap;
+	Color border_color;
 };
 
 typedef struct {
@@ -95,6 +96,8 @@ void UI_PopParent();
 typedef struct {
 	UI_BoxFlags flags;
 	UI_Size size[UI_Axis2_COUNT];
+	Color border_color;
+	Color background_color;
 	String text;
 	f32 padding;
 	f32 child_gap;
