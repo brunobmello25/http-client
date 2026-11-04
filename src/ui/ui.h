@@ -42,6 +42,13 @@ enum {
 	UI_BoxFlag_KeyboardFocusable   = ( 1 << 10),
 };
 
+typedef enum UI_Align {
+	UI_Align_Start,
+	UI_Align_Center,
+	UI_Align_End,
+	UI_Align_Stretch,
+} UI_Align;
+
 typedef struct UI_Box UI_Box;
 struct UI_Box {
 	UI_BoxFlags flags;
@@ -57,13 +64,14 @@ struct UI_Box {
 
 	UI_Size size[UI_Axis2_COUNT];
 	UI_Axis2 child_axis;
+	UI_Align align;
+	f32 child_gap;
 
 	Rectangle computed_rect;
 	Rectangle clip_rect;
 	Rectangle inner_rect;
 	f32 intrinsic[UI_Axis2_COUNT];
 	f32 padding;
-	f32 child_gap;
 	Color border_color;
 };
 
@@ -106,6 +114,7 @@ typedef struct {
 	f32 padding;
 	f32 child_gap;
 	UI_Axis2 child_axis;
+	UI_Align align;
 } UI_BoxMakeParams;
 UI_Box* UI_BoxMake_(const char* id, UI_BoxMakeParams params);
 #define UI_BoxMake(id, ...) UI_BoxMake_(id, (UI_BoxMakeParams){__VA_ARGS__})

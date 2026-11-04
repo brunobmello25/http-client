@@ -140,6 +140,7 @@ static void measure_dependent_values(UI_Box* node) {
 	for(UI_Box* child = node->first; child; child = child->next) {
 		f32 child_size_main = 0;
 		f32 child_size_cross = 0;
+		f32 child_slack = 0;
 		switch(child->size[main_axis].kind) {
 			case UI_SizeKind_Fit:
 			case UI_SizeKind_Text:
@@ -168,13 +169,22 @@ static void measure_dependent_values(UI_Box* node) {
 			} break;
 		}
 
+		child_slack = inner_size[cross_axis] - child_size_cross;
+
+		f32 align_offset = 0;
+		switch(node->align) {
+		default: break;
+		case UI_Align_Center:  align_offset    += child_slack / 2; break;
+		case UI_Align_End:     align_offset    += child_slack; break;
+		case UI_Align_Stretch: child_size_cross = inner_size[cross_axis];
+		}
 		if(main_axis == UI_Axis2_X) {
 			child->computed_rect.x = cursor_start;
-			child->computed_rect.y = inner_pos[cross_axis];
+			child->computed_rect.y = inner_pos[cross_axis] + align_offset;
 			child->computed_rect.width = child_size_main;
 			child->computed_rect.height = child_size_cross;
 		} else {
-			child->computed_rect.x = inner_pos[cross_axis];
+			child->computed_rect.x = inner_pos[cross_axis] + align_offset;
 			child->computed_rect.y = cursor_start;
 			child->computed_rect.width = child_size_cross;
 			child->computed_rect.height = child_size_main;
