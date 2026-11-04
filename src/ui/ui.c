@@ -137,6 +137,9 @@ static void measure_dependent_values(UI_Box* node) {
 
 	f32 cursor_start = inner_pos[main_axis];
 
+	Rectangle children_clip_rect = (node->flags & UI_BoxFlag_Clip)
+		? rect_intersect(node->clip_rect, node->inner_rect) : node->clip_rect;
+
 	for(UI_Box* child = node->first; child; child = child->next) {
 		f32 child_size_main = 0;
 		f32 child_size_cross = 0;
@@ -190,17 +193,8 @@ static void measure_dependent_values(UI_Box* node) {
 			child->computed_rect.height = child_size_main;
 		}
 		cursor_start += child_size_main + node->child_gap;
-		
 
-		if(child->flags & UI_BoxFlag_Clip) {
-			// TODO: maybe we should intersect parent's clip to 
-			// the child's computed rect - padding, instead of
-			// just child computed rect. Currently, stuff that overflows can
-			// draw in the padding area of the parent. maybe i want this, maybe i dont.
-			child->clip_rect = rect_intersect(node->clip_rect, child->computed_rect);
-		} else {
-			child->clip_rect = node->clip_rect;
-		}
+		child->clip_rect = children_clip_rect;
 
 		measure_dependent_values(child);
 	}
@@ -227,8 +221,8 @@ void UI_BeginFrame(UI* ui) {
 	UI_Box* root = PushStruct(s_ui->arena, UI_Box);
 
 	root->id = "ROOT_ELEMENT_ID";
-	root->size[UI_Axis2_X] = UI_Pix(s_ui->window_width);
-	root->size[UI_Axis2_Y] = UI_Pix(s_ui->window_height);
+	root->size[UI_Axis2_X] = UI_Px(s_ui->window_width);
+	root->size[UI_Axis2_Y] = UI_Px(s_ui->window_height);
 
 	root->flags = UI_BoxFlag_DrawBackground;
 

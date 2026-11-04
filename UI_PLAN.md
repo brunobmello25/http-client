@@ -1,17 +1,17 @@
 # UI System Plan — HTTP Client
 
-**Status:** direction approved; M1 layout + render + demo screen in place (both passes, `render_box`, working parent stack, top bar and sidebar/content row). Next: the inner rect and cross-axis placement.  
+**Status:** direction approved; M1 layout + render + demo screen in place (both passes, `render_box`, working parent stack, top bar and sidebar/content row, inner rect, cross-axis `align`, clipping to the inner rect). Next: the clip edge should be the padding box, which needs per-box border thickness.  
 **Project:** `/home/bruno.mello/dev/personal/http-client`  
 **Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
 **Last updated:** 2026-11-04
 
 ## Current progress (2026-11-04)
 
-- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (`root`, `parent_stack`, two build arenas), `UI_Comm`, `UI_BoxMake` params/macro. `UI_Box` carries `flags`, `parent`/`first`/`next`, `id`, `text`, `size[2]`, `child_axis`, `padding`, `child_gap`, `border_color`, and the computed `computed_rect`, `clip_rect`, `intrinsic[2]`.
+- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (`root`, `parent_stack`, two build arenas), `UI_Comm`, `UI_BoxMake` params/macro. `UI_Box` carries `flags`, `parent`/`first`/`next`, `id`, `text`, `size[2]`, `child_axis`, `align`, `padding`, `child_gap`, `border_color`, and the computed `computed_rect`, `clip_rect`, `inner_rect`, `intrinsic[2]`.
 - Parent stack works: `UI_PushParent` points the new node's `next` at the current top and moves the top; `UI_PopParent` follows `next`; `UI_BoxMake_` takes `box->parent` from the top node and appends via `first`/`next`, handling the empty-parent case. `parent_stack` starts NULL because the arena is zeroed.
 - `measure_absolute_values` (post-order): Pixels; Text (`MeasureTextEx`, default font, 24, spacing 0, `+2*padding`); Fit (sum on the child axis with the gap fencepost, max on the cross axis, `+2*padding`). Percent/Grow stay 0.
-- `measure_dependent_values` (pre-order): derives the padding-shrunk inner rect locally, accumulates fixed/Percent/Grow sizes and gaps, resolves sizes, writes `computed_rect`, advances by `size + gap`, propagates `clip_rect` (`rect_intersect` when `Clip`, inherit otherwise), recurses. The cross axis is always pinned to the inner start.
-- `render_box` (pre-order): background, border, children, text. Scissor is symmetric per node (begin, re-apply after each child, end) and rects are rounded with `roundf`. Text is drawn at the box's outer origin.
+- `measure_dependent_values` (pre-order): stores the padding-shrunk `inner_rect` on the node, accumulates fixed/Percent/Grow sizes and gaps, resolves sizes, writes `computed_rect`, advances by `size + gap`, applies cross-axis `align` (start/center/end/stretch), propagates `clip_rect` (the container's `Clip` narrows all its children to `intersect(clip_rect, inner_rect)`, otherwise children inherit), recurses.
+- `render_box` (pre-order): background, border, children, text. Scissor is symmetric per node (begin, re-apply after each child, end) and rects are rounded with `roundf`. Text is drawn at the inner rect's origin.
 - `UI_EndFrame`: `measure_absolute_values` → `measure_dependent_values` → `render_box`, then pops the parent, clears the build arena, advances `run_index`.
 - Hardcoded colors and border thickness live under `#ifdef ENABLE_HACKY` and are used unguarded on purpose, so removing the flag fails the build until they are deleted.
 - `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, axis Y) with a 48px top bar, then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`) and a main box (`Grow`×`Grow`).
@@ -19,15 +19,12 @@
 
 Remaining issues in this slice:
 
-- Text is drawn at the outer origin, so text in a padded box sits in the padding ring even though the Text size kind reserved that space. Measurement and draw disagree (risk 7).
-- The inner rect exists only as a local in `measure_dependent_values`; `render_box` cannot use it, so nothing can place content inside the padding.
-- There is no `align` field yet, so the cross-axis position is always the inner start.
 - Cross-axis `Grow` is a weight share of `inner_cross`; Percent/Grow children inside a Fit parent measure 0 in the absolute pass, per the documented constraint.
-- `Clip` intersects against the full `computed_rect`, not the inner padding rect (see the code TODO).
+- `Clip` narrows children to the box's inner rect (the flag is read on the container, not on the child), so the frame survives overflow only while the box has padding: with `padding 0` the inner rect equals the computed rect and children paint over the border again. The correct clip edge is the **padding box** (`computed_rect` inset by border thickness), but border thickness is not a box property yet — it is the `ENABLE_HACKY` global. Revisit when border thickness becomes per-box via the style stack; the cheap stopgap until then is to draw the border after the children.
 - Scissor rects are rounded but not clamped to the window (risk item 8).
 - No interaction or persistent cache yet.
 
-Next: give the box an inner rect. Store it on `UI_Box` during `measure_dependent_values` instead of deriving it in a local, keep the existing formula (`computed_rect` inset by `padding` on all four sides — border thickness is not part of it), then use it in `render_box` to place text. After that, add cross-axis `align` (start/center/end/stretch) and apply it where children get their cross-axis position. F1 outlines are dropped; clipping is verified with a `Clip` box containing an oversized child.
+Next: the box's inner rect is stored on the node and used by `render_box` for text; cross-axis `align` (start/center/end/stretch) is in place; `Clip` narrows children to the inner rect and was verified with an oversized child. The open item from that verification is the clip edge — see the padding-box bullet above. F1 outlines are dropped.
 
 **Pass names (user decision):** the first layout pass is `measure_absolute_values` (bottom-up: Pixels, Text, Fit intrinsic sizes). The second pass is `measure_dependent_values` (top-down: resolve Percent/Grow against the parent's space and assign final positions/sizes; this is what earlier drafts called "arrange").
 
@@ -533,7 +530,7 @@ M1 is done when:
 
 1. Read this file and the current sources: `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/*`, `src/ui/*`, `build.sh`, `compile_flags.txt`.
 2. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
-3. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: both layout passes, `render_box`, the parent stack, and the demo screen (top bar, sidebar/content row) are in place. Next: store the inner rect on the box in `measure_dependent_values`, use it for text placement in `render_box`, then add cross-axis `align` (see Remaining issues). F1 outlines are dropped.
+3. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: both layout passes, `render_box`, the parent stack, the demo screen (top bar, sidebar/content row), the inner rect, cross-axis `align`, and `Clip` narrowing children to the inner rect are in place. Next: decide the clip edge (padding box, which needs per-box border thickness — see Remaining issues). F1 outlines are dropped.
 4. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
 5. Do not ask the user to re-confirm decisions already recorded in this file.
 6. Keep the demo screen generic until M4.

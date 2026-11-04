@@ -36,7 +36,7 @@ extern APP_LOOP(app_loop) {
 		{ // TOP BAR
 			UI_BoxMake("topbar", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder | UI_BoxFlag_DrawText,
 								 .text = string_from_lit("Hello, World!"),
-								 .size  = {UI_Grow(1), UI_Pix(48)},
+								 .size  = {UI_Grow(1), UI_Px(48)},
 								 .padding = 8,
 								 .border_color=BLUE);
 		}
@@ -53,10 +53,18 @@ extern APP_LOOP(app_loop) {
 									  .border_color = YELLOW);
 			}
 			{ // MAIN
-				UI_BoxMake("main", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
-									  .size = {UI_Grow(1), UI_Grow(1)},
-									  .padding = 8,
-									  .border_color = PURPLE);
+				UI_PushParent(UI_BoxMake("main", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder | UI_BoxFlag_Clip,
+												 .size = {UI_Grow(1), UI_Grow(1)},
+												 .padding = 8,
+												 .border_color = PURPLE));
+
+					UI_BoxMake("child1",
+							   .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
+							   .size = {UI_Px(1000.0f), UI_Px(1000.0f)},
+							   .padding = 8,
+							   .border_color = PINK);
+
+				UI_PopParent();
 			}
 
 			UI_PopParent();
