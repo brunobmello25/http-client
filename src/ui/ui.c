@@ -10,7 +10,6 @@ static UI* s_ui;
 #ifdef ENABLE_HACKY
 static Color bg_color = { 30, 30, 30, 255 };
 static Color text_color = { 255, 255, 255, 255 };
-static f32 border_thickness = 1;
 #endif
 
 static Rectangle rect_intersect(Rectangle a, Rectangle b) {
@@ -24,6 +23,24 @@ static Rectangle rect_intersect(Rectangle a, Rectangle b) {
 	}
 
 	return (Rectangle){.x = x1, .y = y1, .width = x2 - x1, .height = y2 - y1};
+}
+
+static Rectangle rect_inset(Rectangle a, f32 amount) {
+	Rectangle result = a;
+	result.x += amount;
+	result.y += amount;
+	result.width -= 2*amount;
+	result.height -= 2*amount;
+	return result;
+}
+
+static Rectangle rect_outset(Rectangle a, f32 amount) {
+	Rectangle result = a;
+	result.x -= amount;
+	result.y -= amount;
+	result.width += 2*amount;
+	result.height += 2*amount;
+	return result;
 }
 
 static void measure_absolute_values(UI_Box* node) {
@@ -69,7 +86,7 @@ static void measure_absolute_values(UI_Box* node) {
 			}
 
 			// NOTE: padding for start and end
-			node->intrinsic[axis] += 2 * node->padding;
+			node->intrinsic[axis] += 2 * node->padding + 2 * node->border_thickness;
 		} break;
 		case UI_SizeKind_Fit: {
 			if(axis == primary_axis) {
@@ -79,7 +96,7 @@ static void measure_absolute_values(UI_Box* node) {
 			}
 
 			// NOTE: padding for start and end
-			node->intrinsic[axis] += 2 * node->padding;
+			node->intrinsic[axis] += 2 * node->padding + 2 * node->border_thickness;
 
 			// NOTE: gap only on the child main axis
 			if(axis == primary_axis && child_count > 0) {
@@ -94,10 +111,12 @@ static void measure_absolute_values(UI_Box* node) {
 static void measure_dependent_values(UI_Box* node) {
 	Assert(UI_Axis2_COUNT == 2);
 
-	node->inner_rect = (Rectangle){ .x      = node->computed_rect.x      +   node->padding,
-									.y      = node->computed_rect.y      +   node->padding,
-									.width  = node->computed_rect.width  - 2*node->padding,
-									.height = node->computed_rect.height - 2*node->padding};
+	Rectangle padding_box = rect_inset(node->computed_rect, node->border_thickness);
+	/* node->inner_rect = (Rectangle){ .x      = node->computed_rect.x      +   node->padding, */
+	/* 								.y      = node->computed_rect.y      +   node->padding, */
+	/* 								.width  = node->computed_rect.width  - 2*node->padding, */
+	/* 								.height = node->computed_rect.height - 2*node->padding}; */
+	node->inner_rect = rect_inset(padding_box, node->padding);
 	f32 inner_pos[UI_Axis2_COUNT] = {0};
 	f32 inner_size[UI_Axis2_COUNT] = {0};
 	inner_pos[UI_Axis2_X] = node->inner_rect.x;
@@ -138,7 +157,7 @@ static void measure_dependent_values(UI_Box* node) {
 	f32 cursor_start = inner_pos[main_axis];
 
 	Rectangle children_clip_rect = (node->flags & UI_BoxFlag_Clip)
-		? rect_intersect(node->clip_rect, node->inner_rect) : node->clip_rect;
+		? rect_intersect(node->clip_rect, padding_box) : node->clip_rect;
 
 	for(UI_Box* child = node->first; child; child = child->next) {
 		f32 child_size_main = 0;
@@ -252,7 +271,7 @@ static void render_box(UI_Box* node) {
 		DrawRectangleRec(node->computed_rect, bg_color);
 	}
 	if(node->flags & UI_BoxFlag_DrawBorder) {
-		DrawRectangleLinesEx(node->computed_rect, border_thickness, node->border_color);
+		DrawRectangleLinesEx(node->computed_rect, node->border_thickness, node->border_color);
 	}
 	for(UI_Box* child = node->first; child; child = child->next) {
 		render_box(child);
@@ -306,6 +325,7 @@ UI_Box* UI_BoxMake_(const char* id, UI_BoxMakeParams params) {
 	box->child_gap = params.child_gap;
 	box->child_axis = params.child_axis;
 	box->border_color = params.border_color;
+	box->border_thickness = params.border_thickness;
 
 	Assert(s_ui->parent_stack); // there should always be a valid parent on the stack
 	box->parent = s_ui->parent_stack->e;

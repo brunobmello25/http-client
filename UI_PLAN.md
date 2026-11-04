@@ -1,30 +1,36 @@
 # UI System Plan — HTTP Client
 
-**Status:** direction approved; M1 layout + render + demo screen in place (both passes, `render_box`, working parent stack, top bar and sidebar/content row, inner rect, cross-axis `align`, clipping to the inner rect). Next: the clip edge should be the padding box, which needs per-box border thickness.  
+**Status:** direction approved; M1 layout + render + demo screen in place (both passes, `render_box`, working parent stack, top bar and sidebar/content row, inner rect, cross-axis `align`). Clip edge is now the padding box and border thickness is per box. Next: exercise `Text`/`Fit` sizes in the demo (no constructor exists yet) and add a button-shaped box.  
 **Project:** `/home/bruno.mello/dev/personal/http-client`  
 **Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
 **Last updated:** 2026-11-04
 
 ## Current progress (2026-11-04)
 
-- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (`root`, `parent_stack`, two build arenas), `UI_Comm`, `UI_BoxMake` params/macro. `UI_Box` carries `flags`, `parent`/`first`/`next`, `id`, `text`, `size[2]`, `child_axis`, `align`, `padding`, `child_gap`, `border_color`, and the computed `computed_rect`, `clip_rect`, `inner_rect`, `intrinsic[2]`.
+- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (`root`, `parent_stack`, two build arenas), `UI_Comm`, `UI_BoxMake` params/macro. `UI_Box` carries `flags`, `parent`/`first`/`next`, `id`, `text`, `size[2]`, `child_axis`, `align`, `padding`, `child_gap`, `border_color`, `border_thickness`, and the computed `computed_rect`, `clip_rect`, `inner_rect`, `intrinsic[2]`.
 - Parent stack works: `UI_PushParent` points the new node's `next` at the current top and moves the top; `UI_PopParent` follows `next`; `UI_BoxMake_` takes `box->parent` from the top node and appends via `first`/`next`, handling the empty-parent case. `parent_stack` starts NULL because the arena is zeroed.
-- `measure_absolute_values` (post-order): Pixels; Text (`MeasureTextEx`, default font, 24, spacing 0, `+2*padding`); Fit (sum on the child axis with the gap fencepost, max on the cross axis, `+2*padding`). Percent/Grow stay 0.
-- `measure_dependent_values` (pre-order): stores the padding-shrunk `inner_rect` on the node, accumulates fixed/Percent/Grow sizes and gaps, resolves sizes, writes `computed_rect`, advances by `size + gap`, applies cross-axis `align` (start/center/end/stretch), propagates `clip_rect` (the container's `Clip` narrows all its children to `intersect(clip_rect, inner_rect)`, otherwise children inherit), recurses.
-- `render_box` (pre-order): background, border, children, text. Scissor is symmetric per node (begin, re-apply after each child, end) and rects are rounded with `roundf`. Text is drawn at the inner rect's origin.
+- `measure_absolute_values` (post-order): Pixels; Text (`MeasureTextEx`, default font, 24, spacing 0); Fit (sum on the child axis with the gap fencepost, max on the cross axis). Text and Fit both add `2*padding + 2*border_thickness`. Percent/Grow stay 0.
+- `measure_dependent_values` (pre-order): computes `padding_box = rect_inset(computed_rect, border_thickness)`, then `inner_rect = rect_inset(padding_box, padding)` and stores it on the node; accumulates fixed/Percent/Grow sizes and gaps, resolves sizes, writes `computed_rect`, advances by `size + gap`, applies cross-axis `align` (start/center/end/stretch), propagates `clip_rect` (the container's `Clip` narrows all its children to `intersect(clip_rect, padding_box)`, otherwise children inherit), recurses.
+- `render_box` (pre-order): background, border, children, text. Border is drawn with `rect_inset(computed_rect, border_thickness/2)` (see the vendored-raylib note below). Scissor is symmetric per node (begin, re-apply after each child, end) and rects are rounded with `roundf`. Text is drawn at the inner rect's origin.
 - `UI_EndFrame`: `measure_absolute_values` → `measure_dependent_values` → `render_box`, then pops the parent, clears the build arena, advances `run_index`.
-- Hardcoded colors and border thickness live under `#ifdef ENABLE_HACKY` and are used unguarded on purpose, so removing the flag fails the build until they are deleted.
-- `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, axis Y) with a 48px top bar, then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`) and a main box (`Grow`×`Grow`).
+- Hardcoded colors live under `#ifdef ENABLE_HACKY` and are used unguarded on purpose, so removing the flag fails the build until they are deleted.
+- `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, `border 2`, axis Y) with a 48px top bar (`border 2`), then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`, `border 2`) and a main box (`Grow`×`Grow`, `border 2`, `Clip`) containing a 1000×1000 `child1`. `content` has `DrawBorder` but no `border_thickness`, so it draws nothing.
 - `build.sh` compiles `src/app/app.c`, which includes `src/ui/ui.c`; `compile_flags.txt` has `-I./src`.
 
 Remaining issues in this slice:
 
 - Cross-axis `Grow` is a weight share of `inner_cross`; Percent/Grow children inside a Fit parent measure 0 in the absolute pass, per the documented constraint.
-- `Clip` narrows children to the box's inner rect (the flag is read on the container, not on the child), so the frame survives overflow only while the box has padding: with `padding 0` the inner rect equals the computed rect and children paint over the border again. The correct clip edge is the **padding box** (`computed_rect` inset by border thickness), but border thickness is not a box property yet — it is the `ENABLE_HACKY` global. Revisit when border thickness becomes per-box via the style stack; the cheap stopgap until then is to draw the border after the children.
+- Percent and Grow produce fractional rects (`sidebar` is `0.2 × 864 = 172.8`), so `computed_rect` coordinates are floats and grow-derived edges land on fractions. Anything that reasons about pixel coverage has to account for that (see the measured border artifact below).
 - Scissor rects are rounded but not clamped to the window (risk item 8).
 - No interaction or persistent cache yet.
 
-Next: the box's inner rect is stored on the node and used by `render_box` for text; cross-axis `align` (start/center/end/stretch) is in place; `Clip` narrows children to the inner rect and was verified with an oversized child. The open item from that verification is the clip edge — see the padding-box bullet above. F1 outlines are dropped.
+Next: the clip edge is the padding box and border thickness is per box. Measured on the running app (window capture, 900×600, `main.computed_rect = {198.8, 66, 683.2, 516}`): with the border drawn at `rect_inset(computed_rect, t/2)` the stroke sits 1px inside the reserved band, its inner half overlaps the padding-box clip, and an overflowing child (`child1`) eats it on the right/bottom only — 2px top/left, 1px right/bottom. Fix: draw at `computed_rect` with no inset. F1 outlines are dropped.
+
+### Vendored raylib facts (verified in `lib/raylib/src`)
+
+- `DrawRectangleLinesEx(rec, thick, color)` draws the stroke **inside** `rec`, not centered on it (`rshapes.c:814-817`): `top = {rec.x, rec.y, rec.w, thick}`, `bottom = {rec.x, rec.y - thick + rec.h, rec.w, thick}`, `left = {rec.x, rec.y + thick, thick, rec.h - 2*thick}`, `right = {rec.x - thick + rec.w, ...}`. So `DrawRectangleLinesEx(computed_rect, t)` occupies exactly `computed..computed+t`, the band that `padding_box` reserves. Adding any inset shifts it inward.
+- `BeginScissorMode` takes `int`s; the code rounds with `roundf`, so the scissor edge can fall up to a pixel inside a fractional child clip. A stroke whose inner edge lands on the same coordinate is the one that gets clipped.
+- Capture recipe used here: `xwininfo -root -children` to find the window, `xwd -id <id> -out file.xwd`, then parse the header (100 bytes + name, then `ncolors*12` bytes of colormap, then `bytes_per_line` rows of 4-byte pixels, BGRX).
 
 **Pass names (user decision):** the first layout pass is `measure_absolute_values` (bottom-up: Pixels, Text, Fit intrinsic sizes). The second pass is `measure_dependent_values` (top-down: resolve Percent/Grow against the parent's space and assign final positions/sizes; this is what earlier drafts called "arrange").
 
@@ -58,6 +64,9 @@ These rules exist because earlier sessions repeatedly did the wrong thing. Follo
 5. **Accept “done.”** When the user says a piece is done, it is done for the current step. Do not relitigate it or restate a dismissed point later.
 6. **Review means review.** When asked to review, comment on the code that exists. Do not append a wishlist, a “before you move on” list, or a summary of what is still missing.
 7. **Answer “why” directly.** If the user challenges a claim, answer that claim; do not restate the original assertion with more detail.
+8. **Never assert library or pixel behaviour you have not checked.** Before saying how a raylib call draws, or why a rendered pixel looks wrong: read the vendored source in `lib/raylib/src`, and if the question is about the frame, measure the actual window (recipe above) or ask the code to show the values. Do not reason from what a library "usually" does, from a newer upstream version, or from a plausible mechanism. A wrong mechanism invented to explain a gap is worse than "I don't know yet".
+9. **Only name variables that are in scope.** Before telling the user to use an expression, check the function they are editing can see every symbol in it. `padding_box` is a local of `measure_dependent_values`; `render_box` cannot use it.
+10. **Correct yourself out loud.** When new evidence kills an earlier claim, say plainly that the earlier claim was wrong and what the evidence is, before moving on. Do not quietly switch to the right answer.
 
 ---
 
@@ -530,7 +539,7 @@ M1 is done when:
 
 1. Read this file and the current sources: `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/*`, `src/ui/*`, `build.sh`, `compile_flags.txt`.
 2. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
-3. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: both layout passes, `render_box`, the parent stack, the demo screen (top bar, sidebar/content row), the inner rect, cross-axis `align`, and `Clip` narrowing children to the inner rect are in place. Next: decide the clip edge (padding box, which needs per-box border thickness — see Remaining issues). F1 outlines are dropped.
+3. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: both layout passes, `render_box`, the parent stack, the demo screen (top bar, sidebar/content row), the inner rect, cross-axis `align`, per-box `border_thickness` (intrinsic, padding box, clip edge), and `Clip` narrowing children to the padding box are in place. Next: add `UI_Text`/`UI_Fit` size constructors and exercise them in the sidebar, then a button-shaped box. F1 outlines are dropped.
 4. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
 5. Do not ask the user to re-confirm decisions already recorded in this file.
 6. Keep the demo screen generic until M4.

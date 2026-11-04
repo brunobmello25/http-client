@@ -31,6 +31,7 @@ extern APP_LOOP(app_loop) {
 								 .size = {UI_Grow(1), UI_Grow(1)},
 								 .child_axis=UI_Axis2_Y,
 								 .padding = 8,
+								 .border_thickness = 2,
 								 .border_color = RED));
 
 		{ // TOP BAR
@@ -38,6 +39,7 @@ extern APP_LOOP(app_loop) {
 								 .text = string_from_lit("Hello, World!"),
 								 .size  = {UI_Grow(1), UI_Px(48)},
 								 .padding = 8,
+								 .border_thickness = 2,
 								 .border_color=BLUE);
 		}
 		{ // CONTENT
@@ -50,18 +52,21 @@ extern APP_LOOP(app_loop) {
 				UI_BoxMake("sidebar", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
 									  .size = {UI_Percentage(0.2), UI_Grow(1)},
 									  .padding = 8,
+									  .border_thickness = 2,
 									  .border_color = YELLOW);
 			}
 			{ // MAIN
 				UI_PushParent(UI_BoxMake("main", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder | UI_BoxFlag_Clip,
 												 .size = {UI_Grow(1), UI_Grow(1)},
 												 .padding = 8,
+												 .border_thickness = 2,
 												 .border_color = PURPLE));
 
 					UI_BoxMake("child1",
 							   .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
 							   .size = {UI_Px(1000.0f), UI_Px(1000.0f)},
 							   .padding = 8,
+							   .border_thickness = 2,
 							   .border_color = PINK);
 
 				UI_PopParent();

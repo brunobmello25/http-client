@@ -72,6 +72,7 @@ struct UI_Box {
 	Rectangle inner_rect;
 	f32 intrinsic[UI_Axis2_COUNT];
 	f32 padding;
+	f32 border_thickness;
 	Color border_color;
 };
 
@@ -115,6 +116,7 @@ typedef struct {
 	f32 child_gap;
 	UI_Axis2 child_axis;
 	UI_Align align;
+	f32 border_thickness;
 } UI_BoxMakeParams;
 UI_Box* UI_BoxMake_(const char* id, UI_BoxMakeParams params);
 #define UI_BoxMake(id, ...) UI_BoxMake_(id, (UI_BoxMakeParams){__VA_ARGS__})
