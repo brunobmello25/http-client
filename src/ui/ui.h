@@ -111,5 +111,6 @@ UI_Box* UI_BoxMake_(const char* id, UI_BoxMakeParams params);
 
 #define UI_Grow(mag) ((UI_Size){.kind = UI_SizeKind_Grow,   .magnitude = mag})
 #define UI_Pix(px)   ((UI_Size){.kind = UI_SizeKind_Pixels, .magnitude = px})
+#define UI_Percentage(percentage) ((UI_Size){.kind = UI_SizeKind_Percent, .magnitude = percentage})
 
 #endif
