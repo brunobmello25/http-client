@@ -1,38 +1,33 @@
 # UI System Plan — HTTP Client
 
-**Status:** direction approved; M1 layout + render in place (both passes and `render_box` wired; top bar draws; box params carry padding/gap/child_axis; parent-stack scaffold is broken and must be fixed before the demo screen)  
-**Project:** `/home/brubs/dev/personal/http-client`  
+**Status:** direction approved; M1 layout + render + demo screen in place (both passes, `render_box`, working parent stack, top bar and sidebar/content row). Next: the inner rect and cross-axis placement.  
+**Project:** `/home/bruno.mello/dev/personal/http-client`  
 **Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
-**Last updated:** 2026-11-02
+**Last updated:** 2026-11-04
 
-## Current progress (2026-11-02)
+## Current progress (2026-11-04)
 
-- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (with `root` and `parent_stack`), `UI_Comm`, and the `UI_BoxMake` params/macro. `UI_Box` has `flags`, `parent`/`first`/`next`, `char *text`, `size[2]`, `child_axis`, `padding`, `child_gap`, and the computed fields `computed_rect`, `clip_rect`, `intrinsic[2]`. `UI_Grow` and `UI_Pix` exist. `ui.h` includes `<raylib.h>` for `Rectangle`.
-- `src/ui/ui.c`: `UI_Init` allocates the `UI` and two 8 MB build arenas; `UI_BeginFrame` stores the window size, selects an arena, creates a window-sized root, sets its `computed_rect`, `clip_rect`, and `child_axis = UI_Axis2_Y`, keeps its draw flags, marks it `root`, and pushes it on the parent stack; `UI_BoxMake_` copies flags, sizes, text (via `string_to_cstr`), padding, child_gap, and child_axis, then appends the box to its parent by walking `first`/`next`, guarding the empty case. Assigning `box->parent` from the stack top is still missing (see Remaining issues).
-- `src/ui/ui.c`: `measure_absolute_values` is post-order and fills `intrinsic` for Pixels, Text, and Fit; Percent and Grow stay 0 by design. The cross axis now uses a per-axis `max_child_size`, and the gap fencepost is guarded by `child_count > 0`.
-- `src/ui/ui.c`: `measure_dependent_values` is pre-order: it derives the padding-shrunk inner rect, accumulates fixed sizes, Percent pixels, Grow weights, and gaps, computes `leftover_main`, resolves main and cross sizes (Grow shares `leftover_main` on the main axis and `inner_cross` on the cross axis), writes each child's `computed_rect`, advances the cursor by `size + gap`, propagates `clip_rect` (`rect_intersect` for `Clip` boxes, inherit otherwise), and recurses. Weight divisions are guarded against zero.
-- `src/ui/ui.c`: `UI_EndFrame` runs `measure_absolute_values(root)` → `measure_dependent_values(root)` → `render_box(root)`, then clears the build arena and advances `run_index`.
-- `src/ui/ui.h`: `UI_BoxMakeParams` now carries `padding`, `child_gap`, and `child_axis`, and `UI_BoxMake_` copies all three onto the new box. `UI_Box`'s `gap` was renamed `child_gap` consistently across both layout passes.
-- `src/ui/ui.h` / `src/ui/ui.c`: parent-stack scaffold — `UI_BoxStackNode { e, next }`, `UI.parent_stack`, `UI_PushParent`/`UI_PopParent`, `UI_BeginFrame` pushes `root`, `UI_EndFrame` pops. The old `current_parent` field was removed. This scaffold is not yet functional (see Remaining issues).
-- `src/ui/ui.c`: `render_box` is pre-order and draws background (`DrawRectangleRec`), border (`DrawRectangleLinesEx`), children, then text (`DrawTextEx` with the default font, size 24, spacing 0 — matching the measurement). Scissor is symmetric per node: `BeginScissorMode` at entry, re-applied after each child, `EndScissorMode` at exit; `UI_EndFrame` makes no scissor calls. Rect floats are rounded with `roundf`.
-- `src/ui/ui.c`: hardcoded debug colors and border thickness live under `#ifdef ENABLE_HACKY`; `render_box` uses them unguarded on purpose, so removing the flag fails the build until the hacky code is deleted.
-- `src/app/app.c`: `AppState.ui` is wired in `app_init`; the loop builds one top-bar box (`DrawBackground | DrawBorder | DrawText`, `UI_Grow(1)` × `UI_Pix(48)`, text `"Hello, World!"`). The root paints the window, so `ClearBackground(PURPLE)` is covered on a full frame.
-- `src/base/base_core.h`: `Max`, `Min`, `Clamp`.
-- `src/base/base_arena.c`: `ArenaPush` zeroes the pushed memory.
-- `src/base/base_string.*`: `string_to_cstr` (arena copy, NUL-terminated).
-- `build.sh` compiles only `src/app/app.c`, which includes `src/ui/ui.c`; `compile_flags.txt` already has `-I./src`.
+- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (`root`, `parent_stack`, two build arenas), `UI_Comm`, `UI_BoxMake` params/macro. `UI_Box` carries `flags`, `parent`/`first`/`next`, `id`, `text`, `size[2]`, `child_axis`, `padding`, `child_gap`, `border_color`, and the computed `computed_rect`, `clip_rect`, `intrinsic[2]`.
+- Parent stack works: `UI_PushParent` points the new node's `next` at the current top and moves the top; `UI_PopParent` follows `next`; `UI_BoxMake_` takes `box->parent` from the top node and appends via `first`/`next`, handling the empty-parent case. `parent_stack` starts NULL because the arena is zeroed.
+- `measure_absolute_values` (post-order): Pixels; Text (`MeasureTextEx`, default font, 24, spacing 0, `+2*padding`); Fit (sum on the child axis with the gap fencepost, max on the cross axis, `+2*padding`). Percent/Grow stay 0.
+- `measure_dependent_values` (pre-order): derives the padding-shrunk inner rect locally, accumulates fixed/Percent/Grow sizes and gaps, resolves sizes, writes `computed_rect`, advances by `size + gap`, propagates `clip_rect` (`rect_intersect` when `Clip`, inherit otherwise), recurses. The cross axis is always pinned to the inner start.
+- `render_box` (pre-order): background, border, children, text. Scissor is symmetric per node (begin, re-apply after each child, end) and rects are rounded with `roundf`. Text is drawn at the box's outer origin.
+- `UI_EndFrame`: `measure_absolute_values` → `measure_dependent_values` → `render_box`, then pops the parent, clears the build arena, advances `run_index`.
+- Hardcoded colors and border thickness live under `#ifdef ENABLE_HACKY` and are used unguarded on purpose, so removing the flag fails the build until they are deleted.
+- `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, axis Y) with a 48px top bar, then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`) and a main box (`Grow`×`Grow`).
+- `build.sh` compiles `src/app/app.c`, which includes `src/ui/ui.c`; `compile_flags.txt` has `-I./src`.
 
 Remaining issues in this slice:
 
-- **Parent stack is broken (blocks the demo).** `UI_Init` never initializes `UI.parent_stack`, so it is NULL, yet `UI_PushParent` writes `parent_stack->next` and faults on the first push (which `UI_BeginFrame` does with `root`). The link direction is also inverted: the new top's `next` stays NULL, so `UI_PopParent` lands on NULL instead of the previous parent. And `UI_BoxMake_` no longer assigns `box->parent` (the old `current_parent` assignment was removed), so it dereferences a null parent.
-- `Text` intrinsic does not add padding, so a `Text`-sized box given padding will under-measure by `2*padding`. Keep `Text`-sized boxes at padding 0 until the Text case adds it.
+- Text is drawn at the outer origin, so text in a padded box sits in the padding ring even though the Text size kind reserved that space. Measurement and draw disagree (risk 7).
+- The inner rect exists only as a local in `measure_dependent_values`; `render_box` cannot use it, so nothing can place content inside the padding.
 - There is no `align` field yet, so the cross-axis position is always the inner start.
-- Cross-axis `Grow` is a weight share of `inner_cross` (a single Grow child fills it). Percent/Grow children inside a Fit parent measure as 0 in the absolute pass, per the documented constraint.
+- Cross-axis `Grow` is a weight share of `inner_cross`; Percent/Grow children inside a Fit parent measure 0 in the absolute pass, per the documented constraint.
 - `Clip` intersects against the full `computed_rect`, not the inner padding rect (see the code TODO).
 - Scissor rects are rounded but not clamped to the window (risk item 8).
-- No F1 outlines, interaction, or persistent cache yet.
+- No interaction or persistent cache yet.
 
-Next: fix the parent stack — initialize `parent_stack` to NULL in `UI_Init`, push by pointing the new node's `next` at the current top then moving the top, pop by moving the top to its `next`, and set `box->parent` from the top node's `e` in `UI_BoxMake_`. Then build the M1 demo screen — top bar, content row with sidebar + main, nested boxes and text — exercising `padding`/`child_gap`/`child_axis` so those features are actually used, then add F1 layout outlines and verify clipping on a nested region. That completes M1.
+Next: give the box an inner rect. Store it on `UI_Box` during `measure_dependent_values` instead of deriving it in a local, keep the existing formula (`computed_rect` inset by `padding` on all four sides — border thickness is not part of it), then use it in `render_box` to place text. After that, add cross-axis `align` (start/center/end/stretch) and apply it where children get their cross-axis position. F1 outlines are dropped; clipping is verified with a `Clip` box containing an oversized child.
 
 **Pass names (user decision):** the first layout pass is `measure_absolute_values` (bottom-up: Pixels, Text, Fit intrinsic sizes). The second pass is `measure_dependent_values` (top-down: resolve Percent/Grow against the parent's space and assign final positions/sizes; this is what earlier drafts called "arrange").
 
@@ -405,12 +400,10 @@ Follow Part 8 for important mutations:
 
 ## Build and integration
 
-- `app.so` currently compiles only `src/app/app.c`. Add `src/ui/ui.c` to the gcc command.
 - `main.c` includes `base_arena.c` and `base_string.c`; those symbols are exported to `app.so` via `-rdynamic`.
 - Text-editing helpers should live in `app.so` (e.g. `ui_text.c`) so hot reload picks them up. Avoid adding them to `base_string.c` unless a restart is acceptable.
 - Bump the permanent and frame arenas to roughly 4 MB each.
 - Add a debug assert or explicit failure when an arena grows, because `ArenaPush` currently reallocates and moves the arena, invalidating existing pointers.
-- Add `-I./src` to `compile_flags.txt` if includes use `ui/ui.h`.
 - Load the font at a fixed size (e.g. `LoadFontEx` at 32 or 48) and draw at the sizes defined by the style.
 
 ---
@@ -425,7 +418,6 @@ Implement:
 - `measure_absolute_values` and `measure_dependent_values` passes
 - raylib rendering with clipping
 - demo screen: top bar, left sidebar, main content, nested boxes and text
-- F1 toggles layout outlines and computed rectangles
 
 Acceptance:
 
@@ -530,7 +522,6 @@ M1 is done when:
 - the app starts with the demo screen and no crashes
 - the demo contains a top bar, sidebar, content area, nested boxes, labels, and at least one button-shaped box
 - resizing the window produces correct reflow
-- F1 shows box outlines and computed rectangles
 - all text is measured and drawn with the same font settings
 - boxes can use pixels, text size, percent, grow, and fit
 - clipping works for at least one nested region
@@ -540,10 +531,9 @@ M1 is done when:
 
 ## Next session checklist
 
-1. Read this file.
-2. Read `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/base_arena.*`, `src/base/base_string.*`, `src/ui/*`, `build.sh`, and `compile_flags.txt`.
-3. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
-4. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: both layout passes and `render_box` are wired, the top bar renders, box params carry padding/gap/child_axis, and a parent-stack scaffold exists but is broken (see Remaining issues). Next: fix the parent stack, then build the M1 demo screen (top bar, sidebar/content row, nested boxes), exercising padding/gap/fit/percent, then F1 outlines.
-5. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
-6. Do not ask the user to re-confirm decisions already recorded in this file.
-7. Keep the demo screen generic until M4.
+1. Read this file and the current sources: `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/*`, `src/ui/*`, `build.sh`, `compile_flags.txt`.
+2. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
+3. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: both layout passes, `render_box`, the parent stack, and the demo screen (top bar, sidebar/content row) are in place. Next: store the inner rect on the box in `measure_dependent_values`, use it for text placement in `render_box`, then add cross-axis `align` (see Remaining issues). F1 outlines are dropped.
+4. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
+5. Do not ask the user to re-confirm decisions already recorded in this file.
+6. Keep the demo screen generic until M4.

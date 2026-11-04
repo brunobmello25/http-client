@@ -60,6 +60,7 @@ struct UI_Box {
 
 	Rectangle computed_rect;
 	Rectangle clip_rect;
+	Rectangle inner_rect;
 	f32 intrinsic[UI_Axis2_COUNT];
 	f32 padding;
 	f32 child_gap;

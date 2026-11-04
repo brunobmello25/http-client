@@ -93,13 +93,17 @@ static void measure_absolute_values(UI_Box* node) {
 
 static void measure_dependent_values(UI_Box* node) {
 	Assert(UI_Axis2_COUNT == 2);
+
+	node->inner_rect = (Rectangle){ .x      = node->computed_rect.x      +   node->padding,
+									.y      = node->computed_rect.y      +   node->padding,
+									.width  = node->computed_rect.width  - 2*node->padding,
+									.height = node->computed_rect.height - 2*node->padding};
 	f32 inner_pos[UI_Axis2_COUNT] = {0};
 	f32 inner_size[UI_Axis2_COUNT] = {0};
-
-	inner_pos[UI_Axis2_X] = node->computed_rect.x + node->padding;
-	inner_pos[UI_Axis2_Y] = node->computed_rect.y + node->padding;
-	inner_size[UI_Axis2_X] = node->computed_rect.width - 2 * node->padding;
-	inner_size[UI_Axis2_Y] = node->computed_rect.height - 2 * node->padding;
+	inner_pos[UI_Axis2_X] = node->inner_rect.x;
+	inner_pos[UI_Axis2_Y] = node->inner_rect.y;
+	inner_size[UI_Axis2_X] = node->inner_rect.width;
+	inner_size[UI_Axis2_Y] = node->inner_rect.height;
 
 	UI_Axis2 main_axis = node->child_axis;
 	UI_Axis2 cross_axis = (main_axis == UI_Axis2_X) ? UI_Axis2_Y : UI_Axis2_X;
@@ -176,6 +180,7 @@ static void measure_dependent_values(UI_Box* node) {
 			child->computed_rect.height = child_size_main;
 		}
 		cursor_start += child_size_main + node->child_gap;
+		
 
 		if(child->flags & UI_BoxFlag_Clip) {
 			// TODO: maybe we should intersect parent's clip to 
@@ -251,7 +256,7 @@ static void render_box(UI_Box* node) {
 	}
 	if(node->flags & UI_BoxFlag_DrawText && node->text) {
 		// TODO: should i consider padding in this position?
-		Vector2 pos = {node->computed_rect.x, node->computed_rect.y};
+		Vector2 pos = {node->inner_rect.x, node->inner_rect.y};
 		DrawTextEx(GetFontDefault(), node->text, pos, 24, 0, text_color);
 	}
 
