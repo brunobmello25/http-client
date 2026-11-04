@@ -50,6 +50,9 @@ struct UI_Box {
 	UI_Box* first;
 	UI_Box* next;
 
+	// TODO: better id handling later
+	const char* id;
+
 	char* text;
 
 	UI_Size size[UI_Axis2_COUNT];
@@ -103,8 +106,8 @@ typedef struct {
 	f32 child_gap;
 	UI_Axis2 child_axis;
 } UI_BoxMakeParams;
-UI_Box* UI_BoxMake_(UI_BoxMakeParams params);
-#define UI_BoxMake(...) UI_BoxMake_((UI_BoxMakeParams){__VA_ARGS__})
+UI_Box* UI_BoxMake_(const char* id, UI_BoxMakeParams params);
+#define UI_BoxMake(id, ...) UI_BoxMake_(id, (UI_BoxMakeParams){__VA_ARGS__})
 
 #define UI_Grow(mag) ((UI_Size){.kind = UI_SizeKind_Grow,   .magnitude = mag})
 #define UI_Pix(px)   ((UI_Size){.kind = UI_SizeKind_Pixels, .magnitude = px})

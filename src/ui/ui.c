@@ -35,6 +35,8 @@ static void measure_absolute_values(UI_Box* node) {
 
 	UI_Box* child = node->first;
 	while(child) {
+		Assert(strcmp(node->id, child->parent->id) == 0);
+
 		child_count += 1;
 		measure_absolute_values(child);
 
@@ -106,7 +108,6 @@ static void measure_dependent_values(UI_Box* node) {
 	f32 fixed_main = 0;
 	f32 percent_main = 0;
 	f32 total_weight_main = 0;
-	f32 total_weight_cross = 0;
 
 	for(UI_Box* child = node->first; child; child = child->next) {
 		child_count += 1;
@@ -123,10 +124,6 @@ static void measure_dependent_values(UI_Box* node) {
 			case UI_SizeKind_Grow: {
 				total_weight_main += child->size[main_axis].magnitude;
 			} break;
-		}
-
-		if(child->size[cross_axis].kind == UI_SizeKind_Grow) {
-			total_weight_cross += child->size[cross_axis].magnitude;
 		}
 	}
 
@@ -163,7 +160,7 @@ static void measure_dependent_values(UI_Box* node) {
 				child_size_cross = child->size[cross_axis].magnitude * inner_size[cross_axis];
 			} break;
 			case UI_SizeKind_Grow: {
-				child_size_cross = (total_weight_cross > 0) ? ((child->size[cross_axis].magnitude / total_weight_cross) * inner_size[cross_axis]) : 0;
+				child_size_cross = child->size[cross_axis].magnitude * inner_size[cross_axis];
 			} break;
 		}
 
@@ -214,6 +211,7 @@ void UI_BeginFrame(UI* ui) {
 
 	UI_Box* root = PushStruct(s_ui->arena, UI_Box);
 
+	root->id = "ROOT_ELEMENT_ID";
 	root->size[UI_Axis2_X] = UI_Pix(s_ui->window_width);
 	root->size[UI_Axis2_Y] = UI_Pix(s_ui->window_height);
 
@@ -286,12 +284,14 @@ void UI_PopParent() {
 	s_ui->parent_stack = s_ui->parent_stack->next;
 }
 
-UI_Box* UI_BoxMake_(UI_BoxMakeParams params) {
+UI_Box* UI_BoxMake_(const char* id, UI_BoxMakeParams params) {
 	UI_Box* box = PushStruct(s_ui->arena, UI_Box);
 
+	box->id = id;
 	box->flags = params.flags;
 	box->size[UI_Axis2_X] = params.size[UI_Axis2_X];
 	box->size[UI_Axis2_Y] = params.size[UI_Axis2_Y];
+	// TODO: maybe gate this text calculation only if flag and text were actually provided
 	box->text = string_to_cstr(s_ui->arena, params.text);
 	box->padding = params.padding;
 	box->child_gap = params.child_gap;
