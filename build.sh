@@ -25,12 +25,14 @@ fi
 # ## -------------------------------------
 mkdir -p data
 
+# -fcf-protection fixes the issue we were having with steping into macros on the debugger
 gcc $(realpath ./src/app/app.c) \
     -DBUILD_INTERNAL \
     -DENABLE_HACKY \
     -DHOT_RELOAD \
     -I./lib/raylib/src -I./src \
     -lGL -lm -lpthread -ldl -lrt -lX11 \
+    -fcf-protection=none \
     -g -Wall -fPIC -shared \
     -o ./data/app.so.tmp && mv ./data/app.so.tmp ./data/app.so
 
