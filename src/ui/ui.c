@@ -34,15 +34,6 @@ static Rectangle rect_inset(Rectangle a, f32 amount) {
 	return result;
 }
 
-static Rectangle rect_outset(Rectangle a, f32 amount) {
-	Rectangle result = a;
-	result.x -= amount;
-	result.y -= amount;
-	result.width += 2*amount;
-	result.height += 2*amount;
-	return result;
-}
-
 static void measure_absolute_values(UI_Box* node) {
 	UI_Axis2 primary_axis = node->child_axis;
 

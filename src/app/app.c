@@ -49,11 +49,28 @@ extern APP_LOOP(app_loop) {
 												.child_gap = 8,
 									 			.border_color= GREEN));
 			{ // SIDEBAR
-				UI_BoxMake("sidebar", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
+				UI_PushParent(UI_BoxMake("sidebar", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
 									  .size = {UI_Percentage(0.2), UI_Grow(1)},
 									  .padding = 8,
 									  .border_thickness = 2,
-									  .border_color = YELLOW);
+									  .child_axis = UI_Axis2_Y,
+									  .child_gap = 8,
+									  .border_color = YELLOW));
+					UI_BoxMake("sidebar-item1", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder | UI_BoxFlag_DrawText,
+												.size = {UI_Text(), UI_Text()},
+												.text = string_from_lit("texto"),
+												.border_thickness = 2,
+												.border_color = MAGENTA,
+												.padding = 8);
+
+					UI_BoxMake("button-1", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder |
+													UI_BoxFlag_Clickable | UI_BoxFlag_DrawText | UI_BoxFlag_HotAnimation | UI_BoxFlag_ActiveAnimation,
+										   .size = {UI_Text(), UI_Text()},
+										   .text = string_from_lit("click me!"),
+										   .border_thickness = 1,
+										   .border_color = WHITE,
+										   .padding = 4);
+				UI_PopParent();
 			}
 			{ // MAIN
 				UI_PushParent(UI_BoxMake("main", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder | UI_BoxFlag_Clip,

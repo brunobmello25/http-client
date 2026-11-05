@@ -1,20 +1,20 @@
 # UI System Plan — HTTP Client
 
-**Status:** direction approved; M1 layout + render + demo screen in place (both passes, `render_box`, working parent stack, top bar and sidebar/content row, inner rect, cross-axis `align`). Clip edge is now the padding box and border thickness is per box. Next: exercise `Text`/`Fit` sizes in the demo (no constructor exists yet) and add a button-shaped box.  
+**Status:** direction approved; M1 layout + render + demo screen in place (both passes, `render_box`, working parent stack, top bar and sidebar/content row, inner rect, cross-axis `align`). Clip edge is the padding box, border thickness is per box, and the border now draws at `computed_rect` (the measured artifact below is fixed). `UI_Text()` and `UI_Fit()` constructors exist; `Text` is exercised in the sidebar by `sidebar-item1` and `button-1` (a button-shaped box). Next: exercise `UI_Fit()` in the demo.  
 **Project:** `/home/bruno.mello/dev/personal/http-client`  
 **Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
-**Last updated:** 2026-11-04
+**Last updated:** 2026-11-05
 
-## Current progress (2026-11-04)
+## Current progress (2026-11-05)
 
-- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (`root`, `parent_stack`, two build arenas), `UI_Comm`, `UI_BoxMake` params/macro. `UI_Box` carries `flags`, `parent`/`first`/`next`, `id`, `text`, `size[2]`, `child_axis`, `align`, `padding`, `child_gap`, `border_color`, `border_thickness`, and the computed `computed_rect`, `clip_rect`, `inner_rect`, `intrinsic[2]`.
+- `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (`root`, `parent_stack`, two build arenas), `UI_Comm`, `UI_BoxMake` params/macro. Size constructors are macros: `UI_Grow(mag)`, `UI_Px(px)`, `UI_Percentage(fraction)`, `UI_Text()`, `UI_Fit()`. `UI_Box` carries `flags`, `parent`/`first`/`next`, `id`, `text`, `size[2]`, `child_axis`, `align`, `padding`, `child_gap`, `border_color`, `border_thickness`, and the computed `computed_rect`, `clip_rect`, `inner_rect`, `intrinsic[2]`.
 - Parent stack works: `UI_PushParent` points the new node's `next` at the current top and moves the top; `UI_PopParent` follows `next`; `UI_BoxMake_` takes `box->parent` from the top node and appends via `first`/`next`, handling the empty-parent case. `parent_stack` starts NULL because the arena is zeroed.
 - `measure_absolute_values` (post-order): Pixels; Text (`MeasureTextEx`, default font, 24, spacing 0); Fit (sum on the child axis with the gap fencepost, max on the cross axis). Text and Fit both add `2*padding + 2*border_thickness`. Percent/Grow stay 0.
 - `measure_dependent_values` (pre-order): computes `padding_box = rect_inset(computed_rect, border_thickness)`, then `inner_rect = rect_inset(padding_box, padding)` and stores it on the node; accumulates fixed/Percent/Grow sizes and gaps, resolves sizes, writes `computed_rect`, advances by `size + gap`, applies cross-axis `align` (start/center/end/stretch), propagates `clip_rect` (the container's `Clip` narrows all its children to `intersect(clip_rect, padding_box)`, otherwise children inherit), recurses.
-- `render_box` (pre-order): background, border, children, text. Border is drawn with `rect_inset(computed_rect, border_thickness/2)` (see the vendored-raylib note below). Scissor is symmetric per node (begin, re-apply after each child, end) and rects are rounded with `roundf`. Text is drawn at the inner rect's origin.
+- `render_box` (pre-order): background, border, children, text. Border is drawn with `DrawRectangleLinesEx(computed_rect, border_thickness)`, with no inset — the stroke fills exactly the band `padding_box` reserves, so a clipping child no longer eats it. Scissor is symmetric per node (begin, re-apply after each child, end) and rects are rounded with `roundf`. Text is drawn at the inner rect's origin.
 - `UI_EndFrame`: `measure_absolute_values` → `measure_dependent_values` → `render_box`, then pops the parent, clears the build arena, advances `run_index`.
 - Hardcoded colors live under `#ifdef ENABLE_HACKY` and are used unguarded on purpose, so removing the flag fails the build until they are deleted.
-- `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, `border 2`, axis Y) with a 48px top bar (`border 2`), then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`, `border 2`) and a main box (`Grow`×`Grow`, `border 2`, `Clip`) containing a 1000×1000 `child1`. `content` has `DrawBorder` but no `border_thickness`, so it draws nothing.
+- `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, `border 2`, axis Y) with a 48px top bar (`border 2`), then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`, `border 2`, axis Y, `gap 8`) and a main box (`Grow`×`Grow`, `border 2`, `Clip`) containing a 1000×1000 `child1`. The sidebar holds `sidebar-item1` (`Text`×`Text`, `padding 8`, `border 2`, text "texto") and `button-1`, which is the M1 button-shaped box: `Text`×`Text`, `padding 4`, `border 1`, text "click me!", flagged `DrawBackground | DrawBorder | DrawText | Clickable | HotAnimation | ActiveAnimation`. Those three interaction flags are inert until M2. `content` has `DrawBorder` but no `border_thickness`, so it draws nothing.
 - `build.sh` compiles `src/app/app.c`, which includes `src/ui/ui.c`; `compile_flags.txt` has `-I./src`.
 
 Remaining issues in this slice:
@@ -24,7 +24,9 @@ Remaining issues in this slice:
 - Scissor rects are rounded but not clamped to the window (risk item 8).
 - No interaction or persistent cache yet.
 
-Next: the clip edge is the padding box and border thickness is per box. Measured on the running app (window capture, 900×600, `main.computed_rect = {198.8, 66, 683.2, 516}`): with the border drawn at `rect_inset(computed_rect, t/2)` the stroke sits 1px inside the reserved band, its inner half overlaps the padding-box clip, and an overflowing child (`child1`) eats it on the right/bottom only — 2px top/left, 1px right/bottom. Fix: draw at `computed_rect` with no inset. F1 outlines are dropped.
+Next: `UI_Fit()` in the demo. The constructor and both passes already handle it, so the step is only about placing a Fit box whose children are `Px`/`Text` sized — a `Grow`/`Percentage` child measures 0 in the absolute pass and makes the Fit box collapse to `2*padding + 2*border`. Expected numbers for a sidebar Fit row (`padding 4`, `border 1`, `gap 4`, children `Px(40)×Px(20)` and `Px(60)×Px(20)`): 114×30.
+
+Closed item: with the border drawn at `rect_inset(computed_rect, t/2)` the stroke sat 1px inside the reserved band, its inner half overlapped the padding-box clip, and an overflowing child (`child1`) ate it on the right/bottom only — 2px top/left, 1px right/bottom (window capture, 900×600, `main.computed_rect = {198.8, 66, 683.2, 516}`). Border is now drawn at `computed_rect` with no inset. F1 outlines are dropped.
 
 ### Vendored raylib facts (verified in `lib/raylib/src`)
 
@@ -187,7 +189,7 @@ Five kinds:
 - **Grow** — weighted share of leftover space
 - **Fit** — sum of children along the child axis, max along the cross axis
 
-Convenience constructors: `UI_Px`, `UI_Text`, `UI_Pct`, `UI_Grow`, `UI_Fit`.
+Convenience constructors: `UI_Px`, `UI_Text`, `UI_Percentage`, `UI_Grow`, `UI_Fit`.
 
 Percent and Grow are relative to the parent's inner size after padding and border. Do not use them inside a Fit parent unless the parent has a known minimum size.
 
@@ -539,7 +541,7 @@ M1 is done when:
 
 1. Read this file and the current sources: `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/*`, `src/ui/*`, `build.sh`, `compile_flags.txt`.
 2. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
-3. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: both layout passes, `render_box`, the parent stack, the demo screen (top bar, sidebar/content row), the inner rect, cross-axis `align`, per-box `border_thickness` (intrinsic, padding box, clip edge), and `Clip` narrowing children to the padding box are in place. Next: add `UI_Text`/`UI_Fit` size constructors and exercise them in the sidebar, then a button-shaped box. F1 outlines are dropped.
+3. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: both layout passes, `render_box`, the parent stack, the demo screen (top bar, sidebar/content row, `sidebar-item1`, `button-1`), the inner rect, cross-axis `align`, per-box `border_thickness` (intrinsic, padding box, clip edge), `Clip` narrowing children to the padding box, and the border drawn at `computed_rect` are in place. `UI_Text()` and `UI_Fit()` exist and `Text` is exercised. Next: exercise `UI_Fit()` in the demo with `Px`/`Text` children, which closes M1's "boxes can use pixels, text size, percent, grow, and fit". F1 outlines are dropped.
 4. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
 5. Do not ask the user to re-confirm decisions already recorded in this file.
 6. Keep the demo screen generic until M4.
