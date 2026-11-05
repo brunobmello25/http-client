@@ -1,6 +1,6 @@
 # UI System Plan — HTTP Client
 
-**Status:** direction approved; M1 layout + render + demo screen in place (both passes, `render_box`, working parent stack, top bar and sidebar/content row, inner rect, cross-axis `align`). Clip edge is the padding box, border thickness is per box, and the border now draws at `computed_rect` (the measured artifact below is fixed). `UI_Text()` and `UI_Fit()` constructors exist; `Text` is exercised in the sidebar by `sidebar-item1` and `button-1` (a button-shaped box), and `Fit` by `fit-parent` (114×30, the predicted numbers). Cross-axis `align` was verified by centering the sidebar's children. Next: the two M1 acceptance checks (resize reflow, frame arena does not grow), then M2.  
+**Status:** M1 is done — the demo builds, the window resizes and reflows, and the frame arena no longer moves: the arena reserves 64 GB and commits pages on demand, so a push never reallocates and existing pointers stay valid. M2 has started; the current piece is the keyed state table (lookup side, no interaction queries yet). `ArenaClear` moved out of `UI_EndFrame` into `UI_BeginFrame`, where it clears only the build arena about to be used, so the previous frame's tree survives until it is needed again.  
 **Project:** `/home/bruno.mello/dev/personal/http-client`  
 **Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
 **Last updated:** 2026-11-05
@@ -12,9 +12,10 @@
 - `measure_absolute_values` (post-order): Pixels; Text (`MeasureTextEx`, default font, 24, spacing 0); Fit (sum on the child axis with the gap fencepost, max on the cross axis). Text and Fit both add `2*padding + 2*border_thickness`. Percent/Grow stay 0.
 - `measure_dependent_values` (pre-order): computes `padding_box = rect_inset(computed_rect, border_thickness)`, then `inner_rect = rect_inset(padding_box, padding)` and stores it on the node; accumulates fixed/Percent/Grow sizes and gaps, resolves sizes, writes `computed_rect`, advances by `size + gap`, applies cross-axis `align` (start/center/end/stretch), propagates `clip_rect` (the container's `Clip` narrows all its children to `intersect(clip_rect, padding_box)`, otherwise children inherit), recurses.
 - `render_box` (pre-order): background, border, children, text. Border is drawn with `DrawRectangleLinesEx(computed_rect, border_thickness)`, with no inset — the stroke fills exactly the band `padding_box` reserves, so a clipping child no longer eats it. Scissor is symmetric per node (begin, re-apply after each child, end) and rects are rounded with `roundf`. Text is drawn at the inner rect's origin.
-- `UI_EndFrame`: `measure_absolute_values` → `measure_dependent_values` → `render_box`, then pops the parent, clears the build arena, advances `run_index`.
+- `UI_EndFrame`: `measure_absolute_values` → `measure_dependent_values` → `render_box`, then pops the parent (asserting the stack is empty) and advances `run_index`. It does not clear anything. `UI_BeginFrame` clears `build_arenas[run_index % 2]` right before building into it, so the other arena still holds the previous frame's tree.
+- Arena: `ArenaAlloc(commit_size)` reserves 64 GB, commits `commit_size` up front, and `ArenaPushNonZero` commits more pages on demand; it asserts (`Arena out of memory`) only past the reservation. Nothing is ever reallocated or moved, so pointers into an arena stay valid and the old "growth invalidates pointers" risk is gone. The two build arenas are `KB(512)`, permanent/frame arenas in `main.c` are `MB(8)`.
 - Hardcoded colors live under `#ifdef ENABLE_HACKY` and are used unguarded on purpose, so removing the flag fails the build until they are deleted.
-- `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, `border 2`, axis Y) with a 48px top bar (`border 2`), then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`, `border 2`, axis Y, `gap 8`) and a main box (`Grow`×`Grow`, `border 2`, `Clip`) containing a 1000×1000 `child1`. The sidebar holds `sidebar-item1` (`Text`×`Text`, `padding 8`, `border 2`, text "texto") and `button-1`, which is the M1 button-shaped box: `Text`×`Text`, `padding 4`, `border 1`, text "click me!", flagged `DrawBackground | DrawBorder | DrawText | Clickable | HotAnimation | ActiveAnimation`. Those three interaction flags are inert until M2. The sidebar also holds `fit-parent`: `Fit`×`Fit`, `padding 4`, `border 1`, `child_gap 4`, default axis X, containing `fit-child-1` (`Px(40)`×`Px(20)`) and `fit-child-2` (`Px(60)`×`Px(20)`), both `Px`-sized children with `border 1`; it measures 114×30 and is the M1 proof for Fit. `content` has `DrawBorder` but no `border_thickness`, so it draws nothing.
+- `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, `border 2`, axis Y) with a 48px top bar (`border 2`), then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`, `border 2`, axis Y, `gap 8`, `Clip`) and a main box (`Grow`×`Grow`, `border 2`, `Clip`) containing a 1000×1000 `child1`. The sidebar holds `sidebar-item1` (`Text`×`Text`, `padding 8`, `border 2`, text "texto") and `button-1`, which is the M1 button-shaped box: `Text`×`Text`, `padding 4`, `border 1`, text "click me!", flagged `DrawBackground | DrawBorder | DrawText | Clickable | HotAnimation | ActiveAnimation`. Those three interaction flags are inert until M2. The sidebar also holds `fit-parent`: `Fit`×`Fit`, `padding 4`, `border 1`, `child_gap 4`, default axis X, containing `fit-child-1` (`Px(40)`×`Px(20)`) and `fit-child-2` (`Px(60)`×`Px(20)`), both `Px`-sized children with `border 1`; it measures 114×30 and is the M1 proof for Fit. `content` has `DrawBorder` but no `border_thickness`, so it draws nothing.
 - `build.sh` compiles `src/app/app.c`, which includes `src/ui/ui.c`; `compile_flags.txt` has `-I./src`.
 
 Remaining issues in this slice:
@@ -22,9 +23,11 @@ Remaining issues in this slice:
 - Cross-axis `Grow` is a weight share of `inner_cross`; Percent/Grow children inside a Fit parent measure 0 in the absolute pass, per the documented constraint.
 - Percent and Grow produce fractional rects (`sidebar` is `0.2 × 864 = 172.8`), so `computed_rect` coordinates are floats and grow-derived edges land on fractions. Anything that reasons about pixel coverage has to account for that (see the measured border artifact below).
 - Scissor rects are rounded but not clamped to the window (risk item 8).
-- No interaction or persistent cache yet.
+- No interaction or persistent cache yet. M2 is at the lookup-only stage: the table (hash, probe, claim on miss) is the current piece, nothing reads `last_rect` yet.
 
-Next: the two M1 acceptance checks, neither of which needs new code — resize the window and confirm the demo reflows, and confirm the frame arena does not grow across a full frame. After that M2 starts with the keyed state table.
+Next: the keyed state table, lookup side only — hash the explicit id into a key, find or claim the slot, stamp `last_frame`. Then `last_rect`, `hot`, and turning `UI_Comm` into a real result.
+
+Closed item: M1 acceptance. Window resize reflows correctly, and the frame arena does not grow (it commits pages instead of reallocating, so the old pointer-invalidation failure mode cannot happen).
 
 Closed item: `UI_Fit()` in the demo. `fit-parent` measures 114×30 as predicted (`40 + 60 + 4` on the main axis plus `2*4 + 2*1`), which closes M1's "boxes can use pixels, text size, percent, grow, and fit".
 
@@ -361,6 +364,17 @@ Do not build a custom renderer yet. raylib already batches. Keep the flags and s
 
 V1 assumes interactive boxes do not overlap. When dropdowns or tooltips arrive, add an explicit topmost/pre-hit-test pass over the previous frame's layout, as Part 4 describes.
 
+### Keyed state table (M2, agreed shape)
+
+- A flat array of `UI_BoxState` with power-of-two capacity (1024 is plenty for this demo), pushed once from the persistent arena next to `UI` in `UI_Init`. Never from a build arena — the table must outlive every frame.
+- `key == 0` means "empty slot". A hash that comes out 0 is bumped to 1 so a real key can never be mistaken for a sentinel.
+- Key is a 64-bit hash of the explicit `id` string. Nothing in `base/` hashes yet; FNV-1a 64 is the intended choice (a multiply and an xor per byte, two fixed constants). It can live in `base_string.c` or stay static in `ui.c`; `base_string.c` costs a restart before edits hot reload.
+- Lookup: `index = key & (capacity - 1)`, then linear probing (+1 per step) until `slot->key == key` (found) or `slot->key == 0` (miss). On a miss, claim that slot: zero it, write the key.
+- No per-slot deletion in v1. Open addressing can only stop on an empty slot if nothing was ever removed; removing an entry in the middle would cut the probe chain of later colliders. Pruning is therefore "clear the whole table and let it refill", which costs one frame of animation state and is invisible.
+- `last_frame` is `run_index`. If a found entry already has `last_frame == run_index`, the same id was built twice this frame: that is the duplicate-key assert.
+- Entries are created for every box with a nonzero id (roughly 20 today), not only `Clickable` ones, so the rule stays "no key means transient". Open question, decide when writing it.
+- State is not just the rect: `hot_t`, `active_t`, the active key, scroll offsets, and later the caret all need this home. The double-buffered build arenas keeping the previous tree alive is not a substitute, since that tree is overwritten two frames later.
+
 ---
 
 ## Text input (M3)
@@ -414,8 +428,7 @@ Follow Part 8 for important mutations:
 
 - `main.c` includes `base_arena.c` and `base_string.c`; those symbols are exported to `app.so` via `-rdynamic`.
 - Text-editing helpers should live in `app.so` (e.g. `ui_text.c`) so hot reload picks them up. Avoid adding them to `base_string.c` unless a restart is acceptable.
-- Bump the permanent and frame arenas to roughly 4 MB each.
-- Add a debug assert or explicit failure when an arena grows, because `ArenaPush` currently reallocates and moves the arena, invalidating existing pointers.
+- Arenas reserve 64 GB and commit on demand (done): `ArenaPushNonZero` commits pages instead of reallocating, so nothing moves and pointers stay valid. `Arena out of memory` asserts only past the reservation. `main.c` allocates the permanent and frame arenas at `MB(8)` each.
 - Load the font at a fixed size (e.g. `LoadFontEx` at 32 or 48) and draw at the sizes defined by the style.
 
 ---
@@ -516,7 +529,7 @@ Acceptance:
 
 ## Risks and prerequisites
 
-1. **Arena realloc invalidates pointers.** `ArenaPush` reallocates and moves the arena when full, invalidating all existing pointers. Preallocate enough memory (about 4 MB for permanent and frame arenas) or implement a chunked arena before relying on large pointer-based trees. Add a debug check when growth occurs.
+1. **Arena growth (resolved).** `ArenaAlloc` reserves 64 GB and `ArenaPushNonZero` commits pages on demand, so a push never reallocates or moves the arena, and pointers stay valid. Past the reservation it asserts `Arena out of memory` instead of growing.
 2. **`string_from_cstr` does not NUL-terminate.** Use a UI helper that copies into the frame arena with a trailing NUL, or always use `string_to_cstr`.
 3. **`TextFormat` uses a static ring buffer.** Never store its pointer in a box. Copy immediately.
 4. **Duplicate IDs collide.** Assert or warn in debug. Loops must use unique IDs.
@@ -537,7 +550,7 @@ M1 is done when:
 - all text is measured and drawn with the same font settings
 - boxes can use pixels, text size, percent, grow, and fit
 - clipping works for at least one nested region
-- the frame arena survives a full frame without growth
+- the frame arena survives a full frame without growth (it commits pages instead of reallocating — verified)
 
 ---
 
@@ -545,7 +558,7 @@ M1 is done when:
 
 1. Read this file and the current sources: `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/*`, `src/ui/*`, `build.sh`, `compile_flags.txt`.
 2. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
-3. Continue M1 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: M1 construction is finished — both layout passes, `render_box`, the parent stack, the demo screen (top bar, sidebar/content row, `sidebar-item1`, `button-1`, `fit-parent`), the inner rect, cross-axis `align`, per-box `border_thickness` (intrinsic, padding box, clip edge), `Clip` narrowing children to the padding box, and the border drawn at `computed_rect` are in place. All five size kinds have a live box, so M1's layout-coverage item is closed. What remains for M1 is verification only: resize reflow and no frame-arena growth. Then M2 (keyed state table, `last_rect`, hot/active/pressed/clicked, `UI_Button`). F1 outlines are dropped.
+3. Continue M2 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: M1 is done (demo, both passes, `render_box`, parent stack, all five size kinds, clipping, resize reflow, arena that commits instead of reallocating). M2 has begun at the lookup side of the keyed state table: hash the id, probe, claim on miss, stamp `last_frame`; nothing reads `last_rect` yet. Then `last_rect` + `hot`, `hot/active/pressed/clicked`, `UI_Button`, animations.
 4. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
 5. Do not ask the user to re-confirm decisions already recorded in this file.
 6. Keep the demo screen generic until M4.
