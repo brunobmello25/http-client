@@ -214,7 +214,7 @@ UI* UI_Init(Arena* arena) {
 	UI* ui = PushStruct(arena, UI);
 
 	for(i32 i = 0; i < ArrayCount(ui->build_arenas); i++) {
-		ui->build_arenas[i] = ArenaAlloc(MB(8));
+		ui->build_arenas[i] = ArenaAlloc(KB(512));
 	}
 
 	return ui;

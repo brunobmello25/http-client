@@ -47,4 +47,7 @@ typedef size_t usize;
 #define Min(a, b) ((a < b) ? a : b)
 #define Clamp(a, min, max) (Min(Max(a, min), max))
 
+#define AlignPow2(x, b) (((x) + (b) - 1) & ~((b) - 1))
+#define AlignOf(T) __alignof(T)
+
 #endif

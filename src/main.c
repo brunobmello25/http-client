@@ -81,3 +81,4 @@ int main(void) {
 
 #include "base/base_arena.c"
 #include "base/base_string.c"
+#include "os/os_core_linux.c"

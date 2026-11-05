@@ -1,45 +1,83 @@
-#include <stdlib.h>
 #include "base_arena.h"
 #include "base_core.h"
 
+#include "../os/os_core.h"
+
 #define ARENA_HEADER_SIZE sizeof(Arena)
 
-Arena *ArenaAlloc(u64 initial_capacity) {
-	void *memory = calloc(sizeof(Arena) + initial_capacity, 1);
-	Arena* arena = (Arena*)memory;
-	arena->capacity = initial_capacity;
-	arena->base = (void*)((Arena*)memory + 1);
-	arena->offset = 0;
+Arena *ArenaAlloc(u64 initial_commit_size) {
+	u64 reserve_size = GB(64);
+	u64 page = OS_PageSize();
+	reserve_size = AlignPow2(ARENA_HEADER_SIZE + reserve_size, page);
+	initial_commit_size = AlignPow2(ARENA_HEADER_SIZE + initial_commit_size, page);
+
+	void *base = OS_Reserve(reserve_size);
+	OS_Commit(base, initial_commit_size);
+
+	Arena *arena = (Arena *)base;
+	arena->current = arena;
+	arena->offset = sizeof(Arena);
+	arena->commited = initial_commit_size;
+	arena->reserved = reserve_size;
 	return arena;
 }
 
-void ArenaRelease(Arena* arena) { 
-	void* memory = (void*)(arena - 1);
-	free(memory);
-}
+void ArenaRelease(Arena *arena) { OS_Release((void *)arena, arena->reserved); }
 
-void* ArenaPush(Arena *arena, u64 size) {
-	if(arena->offset + size > arena->capacity) {
-		void* memory = (void*)(arena - 1);
-		arena->capacity *= 1.5;
-		memory = realloc(memory, arena->capacity);
-		arena->base = (void*)((Arena*)memory + 1);
-	}
-
-	void *result = arena->base + arena->offset;
+void *ArenaPush(Arena *arena, u64 size, u64 align) {
+	void *result = ArenaPushNonZero(arena, size, align);
 	MemoryZero(result, size);
-	arena->offset += size;
-
 	return result;
 }
 
-void ArenaClear(Arena *arena) { arena->offset = 0; }
+void *ArenaPushNonZero(Arena *arena, u64 size, u64 align) {
+	u64 offset = AlignPow2(arena->offset, align);
+	u64 end = offset + size;
+
+	if (end > arena->reserved) {
+		Assert(!"Arena out of memory");
+		return 0;
+	}
+
+	if (end > arena->commited) {
+		u64 page = OS_PageSize();
+		u64 new_commit = AlignPow2(end, page);
+		u64 commit_delta = new_commit - arena->commited;
+		OS_Commit((u8 *)arena + arena->commited, commit_delta);
+		arena->commited = new_commit;
+	}
+
+	arena->offset = end;
+
+	return (u8 *)arena + offset;
+}
+
+u64 ArenaOffset(Arena *arena) {return arena->offset;}
+
+void ArenaPopTo(Arena *arena, u64 offset) {
+	if (offset < sizeof(Arena)) {
+		offset = sizeof(Arena);
+	}
+
+	arena->offset = offset;
+}
+
+void ArenaPop(Arena *arena, u64 amount) {
+	u64 pos_old = ArenaOffset(arena);
+	u64 pos_new = pos_old;
+	if (amount < pos_old) {
+		pos_new = pos_old - amount;
+	}
+	ArenaPopTo(arena, pos_new);
+}
+
+void ArenaClear(Arena *arena) { ArenaPopTo(arena, sizeof(Arena)); }
 
 Temp TempBegin(Arena *arena) {
 	Temp temp = {0};
 	temp.arena = arena;
-	temp.original_offset = arena->offset;
+	temp.original_offset = ArenaOffset(arena);
 	return temp;
 }
 
-void TempEnd(Temp temp) { temp.arena->offset = temp.original_offset; }
+void TempEnd(Temp temp) { ArenaPopTo(temp.arena, temp.original_offset); }
