@@ -227,6 +227,7 @@ void UI_BeginFrame(UI* ui) {
 	s_ui->window_height = GetScreenHeight();
 
 	s_ui->arena = s_ui->build_arenas[s_ui->run_index % ArrayCount(s_ui->build_arenas)];
+	ArenaClear(s_ui->arena);
 
 	UI_Box* root = PushStruct(s_ui->arena, UI_Box);
 
@@ -288,7 +289,6 @@ void UI_EndFrame() {
 	UI_PopParent();
 	Assert(!s_ui->parent_stack);
 
-	ArenaClear(s_ui->arena);
 	s_ui->run_index += 1;
 }
 
