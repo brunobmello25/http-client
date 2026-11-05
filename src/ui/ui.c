@@ -286,6 +286,7 @@ void UI_EndFrame() {
 	render_box(root);
 
 	UI_PopParent();
+	Assert(!s_ui->parent_stack);
 
 	ArenaClear(s_ui->arena);
 	s_ui->run_index += 1;
@@ -313,6 +314,7 @@ UI_Box* UI_BoxMake_(const char* id, UI_BoxMakeParams params) {
 	// TODO: maybe gate this text calculation only if flag and text were actually provided
 	box->text = string_to_cstr(s_ui->arena, params.text);
 	box->padding = params.padding;
+	box->align = params.align;
 	box->child_gap = params.child_gap;
 	box->child_axis = params.child_axis;
 	box->border_color = params.border_color;

@@ -70,6 +70,24 @@ extern APP_LOOP(app_loop) {
 										   .border_thickness = 1,
 										   .border_color = WHITE,
 										   .padding = 4);
+
+					UI_PushParent(UI_BoxMake("fit-parent", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
+														   .size = {UI_Fit(), UI_Fit()},
+														   .padding = 4,
+														   .border_thickness = 1,
+														   .child_gap = 4,
+														   .border_color = YELLOW));
+
+						UI_BoxMake("fit-child-1", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
+												  .size = {UI_Px(40), UI_Px(20)},
+												  .border_color = WHITE,
+												  .border_thickness = 1);
+						UI_BoxMake("fit-child-2", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
+												  .size = {UI_Px(60), UI_Px(20)},
+												  .border_color = WHITE,
+												  .border_thickness = 1);
+
+					UI_PopParent();
 				UI_PopParent();
 			}
 			{ // MAIN
