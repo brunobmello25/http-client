@@ -49,7 +49,7 @@ extern APP_LOOP(app_loop) {
 												.child_gap = 8,
 									 			.border_color= GREEN));
 			{ // SIDEBAR
-				UI_PushParent(UI_BoxMake("sidebar", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder,
+				UI_PushParent(UI_BoxMake("sidebar", .flags = UI_BoxFlag_DrawBackground | UI_BoxFlag_DrawBorder | UI_BoxFlag_Clip,
 									  .size = {UI_Percentage(0.2), UI_Grow(1)},
 									  .padding = 8,
 									  .border_thickness = 2,

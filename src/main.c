@@ -61,6 +61,7 @@ void reload_app(AppLib* lib, AppState* state) {
 }
 
 int main(void) {
+	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
 	InitWindow(900, 600, "HTTP Client");
 
 	Arena *permanent_arena = ArenaAlloc(MB(8));
