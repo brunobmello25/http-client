@@ -1,11 +1,11 @@
+#include "base/base_arena.h"
+#include "base/base_core.h"
+#include "app/app.h"
+
 #include <raylib.h>
 #include <dlfcn.h>
 #include <stdio.h>
 #include <sys/stat.h>
-
-#include "base/base_arena.h"
-#include "base/base_core.h"
-#include "app/app.h"
 
 #define LIBPATH "./app.so"
 

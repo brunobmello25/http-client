@@ -1,9 +1,10 @@
 #ifndef APP_H
 #define APP_H
 
-#include <raylib.h>
 #include "base/base_arena.h"
 #include "ui/ui.h"
+
+#include <raylib.h>
 
 typedef struct {
 	Arena* permanent_arena;

@@ -1,12 +1,12 @@
 #ifndef UI_H
 #define UI_H
 
-// TODO: decide if i want to abstract raylib out of this ui layer and have our own data structures
-#include <raylib.h>
-
 #include "base/base_arena.h"
 #include "base/base_core.h"
 #include "base/base_string.h"
+
+// TODO: decide if i want to abstract raylib out of this ui layer and have our own data structures
+#include <raylib.h>
 
 typedef enum UI_Axis2 {
 	UI_Axis2_X,
