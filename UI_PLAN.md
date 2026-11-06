@@ -1,6 +1,6 @@
 # UI System Plan — HTTP Client
 
-**Status:** M1 is done — the demo builds, the window resizes and reflows, and the frame arena no longer moves: the arena reserves 64 GB and commits pages on demand, so a push never reallocates and existing pointers stay valid. M2's keyed state table is written: chained buckets (not open addressing), FNV-1a 64 hash, `UI_BoxStateGet` called once per box from `UI_BoxMake_`, `last_frame_index` stamped on both hit and miss, duplicate-key assert on the hit path. Nothing reads `box->state` yet, so no `last_rect`, no `hot`, no interaction. `ArenaClear` moved out of `UI_EndFrame` into `UI_BeginFrame`, where it clears only the build arena about to be used, so the previous frame's tree survives until it is needed again.  
+**Status:** M1 is done — the demo builds, the window resizes and reflows, and the frame arena no longer moves: the arena reserves 64 GB and commits pages on demand, so a push never reallocates and existing pointers stay valid. M2's keyed state table is written: chained buckets (not open addressing), FNV-1a 64 hash, `UI_BoxStateGet` called once per box from `UI_BoxMake_`, `last_frame_index` stamped on both hit and miss, duplicate-key assert on the hit path. Nothing reads `box->state` yet, so no `last_rect`, no `hot`, no interaction. **Work is paused** on the blocking question in "Open question (blocking)" below: whether a separate `UI_BoxState` should exist at all, or whether Ryan's single-node reuse is the required shape. `ArenaClear` moved out of `UI_EndFrame` into `UI_BeginFrame`, where it clears only the build arena about to be used, so the previous frame's tree survives until it is needed again.  
 **Project:** `/home/bruno.mello/dev/personal/http-client`  
 **Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
 **Last updated:** 2026-11-06
@@ -18,6 +18,34 @@
 - Hardcoded colors live under `#ifdef ENABLE_HACKY` and are used unguarded on purpose, so removing the flag fails the build until they are deleted.
 - `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, `border 2`, axis Y) with a 48px top bar (`border 2`), then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`, `border 2`, axis Y, `gap 8`, `Clip`) and a main box (`Grow`×`Grow`, `border 2`, `Clip`) containing a 1000×1000 `child1`. The sidebar holds `sidebar-item1` (`Text`×`Text`, `padding 8`, `border 2`, text "texto") and `button-1`, which is the M1 button-shaped box: `Text`×`Text`, `padding 4`, `border 1`, text "click me!", flagged `DrawBackground | DrawBorder | DrawText | Clickable | HotAnimation | ActiveAnimation`. Those three interaction flags are inert until M2. The sidebar also holds `fit-parent`: `Fit`×`Fit`, `padding 4`, `border 1`, `child_gap 4`, default axis X, containing `fit-child-1` (`Px(40)`×`Px(20)`) and `fit-child-2` (`Px(60)`×`Px(20)`), both `Px`-sized children with `border 1`; it measures 114×30 and is the M1 proof for Fit. `content` has `DrawBorder` but no `border_thickness`, so it draws nothing.
 - `build.sh` compiles `src/app/app.c`, which includes `src/ui/ui.c`; `compile_flags.txt` has `-I./src`.
+
+## Open question (blocking) — how Ryan persists per-node state without a separate state type
+
+**Status: unresolved. Nothing about M2 interaction (`last_rect`, `hot`, `hot_t`, `active_t`, `active_key`, `UI_Button`) is written until this is answered from his source, not from the articles' prose. The project is paused until the user is at the machine that has the articles.**
+
+User's constraint, stated 2026-11-06 and non-negotiable: *"if we are following a different approach than what ryan does, thats WRONG. we CAN simplify ryan's approach, but we CANT change it."* Matching his mechanism is the requirement; compressing or simplifying it is allowed; substituting a different mechanism is not. This overrides the earlier assistant recommendation to keep `UI_Box` (per-frame) separate from `UI_BoxState` (persistent). That split was the assistant's invention, not his.
+
+The user's phrasing of the question: Ryan has a way to persist state between frames and query it *without* a separate state struct. What is it?
+
+What is established from Parts 2 and 3 (fetched from dgtlgrove.com on 2026-11-06):
+
+- `UI_Widget` is one struct: tree links (`first`/`last`/`next`/`prev`/`parent`), hash links (`hash_next`/`hash_prev`), `key`, `last_frame_touched_index`, per-frame builder fields (`flags`, `string`, `semantic_size`), computed fields (`computed_rel_position`, `computed_size`, `rect`), and persistent `hot_t`/`active_t`. There is no second state type.
+- "On every frame, the tree links section will be rewritten from scratch for the entire hierarchy. The hash links are used to look up the persistent part of the structure every frame."
+- Pruning is by `last_frame_touched_index < current_frame_index`.
+- `hot` is not stored on the widget: `UI_CommFromWidget` returns `hovering` in the `UI_Comm`, and `hot_t`/`active_t` are the only persistent animation data. There is no per-frame "is hot" bit.
+
+What the articles do **not** state, and what has to be read off his actual code:
+
+1. **Where the widget nodes are allocated.** If the node is both tree node and cache entry, it cannot be a fresh push into an arena that is cleared each frame or every other frame — the same key must resolve to the same bytes. Which arena, and what its lifetime is.
+2. **What the make/lookup does on a hit vs a miss**: reuse the existing node in place, or push a new node and copy persistent fields into it? If reuse, exactly what is reset when the tree links are rewritten — a stale `first` would append this frame's children onto last frame's list.
+3. **Reset discipline on reuse.** A fresh arena push is zeroed (`ArenaPush`); a reused node is not. Which fields get reset, and how the builder params left at their default (`.padding`, `.align`, ...) do not silently keep last frame's values.
+4. **Whether the previous frame's tree is kept alive at all**, and if so what reads it. This decides whether `build_arenas[2]` still has a job for boxes, or is reduced to text copies and `UI_BoxStackNode`s.
+5. **How pruning reclaims memory** — free list, bucket unlink only, or nothing.
+6. **Where per-key text lives** if the node is reused, since `box->text` currently points into the build arena that gets cleared.
+
+Recorded so it is not re-argued: the two build arenas do not answer this by themselves. They give a one-frame read-only snapshot of the *tree*, not the same *node* across frames; the same key lands at a different address every frame. Carrying persistent fields across that gap is a copy, and a copy is the state struct again. If reading his code shows the copy is in fact what he does, then the copy is what gets implemented — but that is not to be assumed in advance.
+
+**Assistant position, stated plainly: I do not know for certain what his mechanism is.** Parts 2 and 3 imply one node per key reused across frames, but neither specifies allocation, reuse, or reset. Guessing here is what produced the wrong split in the first place.
 
 Remaining issues in this slice:
 
@@ -572,7 +600,8 @@ M1 is done when:
 
 1. Read this file and the current sources: `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/*`, `src/ui/*`, `build.sh`, `compile_flags.txt`.
 2. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
-3. Continue M2 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: the keyed state table is done (chaining, FNV-1a, one lookup per box in `UI_BoxMake_`, stamp on hit and miss, duplicate assert). `box->state` is written and never read. Next is `last_rect` — write `computed_rect` into the state at the end of the frame, then compute `hot` against the previous frame's rect, then `active_key`, animations, `UI_Button`.
-4. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
-5. Do not ask the user to re-confirm decisions already recorded in this file.
-6. Keep the demo screen generic until M4.
+3. **Do not continue M2 yet.** The first thing to settle is the blocking question above ("Open question (blocking) — how Ryan persists per-node state without a separate state type"), read from his code with the articles in front of both of you. M2 stopping point for reference: the keyed state table is done (chaining, FNV-1a, one lookup per box in `UI_BoxMake_`, stamp on hit and miss, duplicate assert), `box->state` is written and never read, and no `last_rect`/`hot_t`/`active_t`/`active_key` exists. Whether `UI_BoxState` survives at all depends on that answer.
+4. After that question is answered, continue M2 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead.
+5. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
+6. Do not ask the user to re-confirm decisions already recorded in this file.
+7. Keep the demo screen generic until M4.
