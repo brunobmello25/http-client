@@ -1,18 +1,19 @@
 # UI System Plan — HTTP Client
 
-**Status:** M1 is done — the demo builds, the window resizes and reflows, and the frame arena no longer moves: the arena reserves 64 GB and commits pages on demand, so a push never reallocates and existing pointers stay valid. M2 has started; the current piece is the keyed state table (lookup side, no interaction queries yet). `ArenaClear` moved out of `UI_EndFrame` into `UI_BeginFrame`, where it clears only the build arena about to be used, so the previous frame's tree survives until it is needed again.  
+**Status:** M1 is done — the demo builds, the window resizes and reflows, and the frame arena no longer moves: the arena reserves 64 GB and commits pages on demand, so a push never reallocates and existing pointers stay valid. M2's keyed state table is written: chained buckets (not open addressing), FNV-1a 64 hash, `UI_BoxStateGet` called once per box from `UI_BoxMake_`, `last_frame_index` stamped on both hit and miss, duplicate-key assert on the hit path. Nothing reads `box->state` yet, so no `last_rect`, no `hot`, no interaction. `ArenaClear` moved out of `UI_EndFrame` into `UI_BeginFrame`, where it clears only the build arena about to be used, so the previous frame's tree survives until it is needed again.  
 **Project:** `/home/bruno.mello/dev/personal/http-client`  
 **Reference articles:** `/home/brubs/dev/dgtlgrove-ui` (all 10 from Ryan Fleury's UI series)  
-**Last updated:** 2026-11-05
+**Last updated:** 2026-11-06
 
-## Current progress (2026-11-05)
+## Current progress (2026-11-06)
 
 - `src/ui/ui.h`: `UI_Axis2`, `UI_SizeKind`, `UI_Size`, box flags, `UI` context (`root`, `parent_stack`, two build arenas), `UI_Comm`, `UI_BoxMake` params/macro. Size constructors are macros: `UI_Grow(mag)`, `UI_Px(px)`, `UI_Percentage(fraction)`, `UI_Text()`, `UI_Fit()`. `UI_Box` carries `flags`, `parent`/`first`/`next`, `id`, `text`, `size[2]`, `child_axis`, `align`, `padding`, `child_gap`, `border_color`, `border_thickness`, and the computed `computed_rect`, `clip_rect`, `inner_rect`, `intrinsic[2]`.
 - Parent stack works: `UI_PushParent` points the new node's `next` at the current top and moves the top; `UI_PopParent` follows `next`; `UI_BoxMake_` takes `box->parent` from the top node and appends via `first`/`next`, handling the empty-parent case. `parent_stack` starts NULL because the arena is zeroed.
 - `measure_absolute_values` (post-order): Pixels; Text (`MeasureTextEx`, default font, 24, spacing 0); Fit (sum on the child axis with the gap fencepost, max on the cross axis). Text and Fit both add `2*padding + 2*border_thickness`. Percent/Grow stay 0.
 - `measure_dependent_values` (pre-order): computes `padding_box = rect_inset(computed_rect, border_thickness)`, then `inner_rect = rect_inset(padding_box, padding)` and stores it on the node; accumulates fixed/Percent/Grow sizes and gaps, resolves sizes, writes `computed_rect`, advances by `size + gap`, applies cross-axis `align` (start/center/end/stretch), propagates `clip_rect` (the container's `Clip` narrows all its children to `intersect(clip_rect, padding_box)`, otherwise children inherit), recurses.
 - `render_box` (pre-order): background, border, children, text. Border is drawn with `DrawRectangleLinesEx(computed_rect, border_thickness)`, with no inset — the stroke fills exactly the band `padding_box` reserves, so a clipping child no longer eats it. Scissor is symmetric per node (begin, re-apply after each child, end) and rects are rounded with `roundf`. Text is drawn at the inner rect's origin.
-- `UI_EndFrame`: `measure_absolute_values` → `measure_dependent_values` → `render_box`, then pops the parent (asserting the stack is empty) and advances `run_index`. It does not clear anything. `UI_BeginFrame` clears `build_arenas[run_index % 2]` right before building into it, so the other arena still holds the previous frame's tree.
+- `UI_EndFrame`: `measure_absolute_values` → `measure_dependent_values` → `render_box`, then pops the parent (asserting the stack is empty) and advances `frame_index`. It does not clear anything. `UI_BeginFrame` clears `build_arenas[frame_index % 2]` right before building into it, so the other arena still holds the previous frame's tree.
+- Keyed state: `UI_BoxState {last_frame_index, id_hash, next_in_hash_table}`; the `UI` context owns `UI_BoxState* box_state_hash_table[1024]` plus `permanent_arena` and `frame_index`. `hash_ui_box_id` is a static FNV-1a 64 in `ui.c`. `UI_BoxStateGet(id)` hashes, indexes with `% 1024`, walks the bucket chain, and returns the matching entry — otherwise it pushes a new node from the permanent arena and links it at the head. `last_frame_index` is stamped on both hit and miss, before the return, and the hit path asserts `last_frame_index != frame_index` (duplicate id built twice in one frame; the assert is compiled out unless `BUILD_INTERNAL`). `UI_BoxMake_` calls it once per box (`box->state`), so one lookup per id per frame; nothing reads `box->state` yet.
 - Arena: `ArenaAlloc(commit_size)` reserves 64 GB, commits `commit_size` up front, and `ArenaPushNonZero` commits more pages on demand; it asserts (`Arena out of memory`) only past the reservation. Nothing is ever reallocated or moved, so pointers into an arena stay valid and the old "growth invalidates pointers" risk is gone. The two build arenas are `KB(512)`, permanent/frame arenas in `main.c` are `MB(8)`.
 - Hardcoded colors live under `#ifdef ENABLE_HACKY` and are used unguarded on purpose, so removing the flag fails the build until they are deleted.
 - `src/app/app.c`: the demo screen is built — container (`Grow`×`Grow`, `padding 8`, `border 2`, axis Y) with a 48px top bar (`border 2`), then a content row (axis X, `gap 8`) holding a sidebar (`Percentage(0.2)`×`Grow`, `border 2`, axis Y, `gap 8`, `Clip`) and a main box (`Grow`×`Grow`, `border 2`, `Clip`) containing a 1000×1000 `child1`. The sidebar holds `sidebar-item1` (`Text`×`Text`, `padding 8`, `border 2`, text "texto") and `button-1`, which is the M1 button-shaped box: `Text`×`Text`, `padding 4`, `border 1`, text "click me!", flagged `DrawBackground | DrawBorder | DrawText | Clickable | HotAnimation | ActiveAnimation`. Those three interaction flags are inert until M2. The sidebar also holds `fit-parent`: `Fit`×`Fit`, `padding 4`, `border 1`, `child_gap 4`, default axis X, containing `fit-child-1` (`Px(40)`×`Px(20)`) and `fit-child-2` (`Px(60)`×`Px(20)`), both `Px`-sized children with `border 1`; it measures 114×30 and is the M1 proof for Fit. `content` has `DrawBorder` but no `border_thickness`, so it draws nothing.
@@ -23,9 +24,9 @@ Remaining issues in this slice:
 - Cross-axis `Grow` is a weight share of `inner_cross`; Percent/Grow children inside a Fit parent measure 0 in the absolute pass, per the documented constraint.
 - Percent and Grow produce fractional rects (`sidebar` is `0.2 × 864 = 172.8`), so `computed_rect` coordinates are floats and grow-derived edges land on fractions. Anything that reasons about pixel coverage has to account for that (see the measured border artifact below).
 - Scissor rects are rounded but not clamped to the window (risk item 8).
-- No interaction or persistent cache yet. M2 is at the lookup-only stage: the table (hash, probe, claim on miss) is the current piece, nothing reads `last_rect` yet.
+- No interaction yet. The state table exists and every keyed box gets an entry, but `box->state` is written once in `UI_BoxMake_` and never read, so there is no `last_rect`, no `hot`, no `UI_Comm` result.
 
-Next: the keyed state table, lookup side only — hash the explicit id into a key, find or claim the slot, stamp `last_frame`. Then `last_rect`, `hot`, and turning `UI_Comm` into a real result.
+Next: give `UI_BoxState` a `last_rect`, write the box's `computed_rect` into it at the end of the frame, and compute `hot` from the mouse against the previous frame's rect. Then `active_key` in `UI`, `hot/active` animation, and `UI_Button` returning a real `UI_Comm`.
 
 Closed item: M1 acceptance. Window resize reflows correctly, and the frame arena does not grow (it commits pages instead of reallocating, so the old pointer-invalidation failure mode cannot happen).
 
@@ -60,6 +61,15 @@ Read these before doing anything in this project.
 
 The user has explicitly said: “you will *never* write any code, only guide me when/if I ask.”
 
+### What this document is
+
+This file is a context dump written by the assistant, for the assistant. The user does not read it, does not want to be pointed at it, and has not agreed to anything in it just because it is written here. It exists so a fresh session can rebuild the state of the project without re-reading the whole history.
+
+- **Never talk to the user as if he read this file.** No “as the plan says”, no “I recorded that in UI_PLAN.md”, no “check line N”. If a fact matters, say the fact itself.
+- “The plan says X” is never an argument. If X matters to the user right now, justify X from the code or from his own words, or drop it.
+- Only raise the file when the user raises it first, or when he explicitly asks for something to be written into it.
+- Recording something here does not make it a user decision. Locked decisions are the ones he stated in conversation.
+
 ---
 
 ## Review discipline (non-negotiable)
@@ -76,6 +86,7 @@ These rules exist because earlier sessions repeatedly did the wrong thing. Follo
 8. **Never assert library or pixel behaviour you have not checked.** Before saying how a raylib call draws, or why a rendered pixel looks wrong: read the vendored source in `lib/raylib/src`, and if the question is about the frame, measure the actual window (recipe above) or ask the code to show the values. Do not reason from what a library "usually" does, from a newer upstream version, or from a plausible mechanism. A wrong mechanism invented to explain a gap is worse than "I don't know yet".
 9. **Only name variables that are in scope.** Before telling the user to use an expression, check the function they are editing can see every symbol in it. `padding_box` is a local of `measure_dependent_values`; `render_box` cannot use it.
 10. **Correct yourself out loud.** When new evidence kills an earlier claim, say plainly that the earlier claim was wrong and what the evidence is, before moving on. Do not quietly switch to the right answer.
+11. **Present tense is reserved for what is on disk.** Describe a function by what its code does right now, never by what it is meant to do later or by what a later piece will read from it. If a field is written and never read, say “written, never read”. Do not invent a downstream consumer to make an argument coherent — that is how “nothing reads `box->state` yet” turns into the false claim that “everything downstream reads `box->state`”.
 
 ---
 
@@ -364,16 +375,19 @@ Do not build a custom renderer yet. raylib already batches. Keep the flags and s
 
 V1 assumes interactive boxes do not overlap. When dropdowns or tooltips arrive, add an explicit topmost/pre-hit-test pass over the previous frame's layout, as Part 4 describes.
 
-### Keyed state table (M2, agreed shape)
+### Keyed state table (M2, built shape)
 
-- A flat array of `UI_BoxState` with power-of-two capacity (1024 is plenty for this demo), pushed once from the persistent arena next to `UI` in `UI_Init`. Never from a build arena — the table must outlive every frame.
-- `key == 0` means "empty slot". A hash that comes out 0 is bumped to 1 so a real key can never be mistaken for a sentinel.
-- Key is a 64-bit hash of the explicit `id` string. Nothing in `base/` hashes yet; FNV-1a 64 is the intended choice (a multiply and an xor per byte, two fixed constants). It can live in `base_string.c` or stay static in `ui.c`; `base_string.c` costs a restart before edits hot reload.
-- Lookup: `index = key & (capacity - 1)`, then linear probing (+1 per step) until `slot->key == key` (found) or `slot->key == 0` (miss). On a miss, claim that slot: zero it, write the key.
-- No per-slot deletion in v1. Open addressing can only stop on an empty slot if nothing was ever removed; removing an entry in the middle would cut the probe chain of later colliders. Pruning is therefore "clear the whole table and let it refill", which costs one frame of animation state and is invisible.
-- `last_frame` is `run_index`. If a found entry already has `last_frame == run_index`, the same id was built twice this frame: that is the duplicate-key assert.
-- Entries are created for every box with a nonzero id (roughly 20 today), not only `Clickable` ones, so the rule stays "no key means transient". Open question, decide when writing it.
-- State is not just the rect: `hot_t`, `active_t`, the active key, scroll offsets, and later the caret all need this home. The double-buffered build arenas keeping the previous tree alive is not a substitute, since that tree is overwritten two frames later.
+The agreed sketch was a flat open-addressing array. What got written is **separate chaining**, and it works; do not push him back to the array.
+
+- The `UI` context holds `UI_BoxState* box_state_hash_table[1024]` directly (8 KB inside `UI`, which lives in the permanent arena). Bucket heads are pointers, so NULL is the empty sentinel and no hash value needs fixing up.
+- Key is a 64-bit FNV-1a hash of the explicit `id` string, `static hash_ui_box_id` in `ui.c`. It walks bytes until the NUL, so `id` must be a real C string; every box in `app.c` passes a literal.
+- Lookup: `index = id_hash % 1024`, walk `next_in_hash_table` comparing `id_hash`. On a miss, push a `UI_BoxState` from the permanent arena and link it at the head of the bucket.
+- `last_frame_index` is stamped on hit and miss, before returning, so it always means "last frame this id was looked up". The hit path asserts it was not already the current frame — that is the duplicate-id check, and it is compiled out unless `BUILD_INTERNAL`.
+- One lookup per box per frame: `UI_BoxMake_` stores the result in `box->state`. Anything that needs the state later must read it through the box, not call `UI_BoxStateGet` again, or the duplicate assert fires on a legitimate re-read.
+- No deletion and no pruning. Chaining survives a stale link, but entries accumulate; clear the whole table when pruning is actually needed.
+- Entries are created for every box that goes through `UI_BoxMake_`, so the rule is "keyed means it has state". The root is built directly in `UI_BeginFrame` and has none.
+- Collision of hashes (not ids) would silently merge two boxes' state. 64 bits makes that theoretical, not worth handling now.
+- State is not just the rect: `last_rect`, `hot_t`, `active_t`, scroll offsets, and later the caret all belong in this struct.
 
 ---
 
@@ -558,7 +572,7 @@ M1 is done when:
 
 1. Read this file and the current sources: `src/main.c`, `src/app/app.h`, `src/app/app.c`, `src/base/*`, `src/ui/*`, `build.sh`, `compile_flags.txt`.
 2. Confirm the operating rules: **no code from the assistant**, plus the **Review discipline** and **Explanation discipline** sections.
-3. Continue M2 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: M1 is done (demo, both passes, `render_box`, parent stack, all five size kinds, clipping, resize reflow, arena that commits instead of reallocating). M2 has begun at the lookup side of the keyed state table: hash the id, probe, claim on miss, stamp `last_frame`; nothing reads `last_rect` yet. Then `last_rect` + `hot`, `hot/active/pressed/clicked`, `UI_Button`, animations.
+3. Continue M2 by explaining only the current step in prose, from first principles and with a concrete example, then wait for the user to implement. Do not dump a step list and do not plan ahead. Current stopping point: the keyed state table is done (chaining, FNV-1a, one lookup per box in `UI_BoxMake_`, stamp on hit and miss, duplicate assert). `box->state` is written and never read. Next is `last_rect` — write `computed_rect` into the state at the end of the frame, then compute `hot` against the previous frame's rect, then `active_key`, animations, `UI_Button`.
 4. Review the user's existing code when asked; do not rewrite it and do not list what they have not written yet.
 5. Do not ask the user to re-confirm decisions already recorded in this file.
 6. Keep the demo screen generic until M4.

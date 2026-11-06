@@ -49,6 +49,13 @@ typedef enum UI_Align {
 	UI_Align_Stretch,
 } UI_Align;
 
+typedef struct UI_BoxState UI_BoxState;
+struct UI_BoxState {
+	u64 last_frame_index;
+	u64 id_hash;
+	UI_BoxState* next_in_hash_table;
+};
+
 typedef struct UI_Box UI_Box;
 struct UI_Box {
 	UI_BoxFlags flags;
@@ -59,6 +66,7 @@ struct UI_Box {
 
 	// TODO: better id handling later
 	const char* id;
+	UI_BoxState* state;
 
 	char* text;
 
@@ -89,8 +97,9 @@ struct UI_BoxStackNode {
 
 typedef struct {
 	UI_Box* root;
-	u64 run_index;
+	u64 frame_index;
 
+	Arena* permanent_arena;
 	Arena* build_arenas[2];
 	Arena* arena;
 
@@ -98,13 +107,16 @@ typedef struct {
 	f32 window_height;
 
 	UI_BoxStackNode* parent_stack;
+
+	UI_BoxState* box_state_hash_table[1024];
 } UI;
 
-UI* UI_Init(Arena* arena);
+UI* UI_Init(Arena* permanent_arena);
 void UI_BeginFrame(UI* ui);
 void UI_EndFrame();
 void UI_PushParent(UI_Box* parent);
 void UI_PopParent();
+UI_BoxState* UI_BoxStateGet(const char* id);
 
 typedef struct {
 	UI_BoxFlags flags;

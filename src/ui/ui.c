@@ -5,6 +5,7 @@
 
 #include <raylib.h>
 #include <math.h>
+#include <string.h>
 
 static UI* s_ui;
 
@@ -211,8 +212,9 @@ static void measure_dependent_values(UI_Box* node) {
 	}
 }
 
-UI* UI_Init(Arena* arena) {
-	UI* ui = PushStruct(arena, UI);
+UI* UI_Init(Arena* permanent_arena) {
+	UI* ui = PushStruct(permanent_arena, UI);
+	ui->permanent_arena = permanent_arena;
 
 	for(i32 i = 0; i < ArrayCount(ui->build_arenas); i++) {
 		ui->build_arenas[i] = ArenaAlloc(KB(512));
@@ -227,7 +229,7 @@ void UI_BeginFrame(UI* ui) {
 	s_ui->window_width = GetScreenWidth();
 	s_ui->window_height = GetScreenHeight();
 
-	s_ui->arena = s_ui->build_arenas[s_ui->run_index % ArrayCount(s_ui->build_arenas)];
+	s_ui->arena = s_ui->build_arenas[s_ui->frame_index % ArrayCount(s_ui->build_arenas)];
 	ArenaClear(s_ui->arena);
 
 	UI_Box* root = PushStruct(s_ui->arena, UI_Box);
@@ -290,7 +292,7 @@ void UI_EndFrame() {
 	UI_PopParent();
 	Assert(!s_ui->parent_stack);
 
-	s_ui->run_index += 1;
+	s_ui->frame_index += 1;
 }
 
 void UI_PushParent(UI_Box* parent) {
@@ -309,6 +311,7 @@ UI_Box* UI_BoxMake_(const char* id, UI_BoxMakeParams params) {
 	UI_Box* box = PushStruct(s_ui->arena, UI_Box);
 
 	box->id = id;
+	box->state = UI_BoxStateGet(box->id);
 	box->flags = params.flags;
 	box->size[UI_Axis2_X] = params.size[UI_Axis2_X];
 	box->size[UI_Axis2_Y] = params.size[UI_Axis2_Y];
@@ -335,4 +338,34 @@ UI_Box* UI_BoxMake_(const char* id, UI_BoxMakeParams params) {
 	}
 
 	return box;
+}
+
+static u64 hash_ui_box_id(const char*id) {
+	u64 hash = 14695981039346656037ull; // FNV-1a 64 offset basis
+	for (const u8* p = (const u8*)id; *p; p++) {
+		hash ^= *p;
+		hash *= 1099511628211ull; // FNV-1a 64 prime
+	}
+	return hash;
+}
+
+UI_BoxState* UI_BoxStateGet(const char* id) {
+	u64 id_hash = hash_ui_box_id(id);
+	u64 index = id_hash % ArrayCount(s_ui->box_state_hash_table);
+
+	for(UI_BoxState* state = s_ui->box_state_hash_table[index]; state; state = state->next_in_hash_table) {
+		if(state->id_hash == id_hash) {
+			Assert(state->last_frame_index != s_ui->frame_index);
+			state->last_frame_index = s_ui->frame_index;
+			return state;
+		}
+	}
+
+	UI_BoxState* created = PushStruct(s_ui->permanent_arena, UI_BoxState);
+	created->id_hash = id_hash;
+	created->last_frame_index = s_ui->frame_index;
+	created->next_in_hash_table = s_ui->box_state_hash_table[index];
+	s_ui->box_state_hash_table[index] = created;
+
+	return created;
 }
