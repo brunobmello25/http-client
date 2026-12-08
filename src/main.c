@@ -11,9 +11,7 @@
 
 typedef struct {
 	struct timespec last_modtime;
-	app_init_fn* app_init;
 	app_loop_fn* app_loop;
-	app_set_state_fn* app_set_state;
 	void* gamelib;
 } AppLib;
 
@@ -35,9 +33,7 @@ b32 timespec_eq(struct timespec a, struct timespec b) {
 void load_app(AppLib* lib) {
 	if(lib->gamelib) {
 		dlclose(lib->gamelib);
-		lib->app_init = NULL;
 		lib->app_loop = NULL;
-		lib->app_set_state = NULL;
 	}
 
 	lib->gamelib = dlopen(LIBPATH, RTLD_NOW | RTLD_LOCAL);
@@ -45,18 +41,13 @@ void load_app(AppLib* lib) {
 		fprintf(stderr, "DLOPEN ERR: %s\n", dlerror());
 	}
 	Assert(lib->gamelib);
-	lib->app_init = dlsym(lib->gamelib, "app_init");
 	lib->app_loop = dlsym(lib->gamelib, "app_loop");
-	lib->app_set_state = dlsym(lib->gamelib, "app_set_state");
-	Assert(lib->app_init);
 	Assert(lib->app_loop);
-	Assert(lib->app_set_state);
 }
 
 void reload_app(AppLib* lib, AppState* state) {
 	if(!timespec_eq(get_file_timestamp(LIBPATH), lib->last_modtime)) {
 		load_app(lib);
-		lib->app_set_state(state);
 	}
 }
 
@@ -64,12 +55,11 @@ int main(void) {
 	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
 	InitWindow(900, 600, "HTTP Client");
 
-	Arena *permanent_arena = ArenaAlloc(MB(8));
-	Arena *frame_arena = ArenaAlloc(MB(8));
-
 	AppLib applib = {0};
 	load_app(&applib);
-	AppState* appstate = applib.app_init(permanent_arena, frame_arena);
+
+	Arena *permanent_arena = ArenaAlloc(MB(8));
+	AppState* appstate = PushStruct(permanent_arena, AppState);
 
 	while (!WindowShouldClose()) {
 		reload_app(&applib, appstate);
