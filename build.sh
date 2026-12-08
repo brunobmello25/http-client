@@ -27,7 +27,9 @@ mkdir -p data
 
 # -fcf-protection fixes the issue we were having with steping into macros on the debugger
 gcc $(realpath ./src/app/app.c) \
-    -g -Wall -fPIC -shared \
+    -I./src \
+    -g -fPIC -shared \
+    -Wall -Werror -pedantic -std=c99 -Wno-missing-braces \
     -o ./data/app.so.tmp && mv ./data/app.so.tmp ./data/app.so
 
 if [ "$build_platform" = true ]; then
@@ -36,10 +38,12 @@ if [ "$build_platform" = true ]; then
 	-DBUILD_INTERNAL \
 	-DENABLE_HACKY \
 	-DHOT_RELOAD \
+	-D_GNU_SOURCE \
 	-I./lib/raylib/src -I./src \
 	-L./lib/raylib/src -lraylib \
 	-Wl,-rpath,'$ORIGIN/../lib/raylib/src' \
 	-rdynamic -g -Wall -Werror \
 	-lGL -lm -lpthread -ldl -lrt -lX11 \
+	-std=c99 -Wall -Werror -pedantic -Wno-missing-braces \
 	-o ./data/app
 fi

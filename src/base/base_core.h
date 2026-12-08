@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdbool.h>
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -22,9 +23,6 @@ typedef size_t usize;
 #define MB(X) ((u64)1024 * (u64)KB(X))
 #define GB(X) ((u64)1024 * (u64)MB(X))
 #define TB(X) ((u64)1024 * (u64)GB(X))
-
-#define TRUE 1
-#define FALSE 0
 
 #define MemoryZero(ptr, size) memset(ptr, 0, size)
 #define MemoryCopy(dst, src, size) memcpy(dst, src, size)

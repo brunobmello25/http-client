@@ -6,6 +6,7 @@
 #include <dlfcn.h>
 #include <stdio.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #define LIBPATH "./app.so"
 
@@ -41,7 +42,7 @@ void load_app(AppLib* lib) {
 		fprintf(stderr, "DLOPEN ERR: %s\n", dlerror());
 	}
 	Assert(lib->gamelib);
-	lib->app_loop = dlsym(lib->gamelib, "app_loop");
+	*(void**)(&lib->app_loop) = dlsym(lib->gamelib, "app_loop");
 	Assert(lib->app_loop);
 }
 
@@ -49,6 +50,10 @@ void reload_app(AppLib* lib, AppState* state) {
 	if(!timespec_eq(get_file_timestamp(LIBPATH), lib->last_modtime)) {
 		load_app(lib);
 	}
+}
+
+Color to_raylib_color(Color32 c) {
+	return (Color){c.r, c.g, c.b, c.a};
 }
 
 int main(void) {
@@ -59,11 +64,28 @@ int main(void) {
 	load_app(&applib);
 
 	Arena *permanent_arena = ArenaAlloc(MB(8));
+	Arena *render_arena = ArenaAlloc(MB(8));
 	AppState* appstate = PushStruct(permanent_arena, AppState);
+	appstate->render_arena = render_arena;
 
 	while (!WindowShouldClose()) {
 		reload_app(&applib, appstate);
-		applib.app_loop();
+
+		applib.app_loop(appstate);
+
+		BeginDrawing();
+		for(RenderBlock* block = appstate->render_state.first_render_block; block; block = block->next_block) {
+			for(i32 i = 0; i < block->command_count; i++) {
+				RenderCommand* cmd = block->commands + i;
+
+				switch (cmd->type) {
+				case RC_Rectangle: {
+					DrawRectangle(cmd->pos.x, cmd->pos.y, cmd->size.x, cmd->size.y, to_raylib_color(cmd->color));
+				} break;
+				}
+				}
+		}
+		EndDrawing();
 	}
 
 	return 0;

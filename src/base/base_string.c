@@ -4,7 +4,7 @@
 
 String string_from_lit(const char *lit) {
 	String result = {0};
-	result.is_static = TRUE;
+	result.is_static = true;
 	result.length = strlen(lit);
 	result.capacity = result.length;
 	result.data = (u8 *)lit;
@@ -14,7 +14,7 @@ String string_from_lit(const char *lit) {
 String string_from_cstr(Arena *arena, const char *lit) {
 
 	String result = {0};
-	result.is_static = FALSE;
+	result.is_static = false;
 	result.length = strlen(lit);
 	result.capacity = result.length * 2;
 	result.data = PushArray(arena, u8, result.capacity);
