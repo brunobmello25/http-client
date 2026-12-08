@@ -4,15 +4,23 @@
 #include "base/base_math.h"
 #include "base/base_arena.h"
 
+#define FONT_ID_BODY_REGULAR 0
 typedef enum {
-	RC_Rectangle
+	FontID_BodyRegular,
+} FontID;
+
+typedef enum {
+	RC_Rectangle,
+	RC_Text
 } RenderCommandType;
 
 typedef struct {
 	RenderCommandType type;
 	Vec2 pos;
 	Vec2 size;
+	u16 font_id;
 	Color32 color;
+	char *cstr;
 } RenderCommand;
 
 typedef struct RenderBlock RenderBlock;

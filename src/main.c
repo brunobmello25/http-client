@@ -10,6 +10,8 @@
 
 #define LIBPATH "./app.so"
 
+Font font_body_regular = {0};
+
 typedef struct {
 	struct timespec last_modtime;
 	app_loop_fn* app_loop;
@@ -56,6 +58,15 @@ Color to_raylib_color(Color32 c) {
 	return (Color){c.r, c.g, c.b, c.a};
 }
 
+Font get_font(FontID id) {
+	Font result = {0};
+	switch(id) {
+		case FontID_BodyRegular: { result = font_body_regular; } break;
+		default: Assert(!"UNREACHABLE"); break;
+	}
+	return result;
+}
+
 int main(void) {
 	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
 	InitWindow(900, 600, "HTTP Client");
@@ -68,12 +79,17 @@ int main(void) {
 	AppState* appstate = PushStruct(permanent_arena, AppState);
 	appstate->render_arena = render_arena;
 
+	// TODO: maybe work on an asset system with hot reload and binary embeding for production
+	font_body_regular = LoadFont("assets/Quicksand-Semibold.ttf");
+
 	while (!WindowShouldClose()) {
 		reload_app(&applib, appstate);
 
 		applib.app_loop(appstate);
 
 		BeginDrawing();
+		ClearBackground(BLACK);
+
 		for(RenderBlock* block = appstate->render_state.first_render_block; block; block = block->next_block) {
 			for(i32 i = 0; i < block->command_count; i++) {
 				RenderCommand* cmd = block->commands + i;
@@ -82,10 +98,19 @@ int main(void) {
 				case RC_Rectangle: {
 					DrawRectangle(cmd->pos.x, cmd->pos.y, cmd->size.x, cmd->size.y, to_raylib_color(cmd->color));
 				} break;
+				case RC_Text: {
+					DrawText(cmd->cstr, cmd->pos.x, cmd->pos.y, cmd->size.x, to_raylib_color(cmd->color));
+				} break;
 				}
 				}
 		}
 		EndDrawing();
+
+		{ // TODO: não gostei de ter que dar memory zero além de fazer ArenaClear aqui. talvez transformar 
+		  // todos campos do render state em pointers pra que só um arena clear seja o bastante
+			MemoryZero(&appstate->render_state, sizeof(appstate->render_state));
+			ArenaClear(appstate->render_arena);
+		}
 	}
 
 	return 0;

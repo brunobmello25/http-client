@@ -19,6 +19,8 @@ typedef double f64;
 typedef i32 b32;
 typedef size_t usize;
 
+#define local_persist static
+
 #define KB(X) ((u64)1024 * (u64)X)
 #define MB(X) ((u64)1024 * (u64)KB(X))
 #define GB(X) ((u64)1024 * (u64)MB(X))
