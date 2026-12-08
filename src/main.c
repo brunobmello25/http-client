@@ -67,6 +67,9 @@ Font get_font(FontID id) {
 	return result;
 }
 
+void gather_input(AppInput* input) {
+}
+
 int main(void) {
 	SetConfigFlags(FLAG_WINDOW_RESIZABLE);
 	InitWindow(900, 600, "HTTP Client");
@@ -79,13 +82,16 @@ int main(void) {
 	AppState* appstate = PushStruct(permanent_arena, AppState);
 	appstate->render_arena = render_arena;
 
+	AppInput appinput = {0};
+
 	// TODO: maybe work on an asset system with hot reload and binary embeding for production
 	font_body_regular = LoadFont("assets/Quicksand-Semibold.ttf");
 
 	while (!WindowShouldClose()) {
 		reload_app(&applib, appstate);
 
-		applib.app_loop(appstate);
+		gather_input(&appinput);
+		applib.app_loop(appstate, &appinput);
 
 		BeginDrawing();
 		ClearBackground(BLACK);
