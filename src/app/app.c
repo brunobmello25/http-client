@@ -49,7 +49,7 @@ extern APP_LOOP(app_loop) {
 
 	render_push(state, (RenderCommand){
 		.pos = {25, 25},
-		.size = {16, 16},
+		.size = {16, 16}, // TODO: não parece 16px aqui
 		.type = RC_Text,
 		.cstr = "hello",
 		.color = COLOR32_WHITE,

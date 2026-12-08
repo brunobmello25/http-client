@@ -99,7 +99,7 @@ int main(void) {
 					DrawRectangle(cmd->pos.x, cmd->pos.y, cmd->size.x, cmd->size.y, to_raylib_color(cmd->color));
 				} break;
 				case RC_Text: {
-					DrawText(cmd->cstr, cmd->pos.x, cmd->pos.y, cmd->size.x, to_raylib_color(cmd->color));
+					DrawTextPro(get_font(cmd->font_id), cmd->cstr, (Vector2){cmd->pos.x, cmd->pos.y}, (Vector2){0,0}, 0, cmd->size.x, 0, to_raylib_color(cmd->color));
 				} break;
 				}
 				}
