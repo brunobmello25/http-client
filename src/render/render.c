@@ -20,11 +20,5 @@ void render_push(Arena* arena, RenderState* render_state, RenderCommand command)
 
 	RenderCommand* cmd = block->commands + block->command_count++;
 	*cmd = command;
-	if(cmd->type == RC_Text) {
-		i32 len = strlen(command.cstr);
-		cmd->cstr = PushArray(arena, char, len + 1);
-		MemoryCopy(cmd->cstr, command.cstr, len);
-		cmd->cstr[len] = '\0';
-	}
 }
 

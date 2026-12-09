@@ -1,7 +1,9 @@
 #include "app.h"
 #include "base/base_core.h"
+#include "base/base_string.h"
 #include "render/render.h"
 #include "base/base_math.h"
+#include "ui/ui.h"
 
 extern APP_LOOP(app_loop) {
 	if(!state->is_initialized) {
@@ -27,10 +29,11 @@ extern APP_LOOP(app_loop) {
 		.pos = {25, 25},
 		.size = {16, 16}, // TODO: não parece 16px aqui
 		.type = RC_Text,
-		.cstr = "hello",
+		.text = strlit("hello"),
 		.color = COLOR32_WHITE,
 		.font_id = FontID_BodyRegular,
 	});
 }
 
 #include "render/render.c"
+#include "ui/ui.c"

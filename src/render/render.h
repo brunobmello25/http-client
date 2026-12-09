@@ -3,6 +3,7 @@
 
 #include "base/base_math.h"
 #include "base/base_arena.h"
+#include "base/base_string.h"
 
 typedef enum {
 	RC_Rectangle,
@@ -15,7 +16,7 @@ typedef struct {
 	Vec2 size;
 	u16 font_id;
 	Color32 color;
-	char *cstr;
+	String text;
 } RenderCommand;
 
 typedef struct RenderBlock RenderBlock;

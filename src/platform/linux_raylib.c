@@ -1,6 +1,7 @@
 #include "base/base_arena.h"
 #include "base/base_core.h"
 #include "app/app.h"
+#include "base/base_string.h"
 
 #include <raylib.h>
 #include <dlfcn.h>
@@ -128,7 +129,8 @@ int main(void) {
 		gather_input(&appinput);
 		appstate->window_width = GetScreenWidth();
 		appstate->window_height = GetScreenHeight();
-		applib.app_loop(appstate, &appinput);
+		appstate->input = appinput;
+		applib.app_loop(appstate);
 
 		BeginDrawing();
 		ClearBackground(MAGENTA);
@@ -142,7 +144,8 @@ int main(void) {
 					DrawRectangle(cmd->pos.x, cmd->pos.y, cmd->size.x, cmd->size.y, to_raylib_color(cmd->color));
 				} break;
 				case RC_Text: {
-					DrawTextPro(get_font(cmd->font_id), cmd->cstr, (Vector2){cmd->pos.x, cmd->pos.y}, (Vector2){0,0}, 0, cmd->size.x, 0, to_raylib_color(cmd->color));
+					char* cstr = string_to_cstr(appstate->render_arena, cmd->text);
+					DrawTextPro(get_font(cmd->font_id), cstr, (Vector2){cmd->pos.x, cmd->pos.y}, (Vector2){0,0}, 0, cmd->size.x, 0, to_raylib_color(cmd->color));
 				} break;
 				}
 				}

@@ -15,6 +15,15 @@ typedef struct {
 	u32 r, g, b, a;
 } Color32;
 
+inline Vec2 v2sub(Vec2 a, Vec2 b) {
+	return (Vec2){
+		.x = a.x - b.x,
+		.y = a.y - b.y,
+	};
+}
+
+inline Vec2 v2(f32 a, f32 b) { return (Vec2){.x=a, .y=b}; }
+
 #define COLOR32_BLACK       ((Color32){0, 0, 0, 255})
 #define COLOR32_WHITE       ((Color32){255, 255, 255, 255})
 #define COLOR32_RED         ((Color32){255, 0, 0, 255})
