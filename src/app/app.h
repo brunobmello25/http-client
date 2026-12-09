@@ -81,6 +81,7 @@ typedef struct {
 
 typedef struct {
 	b32 is_initialized;
+	i32 window_width, window_height;
 
 	Arena* render_arena;
 

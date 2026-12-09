@@ -126,10 +126,12 @@ int main(void) {
 		reload_app(&applib, appstate);
 
 		gather_input(&appinput);
+		appstate->window_width = GetScreenWidth();
+		appstate->window_height = GetScreenHeight();
 		applib.app_loop(appstate, &appinput);
 
 		BeginDrawing();
-		ClearBackground(BLACK);
+		ClearBackground(MAGENTA);
 
 		for(RenderBlock* block = appstate->render_state.first_render_block; block; block = block->next_block) {
 			for(i32 i = 0; i < block->command_count; i++) {

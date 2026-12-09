@@ -33,18 +33,19 @@ extern APP_LOOP(app_loop) {
 		state->is_initialized = true;
 	}
 
+	i32 padding = 16;
 	render_push(state, (RenderCommand){
-		.pos = {10, 10},
-		.size = {80, 80},
+		.pos = {0, 0},
+		.size = {state->window_width, state->window_height},
 		.type = RC_Rectangle,
-		.color = COLOR32_RED,
+		.color = COLOR32_GRAY,
 	});
 
 	render_push(state, (RenderCommand){
-		.pos = {20, 20},
-		.size = {50, 50},
+		.pos = {padding, padding},
+		.size = {state->window_width - 2*padding, state->window_height - 2*padding},
 		.type = RC_Rectangle,
-		.color = COLOR32_BLUE,
+		.color = COLOR32_BLACK,
 	});
 
 	render_push(state, (RenderCommand){
