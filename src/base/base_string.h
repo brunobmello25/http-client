@@ -11,7 +11,7 @@ typedef struct {
 	b32 is_static;
 } String;
 
-String string_from_lit(const char *lit);
+String strlit(const char *lit);
 String string_from_cstr(Arena *arena, const char *lit);
 char* string_to_cstr(Arena* arena, String str);
 

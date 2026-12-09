@@ -8,6 +8,10 @@ typedef struct {
 } Vec2;
 
 typedef struct {
+	Vec2 min, max;
+} Rect;
+
+typedef struct {
 	u32 r, g, b, a;
 } Color32;
 

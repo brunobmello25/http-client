@@ -34,7 +34,7 @@ gcc $(realpath ./src/app/app.c) \
 
 if [ "$build_platform" = true ]; then
     echo "build platform"
-    gcc $(realpath ./src/main.c) \
+    gcc $(realpath ./src/platform/linux_raylib.c) \
 	-DBUILD_INTERNAL \
 	-DENABLE_HACKY \
 	-DHOT_RELOAD \

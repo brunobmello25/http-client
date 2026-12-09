@@ -2,7 +2,7 @@
 #include "base_arena.h"
 #include "base_core.h"
 
-String string_from_lit(const char *lit) {
+String strlit(const char *lit) {
 	String result = {0};
 	result.is_static = true;
 	result.length = strlen(lit);
