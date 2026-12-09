@@ -67,7 +67,42 @@ Font get_font(FontID id) {
 	return result;
 }
 
+static const int key_map[Key_COUNT] = {
+	[Key_Backspace] = KEY_BACKSPACE,
+	[Key_Delete]    = KEY_DELETE,
+	[Key_Enter]     = KEY_ENTER,
+	[Key_Tab]       = KEY_TAB,
+	[Key_Escape]    = KEY_ESCAPE,
+	[Key_Left]      = KEY_LEFT,
+	[Key_Right]     = KEY_RIGHT,
+	[Key_Up]        = KEY_UP,
+	[Key_Down]      = KEY_DOWN,
+	[Key_Home]      = KEY_HOME,
+	[Key_End]       = KEY_END,
+};
+
 void gather_input(AppInput* input) {
+	Vector2 mousepos = GetMousePosition();
+	Vector2 mousewheel = GetMouseWheelMoveV();
+
+	input->mouse_pos = (Vec2){mousepos.x, mousepos.y};
+	input->scroll = (Vec2){mousewheel.x, mousewheel.y};
+	input->mouse[MouseBtn_Left].down = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+	input->mouse[MouseBtn_Left].pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+	input->mouse[MouseBtn_Left].released = IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+	input->mouse[MouseBtn_Left].repeated = false;
+	input->mouse[MouseBtn_Right].down = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+	input->mouse[MouseBtn_Right].pressed = IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+	input->mouse[MouseBtn_Right].released = IsMouseButtonReleased(MOUSE_BUTTON_RIGHT);
+	input->mouse[MouseBtn_Right].repeated = false;
+
+	for(i32 k = 0; k < Key_COUNT; k++) {
+		ButtonState* b = input->keys + k;
+		b->down     = IsKeyDown(key_map[k]);
+		b->pressed  = IsKeyPressed(key_map[k]);
+		b->released = IsKeyReleased(key_map[k]);
+		b->repeated = IsKeyPressedRepeat(key_map[k]);
+	}
 }
 
 int main(void) {
