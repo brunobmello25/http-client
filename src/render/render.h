@@ -28,8 +28,9 @@ struct RenderBlock {
 
 typedef struct {
 	RenderBlock* first_render_block;
+	Arena* arena;
 } RenderState;
 
-void render_push(Arena* arena, RenderState* render_state, RenderCommand command);
+void render_push(RenderState* render_state, RenderCommand command);
 
 #endif

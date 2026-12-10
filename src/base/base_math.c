@@ -9,11 +9,11 @@ Vec2 v2sub(Vec2 a, Vec2 b) {
 
 Vec2 v2(f32 a, f32 b) { return (Vec2){.x=a, .y=b}; }
 
-Rect r2(f32 a, f32 b, f32 c, f32 d) {
-	Rect result = {0};
-	result.min.x = a;
-	result.min.y = b;
-	result.max.x = c;
-	result.max.y = d;
-	return result;
+Rect r2(f32 x, f32 y, f32 w, f32 h) {
+	return (Rect){
+		.min.x = x,
+		.min.y = y,
+		.max.x = x + w,
+		.max.y = y + h,
+	};
 }

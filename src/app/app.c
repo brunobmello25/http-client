@@ -1,19 +1,28 @@
+#include <stdio.h>
+
 #include "app.h"
+#include "base/base_arena.h"
 #include "base/base_string.h"
 #include "base/base_math.h"
+#include "render/render.h"
 #include "ui/ui.h"
 
 extern APP_LOOP(app_loop) {
 	if(!state->is_initialized) {
+		state->render = PushStruct(state->permanent_arena, RenderState);
+		state->render->arena = state->render_arena;
+
 		state->is_initialized = true;
 	}
 
-	ui_draw_box(state,
+	if(ui_draw_box(state,
 				.background_color = COLOR32_BLUE,
 				.color = COLOR32_WHITE,
 				.font_size = 16,
 				.label = strlit("banana"),
-				.rect = r2(0, 0, state->window_width, state->window_height));
+				.rect = r2(200, 200, 200, 200)).clicked) {
+		printf("banana!\n");
+	}
 }
 
 #include "render/render.c"

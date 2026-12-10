@@ -60,9 +60,10 @@ typedef struct {
 	i32 window_width, window_height;
 	AppInput input;
 
-	Arena* render_arena;
+	Arena* permanent_arena;
 
-	RenderState render_state;
+	Arena* render_arena;
+	RenderState* render;
 } AppState;
 
 #define APP_LOOP(name) \

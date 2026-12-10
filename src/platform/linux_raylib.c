@@ -117,6 +117,7 @@ int main(void) {
 	Arena *render_arena = ArenaAlloc(MB(8));
 	AppState* appstate = PushStruct(permanent_arena, AppState);
 	appstate->render_arena = render_arena;
+	appstate->permanent_arena = permanent_arena;
 
 	AppInput appinput = {0};
 
@@ -135,7 +136,7 @@ int main(void) {
 		BeginDrawing();
 		ClearBackground(MAGENTA);
 
-		for(RenderBlock* block = appstate->render_state.first_render_block; block; block = block->next_block) {
+		for(RenderBlock* block = appstate->render->first_render_block; block; block = block->next_block) {
 			for(i32 i = 0; i < block->command_count; i++) {
 				RenderCommand* cmd = block->commands + i;
 
@@ -152,9 +153,8 @@ int main(void) {
 		}
 		EndDrawing();
 
-		{ // TODO: não gostei de ter que dar memory zero além de fazer ArenaClear aqui. talvez transformar 
-		  // todos campos do render state em pointers pra que só um arena clear seja o bastante
-			MemoryZero(&appstate->render_state, sizeof(appstate->render_state));
+		{ // TODO: pensar em alguma forma de não precisar fazer esse 0 além de zerar a arena
+			appstate->render->first_render_block = 0;
 			ArenaClear(appstate->render_arena);
 		}
 	}

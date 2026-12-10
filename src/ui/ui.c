@@ -13,7 +13,7 @@ static b32 vec2_in_rect(Vec2 vec, Rect rect) {
 }
 
 UI_Comm ui_draw_box_(AppState* state, UIBoxParams params) {
-	render_push(state->render_arena, &state->render_state, (RenderCommand){
+	render_push(state->render, (RenderCommand){
 		.type = RC_Rectangle,
 		.color = params.background_color,
 		.pos = params.rect.min,
@@ -21,7 +21,7 @@ UI_Comm ui_draw_box_(AppState* state, UIBoxParams params) {
 	});
 
 	if(params.label.length > 0) {
-		render_push(state->render_arena, &state->render_state, (RenderCommand){
+		render_push(state->render, (RenderCommand){
 			.type = RC_Text,
 			.color = params.color,
 			.pos = params.rect.min,

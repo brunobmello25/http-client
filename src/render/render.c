@@ -1,6 +1,8 @@
 #include "render.h"
 
-void render_push(Arena* arena, RenderState* render_state, RenderCommand command) {
+void render_push(RenderState* render_state, RenderCommand command) {
+	Arena* arena = render_state->arena;
+
 	if(!render_state->first_render_block) {
 		render_state->first_render_block = PushStruct(arena, RenderBlock);
 	}
