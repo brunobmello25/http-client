@@ -1,6 +1,5 @@
 #include "ui.h"
 #include "app/app.h"
-#include "app/app.h"
 #include "base/base_math.h"
 #include "render/render.h"
 
