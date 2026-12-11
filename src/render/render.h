@@ -5,6 +5,11 @@
 #include "base/base_arena.h"
 #include "base/base_string.h"
 
+#define FONT_ID_BODY_REGULAR 0
+typedef enum {
+	FontID_BodyRegular,
+} FontID;
+
 typedef enum {
 	RC_Rectangle,
 	RC_Text

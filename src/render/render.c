@@ -8,7 +8,7 @@ void render_push(RenderState* render_state, RenderCommand command) {
 	}
 
 	RenderBlock* block = render_state->first_render_block;
-	while(block && block->command_count >= ArrayCount(block->commands)) {
+	while(block->command_count >= ArrayCount(block->commands) && block->next_block) {
 		block = block->next_block;
 	}
 	Assert(block);

@@ -15,12 +15,16 @@ extern APP_LOOP(app_loop) {
 		state->is_initialized = true;
 	}
 
-	if(ui_draw_box(state,
-				.background_color = COLOR32_BLUE,
-				.color = COLOR32_WHITE,
-				.font_size = 16,
-				.label = strlit("banana"),
-				.rect = r2(200, 200, 200, 200)).clicked) {
+	state->ui_context.input = &state->input;
+	state->ui_context.render = state->render;
+	ui_begin(&state->ui_context);
+
+	if(ui_box("banana", .background_color = COLOR32_BLUE,
+				   .background_color_hover = COLOR32_CYAN,
+				   .color = COLOR32_WHITE,
+				   .font_size = 16,
+				   .label = strlit("banana"),
+				   .rect = r2(200, 200, 200, 200)).clicked) {
 		printf("banana!\n");
 	}
 }

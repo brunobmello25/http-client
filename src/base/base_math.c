@@ -17,3 +17,10 @@ Rect r2(f32 x, f32 y, f32 w, f32 h) {
 		.max.y = y + h,
 	};
 }
+
+b32 coloreq(Color32 a, Color32 b) {
+	return (a.r == b.r &&
+		a.g == b.g &&
+		a.b == b.b &&
+		a.a == b.a);
+}

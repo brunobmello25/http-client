@@ -20,7 +20,9 @@ typedef struct {
 Vec2 v2sub(Vec2 a, Vec2 b);
 Vec2 v2(f32 a, f32 b);
 Rect r2(f32 a, f32 b, f32 c, f32 d);
+b32 coloreq(Color32 a, Color32 b);
 
+#define COLOR32_ZERO        ((Color32){0, 0, 0,   0})
 #define COLOR32_BLACK       ((Color32){0, 0, 0, 255})
 #define COLOR32_WHITE       ((Color32){255, 255, 255, 255})
 #define COLOR32_RED         ((Color32){255, 0, 0, 255})
