@@ -1,4 +1,5 @@
 -g
+-DENABLE_HACKY
 -Wall
 -Werror
 -pedantic

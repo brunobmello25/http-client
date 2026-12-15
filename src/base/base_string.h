@@ -12,6 +12,7 @@ typedef struct {
 } String;
 
 String strlit(const char *lit);
+String string_from_len_and_cap(u8 *cstr, i32 len, i32 cap);
 String string_from_cstr(Arena *arena, const char *lit);
 char* string_to_cstr(Arena* arena, String str);
 

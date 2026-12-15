@@ -7,11 +7,16 @@ static UI_Context* ctx;
 
 void ui_begin(UI_Context *c) {
 	ctx = c;
+
 	ctx->hover_key_prev = ctx->hover_key;
 	ctx->hover_key = 0;
 }
 
 void ui_end(void) {
+	if(ctx->input->mouse[MouseBtn_Left].pressed && ctx->capture_key == 0) {
+		ctx->focus_key = 0;
+	}
+
 	if(ctx->input->mouse[MouseBtn_Left].released) ctx->capture_key = 0;
 }
 
@@ -24,7 +29,7 @@ static b32 vec2_in_rect(Vec2 vec, Rect rect) {
 	);
 }
 
-UI_Comm ui_box_(const char*id, UIBoxParams params) {
+UI_Comm ui_box_(const char*id, UI_BoxParams params) {
 	UI_Key key = ui_key_from_string(id);
 	ButtonState mouse_left = ctx->input->mouse[MouseBtn_Left];
 	b32 mouse_inside = vec2_in_rect(ctx->input->mouse_pos, params.rect);
@@ -32,7 +37,10 @@ UI_Comm ui_box_(const char*id, UIBoxParams params) {
 	if(mouse_inside) ctx->hover_key = key;
 
 	b32 is_hovered = (ctx->hover_key_prev == key) && (!ctx->capture_key || ctx->capture_key == key);
-	if(is_hovered && mouse_left.pressed) ctx->capture_key = key;
+	if(is_hovered && mouse_left.pressed) {
+		ctx->capture_key = key;
+		ctx->focus_key = key;
+	}
 
 	b32 is_captured = (ctx->capture_key == key);
 
@@ -40,10 +48,14 @@ UI_Comm ui_box_(const char*id, UIBoxParams params) {
 		.hovered = is_hovered,
 		.held    = is_captured && mouse_left.down,
 		.clicked = is_captured && is_hovered && mouse_left.released,
+		.focused = (ctx->focus_key == key),
 	};
 
 	Color32 background_color = params.background_color;
-	if(comm.hovered && !coloreq(params.background_color_hover, COLOR32_ZERO)) {
+	if(comm.focused && !coloreq(params.background_color_focus, COLOR32_ZERO)) {
+		background_color = params.background_color_focus;
+	}
+	else if(comm.hovered && !coloreq(params.background_color_hover, COLOR32_ZERO)) {
 		background_color = params.background_color_hover;
 	}
 

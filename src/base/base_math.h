@@ -25,6 +25,7 @@ b32 coloreq(Color32 a, Color32 b);
 #define COLOR32_ZERO        ((Color32){0, 0, 0,   0})
 #define COLOR32_BLACK       ((Color32){0, 0, 0, 255})
 #define COLOR32_WHITE       ((Color32){255, 255, 255, 255})
+#define COLOR32_CREAM       ((Color32){220, 220, 220, 255})
 #define COLOR32_RED         ((Color32){255, 0, 0, 255})
 #define COLOR32_GREEN       ((Color32){0, 255, 0, 255})
 #define COLOR32_BLUE        ((Color32){0, 0, 255, 255})

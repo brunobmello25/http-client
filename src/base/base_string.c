@@ -2,6 +2,15 @@
 #include "base_arena.h"
 #include "base_core.h"
 
+String string_from_len_and_cap(u8 *cstr, i32 len, i32 cap) {
+	String result = {0};
+	result.data = cstr;
+	result.length = len;
+	result.capacity = cap;
+	result.is_static = true;
+	return result;
+}
+
 String strlit(const char *lit) {
 	String result = {0};
 	result.is_static = true;

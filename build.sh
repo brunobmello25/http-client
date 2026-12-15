@@ -29,6 +29,7 @@ mkdir -p data
 gcc $(realpath ./src/app/app.c) \
     -I./src \
     -g -fPIC -shared \
+    -DENABLE_HACKY \
     -Wall -Werror -pedantic -std=c99 -Wno-missing-braces \
     -o ./data/app.so.tmp && mv ./data/app.so.tmp ./data/app.so
 

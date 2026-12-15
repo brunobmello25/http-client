@@ -3,6 +3,7 @@
 
 #include "base/base_arena.h"
 #include "input/input.h"
+#include "platform/platform_api.h"
 #include "render/render.h"
 #include "ui/ui.h"
 
@@ -11,12 +12,19 @@ typedef struct {
 	i32 window_width, window_height;
 	AppInput input;
 
+	PlatformAPI platform;
+
 	Arena* permanent_arena;
 
 	Arena* render_arena;
 	RenderState* render;
 
 	UI_Context ui_context;
+
+#if ENABLE_HACKY
+	char url_buf[1024];
+	u64 url_len;
+#endif
 } AppState;
 
 #define APP_LOOP(name) \

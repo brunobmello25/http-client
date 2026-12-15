@@ -1,7 +1,8 @@
 #include "base/base_arena.h"
 #include "base/base_core.h"
-#include "app/app.h"
 #include "base/base_string.h"
+#include "app/app.h"
+#include "input/input.h"
 
 #include <raylib.h>
 #include <dlfcn.h>
@@ -104,6 +105,29 @@ void gather_input(AppInput* input) {
 		b->released = IsKeyReleased(key_map[k]);
 		b->repeated = IsKeyPressedRepeat(key_map[k]);
 	}
+
+	input->text_count = 0;
+	int c;
+	while(input->text_count < INPUT_TEXT_MAX && (c = GetCharPressed()) != 0) {
+		input->text[input->text_count++] = (u32)c;
+	}
+}
+
+PLATFORM_MEASURE_TEXT(platform_raylib_measure_text) {
+	Temp temp = TempBegin(arena);
+
+	Font font = get_font(fontid);
+	char* cstr = string_to_cstr(arena, text);
+	Vector2 measurement = MeasureTextEx(font, cstr, font_size, 0);
+
+	Vec2 result = {
+		.x = measurement.x,
+		.y = measurement.y,
+	};
+
+	TempEnd(temp);
+
+	return result;
 }
 
 int main(void) {
@@ -118,6 +142,7 @@ int main(void) {
 	AppState* appstate = PushStruct(permanent_arena, AppState);
 	appstate->render_arena = render_arena;
 	appstate->permanent_arena = permanent_arena;
+	appstate->platform.measure_text = platform_raylib_measure_text;
 
 	AppInput appinput = {0};
 
