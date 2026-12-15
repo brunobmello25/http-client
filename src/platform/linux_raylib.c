@@ -106,6 +106,17 @@ void gather_input(AppInput* input) {
 		b->repeated = IsKeyPressedRepeat(key_map[k]);
 	}
 
+	int k;
+	while((k = GetKeyPressed()) != 0) {
+		for(i32 i = 0; i < Key_COUNT; i++) {
+			if(key_map[i] != k) continue;
+
+			ButtonState* b = input->keys + i;
+			b->pressed = true;
+			if(!b->down) b->released = true;
+		}
+	}
+
 	input->text_count = 0;
 	int c;
 	while(input->text_count < INPUT_TEXT_MAX && (c = GetCharPressed()) != 0) {
