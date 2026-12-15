@@ -32,6 +32,31 @@ static b32 vec2_in_rect(Vec2 vec, Rect rect) {
 	);
 }
 
+static void ui_text_edit_handle_click(UI_BoxParams params, UI_TextEdit* edit, AppInput* input) {
+	String text = string_from_len_and_cap(edit->data, edit->len, edit->cap);
+	f32 target_x = ctx->input->mouse_pos.x - params.rect.min.x;
+
+	u64 best = text.length;
+	u64 prev_i = 0;
+	f32 prev_w = 0;
+	for(u64 i = 1; i <= text.length; i++) {
+		if(!utf8_is_boundary(text, i)) continue;
+
+		String prefix = string_from_len_and_cap(text.data, i, text.capacity);
+		f32 w = ctx->platform->measure_text(ctx->render->arena, params.font_id, prefix, params.font_size).x;
+
+		if(w >= target_x) {
+			best = (target_x - prev_w < w - target_x) ? prev_i : i;
+			break;
+		}
+
+		prev_i = i;
+		prev_w = w;
+	}
+
+	edit->cursor = best;
+}
+
 static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 	for(i32 i = 0; i < input->text_count; i++) {
 		u32 cp = input->text[i];
@@ -66,7 +91,7 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 
 	key = input->keys[Key_Delete];
 	if(edit->cursor < edit->len && (key.pressed || key.repeated)) {
-		MemoryMove(edit->data + edit->cursor, edit->data + edit->cursor + 1, edit->len - edit->cursor);
+		MemoryMove(edit->data + edit->cursor, edit->data + edit->cursor + 1, edit->len - edit->cursor - 1);
 		edit->len--;
 	}
 
@@ -112,9 +137,11 @@ UI_Comm ui_box_(const char*id, UI_BoxParams params) {
 	}
 
 	if(params.edit && comm.focused) {
+		if(comm.clicked) ui_text_edit_handle_click(params, params.edit, ctx->input);
 		ui_text_edit_update(params.edit, ctx->input);
 	}
 
+	// draw base box
 	render_rect(ctx->render, background_color, params.rect.min, v2sub(params.rect.max, params.rect.min));
 
 	// draw label text
