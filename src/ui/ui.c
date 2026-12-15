@@ -63,6 +63,22 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 	if(edit->cursor < edit->len && (key.pressed || key.repeated)) {
 		edit->cursor++;
 	}
+
+	key = input->keys[Key_Delete];
+	if(edit->cursor < edit->len && (key.pressed || key.repeated)) {
+		MemoryMove(edit->data + edit->cursor, edit->data + edit->cursor + 1, edit->len - edit->cursor);
+		edit->len--;
+	}
+
+	key = input->keys[Key_Home];
+	if(key.pressed || key.repeated) {
+		edit->cursor = 0;
+	}
+
+	key = input->keys[Key_End];
+	if(key.pressed || key.repeated) {
+		edit->cursor = edit->len;
+	}
 }
 
 UI_Comm ui_box_(const char*id, UI_BoxParams params) {

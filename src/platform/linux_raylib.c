@@ -106,14 +106,20 @@ void gather_input(AppInput* input) {
 		b->repeated = IsKeyPressedRepeat(key_map[k]);
 	}
 
-	int k;
-	while((k = GetKeyPressed()) != 0) {
-		for(i32 i = 0; i < Key_COUNT; i++) {
-			if(key_map[i] != k) continue;
+	{
+		// NOTE: this is a fix for something that i've only
+		// noticed on my qmk keyboard, where pressing backspace
+		// (which also happens to be the layer modifier hold key)
+		// too fast makes it not register sometimes
+		int k;
+		while((k = GetKeyPressed()) != 0) {
+			for(i32 i = 0; i < Key_COUNT; i++) {
+				if(key_map[i] != k) continue;
 
-			ButtonState* b = input->keys + i;
-			b->pressed = true;
-			if(!b->down) b->released = true;
+				ButtonState* b = input->keys + i;
+				b->pressed = true;
+				if(!b->down) b->released = true;
+			}
 		}
 	}
 
