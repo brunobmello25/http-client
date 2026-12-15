@@ -34,7 +34,7 @@ typedef struct {
 void ui_begin(UI_Context* ctx);
 
 UI_Comm ui_box_(const char* id, UIBoxParams params);
-#define ui_box(id, ...) ui_box_(id, (UIBoxParams){ __VA_ARGS__ })
+#define UI(id, ...) ui_box_(id, (UIBoxParams){ __VA_ARGS__ })
 
 UI_Key ui_key_from_string(const char* id);
 
