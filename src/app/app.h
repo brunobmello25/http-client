@@ -23,7 +23,7 @@ typedef struct {
 
 #if ENABLE_HACKY
 	char url_buf[1024];
-	u64 url_len;
+	UI_TextEdit url_edit;
 #endif
 } AppState;
 

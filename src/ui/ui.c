@@ -1,5 +1,8 @@
 #include "ui.h"
+#include "base/base_core.h"
 #include "base/base_math.h"
+#include "base/base_string.h"
+#include "base/base_utf8.h"
 #include "input/input.h"
 #include "render/render.h"
 
@@ -27,6 +30,39 @@ static b32 vec2_in_rect(Vec2 vec, Rect rect) {
 		vec.x <= rect.max.x &&
 		vec.y <= rect.max.y
 	);
+}
+
+static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
+	for(i32 i = 0; i < input->text_count; i++) {
+		u32 cp = input->text[i];
+		u8 encoded[4];
+		u64 n = utf8_encode(cp, encoded);
+		if(n == 0 || edit->len + n > edit->cap) continue;
+
+		MemoryMove(edit->data + edit->cursor + n, edit->data + edit->cursor, edit->len - edit->cursor);
+		MemoryCopy(edit->data + edit->cursor, encoded, n);
+		edit->cursor += n;
+		edit->len += n;
+	}
+
+	ButtonState key;
+
+	key = input->keys[Key_Backspace];
+	if(edit->cursor > 0 && (key.pressed || key.repeated)) {
+		MemoryMove(edit->data + edit->cursor - 1, edit->data + edit->cursor, edit->len - edit->cursor);
+		edit->len--;
+		edit->cursor--;
+	}
+
+	key = input->keys[Key_Left];
+	if(edit->cursor > 0 && (key.pressed || key.repeated)) {
+		edit->cursor--;
+	}
+
+	key = input->keys[Key_Right];
+	if(edit->cursor < edit->len && (key.pressed || key.repeated)) {
+		edit->cursor++;
+	}
 }
 
 UI_Comm ui_box_(const char*id, UI_BoxParams params) {
@@ -59,6 +95,10 @@ UI_Comm ui_box_(const char*id, UI_BoxParams params) {
 		background_color = params.background_color_hover;
 	}
 
+	if(params.edit && comm.focused) {
+		ui_text_edit_update(params.edit, ctx->input);
+	}
+
 	render_push(ctx->render, (RenderCommand){
 		.type = RC_Rectangle,
 		.color = background_color,
@@ -66,14 +106,41 @@ UI_Comm ui_box_(const char*id, UI_BoxParams params) {
 		.size = v2sub(params.rect.max, params.rect.min),
 	});
 
+	// draw label text
 	if(params.label.length > 0) {
 		render_push(ctx->render, (RenderCommand){
 			.type = RC_Text,
 			.color = params.color,
 			.pos = params.rect.min,
 			.size = v2(params.font_size, params.font_size),
-			.font_id = FontID_BodyRegular,
+			.font_id = params.font_id,
 			.text = params.label,
+		});
+	}
+
+	// draw text_edit's text
+	if(params.edit && params.edit->len > 0) {
+		String text = string_from_len_and_cap(params.edit->data, params.edit->len, params.edit->cap);
+		render_push(ctx->render, (RenderCommand){
+			.type = RC_Text,
+			.color = params.color,
+			.pos = params.rect.min,
+			.size = v2(params.font_size, params.font_size),
+			.font_id = params.font_id,
+			.text = text,
+		});
+	}
+
+	// draw cursor
+	if(params.edit && comm.focused) {
+		String prefix = string_from_len_and_cap(params.edit->data, params.edit->cursor, params.edit->cap);
+		Vec2 prefix_size = ctx->platform->measure_text(ctx->render->arena, params.font_id, prefix, params.font_size);
+
+		render_push(ctx->render, (RenderCommand){
+			.type = RC_Rectangle,
+			.color = params.color,
+			.pos = v2(params.rect.min.x + prefix_size.x, params.rect.min.y),
+			.size = v2(1, params.font_size),
 		});
 	}
 

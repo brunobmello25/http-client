@@ -18,6 +18,17 @@ typedef struct {
 typedef u64 UI_Key;
 
 typedef struct {
+	u64 cursor;
+	u64 mark;
+	i32 preferred_x;
+	b32 multiline;
+
+	u8* data;
+	u64 len;
+	u64 cap;
+} UI_TextEdit;
+
+typedef struct {
 	String label;
 	Rect rect;
 	Color32 background_color;
@@ -25,6 +36,8 @@ typedef struct {
 	Color32 background_color_focus;
 	Color32 color;
 	f32 font_size;
+	FontID font_id;
+	UI_TextEdit* edit;
 } UI_BoxParams;
 
 typedef struct {
@@ -37,13 +50,6 @@ typedef struct {
 	UI_Key capture_key;
 	UI_Key focus_key;
 } UI_Context;
-
-typedef struct {
-	i32 cursor;
-	i32 mark;
-	i32 preferred_x;
-	b32 multiline;
-} UI_TextEdit;
 
 void ui_begin(UI_Context* ctx);
 void ui_end(void);

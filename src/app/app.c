@@ -5,7 +5,6 @@
 #include "base/base_core.h"
 #include "base/base_string.h"
 #include "base/base_math.h"
-#include "input/input.h"
 #include "render/render.h"
 #include "ui/ui.h"
 
@@ -15,6 +14,10 @@ extern APP_LOOP(app_loop) {
 		state->render->arena = state->render_arena;
 
 		state->is_initialized = true;
+
+		state->url_edit.data = (u8*)state->url_buf;
+		state->url_edit.cap = ArrayCount(state->url_buf);
+		state->url_edit.len = state->url_edit.cursor = state->url_edit.mark = 0;
 	}
 
 	// TODO: dont like doing these attributions here. could figure out a way to just pass state to ui_begin and do this inside there
@@ -26,24 +29,6 @@ extern APP_LOOP(app_loop) {
 		ui_begin(&state->ui_context);
 
 		const char* inputid = "input";
-		b32 url_input_focused = ui_key_from_string(inputid) == state->ui_context.focus_key;
-
-#if ENABLE_HACKY
-		if(url_input_focused) {
-			for(i32 i = 0; i < state->input.text_count; i++) {
-				i32 cp = state->input.text[i];
-				if(cp > 127) continue;
-
-				if(state->url_len < ArrayCount(state->url_buf)) {
-					state->url_buf[state->url_len++] = state->input.text[i];
-				}
-			}
-
-			if(state->url_len > 0 && (state->input.keys[Key_Backspace].pressed || state->input.keys[Key_Backspace].repeated)) {
-				state->url_len--;
-			}
-		}
-#endif
 
 		if(ui_box("banana", .background_color = COLOR32_BLUE,
 					   .background_color_hover = COLOR32_CYAN,
@@ -54,7 +39,6 @@ extern APP_LOOP(app_loop) {
 			printf("banana!\n");
 		}
 
-		String input_text = string_from_len_and_cap((u8*)state->url_buf, state->url_len, ArrayCount(state->url_buf));
 		f32 font_size = 16;
 		Rect rect = {
 			.min = v2(0,0),
@@ -65,8 +49,8 @@ extern APP_LOOP(app_loop) {
 			.background_color_focus = COLOR32_WHITE,
 			.color = COLOR32_BLACK,
 			.font_size = font_size,
-			.label = input_text,
 			.rect = rect,
+			.edit = &state->url_edit,
 		);
 
 		ui_end();
