@@ -115,36 +115,17 @@ UI_Comm ui_box_(const char*id, UI_BoxParams params) {
 		ui_text_edit_update(params.edit, ctx->input);
 	}
 
-	render_push(ctx->render, (RenderCommand){
-		.type = RC_Rectangle,
-		.color = background_color,
-		.pos = params.rect.min,
-		.size = v2sub(params.rect.max, params.rect.min),
-	});
+	render_rect(ctx->render, background_color, params.rect.min, v2sub(params.rect.max, params.rect.min));
 
 	// draw label text
 	if(params.label.length > 0) {
-		render_push(ctx->render, (RenderCommand){
-			.type = RC_Text,
-			.color = params.color,
-			.pos = params.rect.min,
-			.size = v2(params.font_size, params.font_size),
-			.font_id = params.font_id,
-			.text = params.label,
-		});
+		render_text(ctx->render, params.color, params.rect.min, params.font_size, params.font_id, params.label);
 	}
 
 	// draw text_edit's text
 	if(params.edit && params.edit->len > 0) {
 		String text = string_from_len_and_cap(params.edit->data, params.edit->len, params.edit->cap);
-		render_push(ctx->render, (RenderCommand){
-			.type = RC_Text,
-			.color = params.color,
-			.pos = params.rect.min,
-			.size = v2(params.font_size, params.font_size),
-			.font_id = params.font_id,
-			.text = text,
-		});
+		render_text(ctx->render, params.color, params.rect.min, params.font_size, params.font_id, text);
 	}
 
 	// draw cursor
@@ -152,12 +133,7 @@ UI_Comm ui_box_(const char*id, UI_BoxParams params) {
 		String prefix = string_from_len_and_cap(params.edit->data, params.edit->cursor, params.edit->cap);
 		Vec2 prefix_size = ctx->platform->measure_text(ctx->render->arena, params.font_id, prefix, params.font_size);
 
-		render_push(ctx->render, (RenderCommand){
-			.type = RC_Rectangle,
-			.color = params.color,
-			.pos = v2(params.rect.min.x + prefix_size.x, params.rect.min.y),
-			.size = v2(1, params.font_size),
-		});
+		render_rect(ctx->render, params.color, v2(params.rect.min.x + prefix_size.x, params.rect.min.y), v2(1, params.font_size));
 	}
 
 	return comm;
