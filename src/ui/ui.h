@@ -8,9 +8,9 @@
 #include "render/render.h"
 
 typedef struct {
-	b32 clicked;
-	b32 hovered;
-	b32 pressed;
+	b32 clicked; // press started and ended on this element
+	b32 hovered; // mouse over this element
+	b32 held; // button down, press started on this element (stays true if mouse leaves)
 } UI_Comm;
 
 typedef u64 UI_Key;
@@ -27,11 +27,13 @@ typedef struct {
 typedef struct {
 	RenderState* render;
 	AppInput* input;
-	UI_Key hot_key;
-	UI_Key active_key;
+	UI_Key hover_key;
+	UI_Key hover_key_prev;
+	UI_Key capture_key;
 } UI_Context;
 
 void ui_begin(UI_Context* ctx);
+void ui_end(void);
 
 UI_Comm ui_box_(const char* id, UIBoxParams params);
 #define ui_box(id, ...) ui_box_(id, (UIBoxParams){ __VA_ARGS__ })

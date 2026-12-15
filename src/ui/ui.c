@@ -7,7 +7,12 @@ static UI_Context* ctx;
 
 void ui_begin(UI_Context *c) {
 	ctx = c;
-	ctx->hot_key = 0;
+	ctx->hover_key_prev = ctx->hover_key;
+	ctx->hover_key = 0;
+}
+
+void ui_end(void) {
+	if(ctx->input->mouse[MouseBtn_Left].released) ctx->capture_key = 0;
 }
 
 static b32 vec2_in_rect(Vec2 vec, Rect rect) {
@@ -21,23 +26,21 @@ static b32 vec2_in_rect(Vec2 vec, Rect rect) {
 
 UI_Comm ui_box_(const char*id, UIBoxParams params) {
 	UI_Key key = ui_key_from_string(id);
-	b32 inside = vec2_in_rect(ctx->input->mouse_pos, params.rect);
-	ButtonState mouseleft = ctx->input->mouse[MouseBtn_Left];
+	ButtonState mouse_left = ctx->input->mouse[MouseBtn_Left];
+	b32 mouse_inside = vec2_in_rect(ctx->input->mouse_pos, params.rect);
 
-	UI_Comm comm = {0};
+	if(mouse_inside) ctx->hover_key = key;
 
-	if(inside) ctx->hot_key = key;
+	b32 is_hovered = (ctx->hover_key_prev == key) && (!ctx->capture_key || ctx->capture_key == key);
+	if(is_hovered && mouse_left.pressed) ctx->capture_key = key;
 
-	if(inside && mouseleft.pressed) {
-		ctx->active_key = key;
-		comm.clicked = true;
-	}
+	b32 is_captured = (ctx->capture_key == key);
 
-	if(mouseleft.released) ctx->active_key = 0;
-
-	// TODO: understand this better
-	comm.hovered = (ctx->hot_key == key);
-	comm.pressed = (ctx->active_key == key);
+	UI_Comm comm = {
+		.hovered = is_hovered,
+		.held    = is_captured && mouse_left.down,
+		.clicked = is_captured && is_hovered && mouse_left.released,
+	};
 
 	Color32 background_color = params.background_color;
 	if(comm.hovered && !coloreq(params.background_color_hover, COLOR32_ZERO)) {
@@ -69,7 +72,7 @@ UI_Key ui_key_from_string(const char* id) {
 	u64 hash = 14695981039346656037ull; // FNV-1a
 	u64 len = strlen(id);
 	for(u64 i = 0; i < len; i++) {
-		hash ^= id[i];
+		hash ^= (u8)id[i];
 		hash *= 1099511628211ull;
 	}
 	return hash;
