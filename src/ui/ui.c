@@ -8,6 +8,8 @@
 
 static UI_Context* ctx;
 
+static Color32 SELECTION_COLOR = {0, 0, 255, 120};
+
 void ui_begin(UI_Context *c) {
 	ctx = c;
 
@@ -32,10 +34,7 @@ static b32 vec2_in_rect(Vec2 vec, Rect rect) {
 	);
 }
 
-static void ui_text_edit_handle_click(UI_BoxParams params, UI_TextEdit* edit, AppInput* input) {
-	String text = string_from_len_and_cap(edit->data, edit->len, edit->cap);
-	f32 target_x = ctx->input->mouse_pos.x - params.rect.min.x;
-
+static u64 ui_text_edit_index_from_x(UI_TextEdit* edit, String text, f32 target_x, i32 font_id, f32 font_size) {
 	u64 best = text.length;
 	u64 prev_i = 0;
 	f32 prev_w = 0;
@@ -43,7 +42,7 @@ static void ui_text_edit_handle_click(UI_BoxParams params, UI_TextEdit* edit, Ap
 		if(!utf8_is_boundary(text, i)) continue;
 
 		String prefix = string_from_len_and_cap(text.data, i, text.capacity);
-		f32 w = ctx->platform->measure_text(ctx->render->arena, params.font_id, prefix, params.font_size).x;
+		f32 w = ctx->platform->measure_text(ctx->render->arena, font_id, prefix, font_size).x;
 
 		if(w >= target_x) {
 			best = (target_x - prev_w < w - target_x) ? prev_i : i;
@@ -54,7 +53,7 @@ static void ui_text_edit_handle_click(UI_BoxParams params, UI_TextEdit* edit, Ap
 		prev_w = w;
 	}
 
-	edit->cursor = best;
+	return best;
 }
 
 static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
@@ -67,6 +66,7 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 		MemoryMove(edit->data + edit->cursor + n, edit->data + edit->cursor, edit->len - edit->cursor);
 		MemoryCopy(edit->data + edit->cursor, encoded, n);
 		edit->cursor += n;
+		edit->mark += n;
 		edit->len += n;
 	}
 
@@ -110,6 +110,7 @@ UI_Comm ui_box_(const char*id, UI_BoxParams params) {
 	UI_Key key = ui_key_from_string(id);
 	ButtonState mouse_left = ctx->input->mouse[MouseBtn_Left];
 	b32 mouse_inside = vec2_in_rect(ctx->input->mouse_pos, params.rect);
+	UI_TextEdit* edit = params.edit;
 
 	if(mouse_inside) ctx->hover_key = key;
 
@@ -136,9 +137,17 @@ UI_Comm ui_box_(const char*id, UI_BoxParams params) {
 		background_color = params.background_color_hover;
 	}
 
-	if(params.edit && comm.focused) {
-		if(comm.clicked) ui_text_edit_handle_click(params, params.edit, ctx->input);
-		ui_text_edit_update(params.edit, ctx->input);
+	if(edit && comm.focused) {
+		String text = string_from_len_and_cap(edit->data, edit->len, edit->cap);
+		f32 target_x = ctx->input->mouse_pos.x - params.rect.min.x;
+
+		if(mouse_inside && mouse_left.pressed) {
+			edit->cursor = edit->mark = ui_text_edit_index_from_x(edit, text, target_x, params.font_id, params.font_size);
+		} else if(comm.held) {
+			edit->cursor = ui_text_edit_index_from_x(edit, text, target_x, params.font_id, params.font_size);
+		}
+
+		ui_text_edit_update(edit, ctx->input);
 	}
 
 	// draw base box
@@ -149,15 +158,32 @@ UI_Comm ui_box_(const char*id, UI_BoxParams params) {
 		render_text(ctx->render, params.color, params.rect.min, params.font_size, params.font_id, params.label);
 	}
 
-	// draw text_edit's text
-	if(params.edit && params.edit->len > 0) {
-		String text = string_from_len_and_cap(params.edit->data, params.edit->len, params.edit->cap);
+	// draw text selection rect
+	if(edit && comm.focused && edit->mark != edit->cursor) {
+		String text = string_from_len_and_cap(edit->data, edit->len, edit->cap);
+
+		u64 start = Min(edit->mark, edit->cursor);
+		u64 end = Max(edit->mark, edit->cursor);
+
+		String pre_start = substring(text, 0, start);
+		String pre_end = substring(text, 0, end);
+
+		f32 x0 = ctx->platform->measure_text(ctx->render->arena, params.font_id, pre_start, params.font_size).x;
+		f32 x1 = ctx->platform->measure_text(ctx->render->arena, params.font_id, pre_end, params.font_size).x;
+
+		render_rect(ctx->render, SELECTION_COLOR, v2(params.rect.min.x + x0, params.rect.min.y), v2(x1 - x0, params.font_size));
+	}
+
+	// draw text_edit's text and selection rect
+	if(edit && edit->len > 0) {
+		String text = string_from_len_and_cap(edit->data, edit->len, edit->cap);
+
 		render_text(ctx->render, params.color, params.rect.min, params.font_size, params.font_id, text);
 	}
 
 	// draw cursor
-	if(params.edit && comm.focused) {
-		String prefix = string_from_len_and_cap(params.edit->data, params.edit->cursor, params.edit->cap);
+	if(edit && comm.focused) {
+		String prefix = string_from_len_and_cap(edit->data, edit->cursor, edit->cap);
 		Vec2 prefix_size = ctx->platform->measure_text(ctx->render->arena, params.font_id, prefix, params.font_size);
 
 		render_rect(ctx->render, params.color, v2(params.rect.min.x + prefix_size.x, params.rect.min.y), v2(1, params.font_size));

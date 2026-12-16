@@ -1,7 +1,9 @@
 # TODO
 
-- [ ] text - click to position cursor
-- [ ] text - selection
+- [x] text - click to position cursor
+- [-] text - selection
+	- [x] basic selection
+	- [ ] edits with selection
 - [ ] text - clipping and horizontal scroll
 - [ ] layout - basic layouting
 - [ ] http - basic requests working?

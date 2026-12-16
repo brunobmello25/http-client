@@ -39,3 +39,12 @@ char* string_to_cstr(Arena* arena, String str) {
 	cstr[str.length] = '\0';
 	return cstr;
 }
+
+String substring(String string, u64 start, u64 end) {
+	String result = {0};
+	Assert(end >= start);
+	result.data = string.data + start;
+	result.length = end - start;
+	result.capacity = string.capacity - start;
+	return result;
+}
