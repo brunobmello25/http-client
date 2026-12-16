@@ -123,6 +123,13 @@ void gather_input(AppInput* input) {
 		}
 	}
 
+	// mod keys
+	{
+		input->mods.shift = IsKeyDown(KEY_LEFT_SHIFT);
+		input->mods.Alt = IsKeyDown(KEY_LEFT_ALT);
+		input->mods.Ctrl = IsKeyDown(KEY_LEFT_CONTROL);
+	}
+
 	input->text_count = 0;
 	int c;
 	while(input->text_count < INPUT_TEXT_MAX && (c = GetCharPressed()) != 0) {

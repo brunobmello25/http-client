@@ -82,11 +82,19 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 	key = input->keys[Key_Left];
 	if(edit->cursor > 0 && (key.pressed || key.repeated)) {
 		edit->cursor--;
+
+		if(!input->mods.shift) {
+			edit->mark = edit->cursor;
+		}
 	}
 
 	key = input->keys[Key_Right];
 	if(edit->cursor < edit->len && (key.pressed || key.repeated)) {
 		edit->cursor++;
+
+		if(!input->mods.shift) {
+			edit->mark = edit->cursor;
+		}
 	}
 
 	key = input->keys[Key_Delete];
