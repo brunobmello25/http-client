@@ -71,16 +71,17 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 	}
 
 	ButtonState key;
+	u64 start = Min(edit->cursor, edit->mark);
+	u64 end = Max(edit->cursor, edit->mark);
 
 	key = input->keys[Key_Backspace];
 	if(edit->cursor > 0 && (key.pressed || key.repeated)) {
-		u64 start = Min(edit->cursor, edit->mark);
-		u64 end = Max(edit->cursor, edit->mark);
 		u64 amount = start != end ? end - start : 1;
 		u64 amount_to_move = edit->len - end;
 
 		// TODO: unificar esses dois blocos aqui
 		if(amount > 1) {
+			Assert(amount == 1);
 			MemoryMove(edit->data + start, edit->data + end, amount_to_move);
 			edit->cursor = edit->mark = start;
 			edit->len -= amount;
@@ -92,6 +93,26 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 			edit->mark = edit->cursor;
 		}
 	}
+
+	key = input->keys[Key_Delete];
+	if(edit->cursor < edit->len && (key.pressed || key.repeated)) {
+		u64 amount = start != end ? end - start : 1;
+
+		// TODO: unificar esses dois blocos aqui
+		if(amount > 1) {
+			u64 amount_to_move = edit->len - end;
+			MemoryMove(edit->data + start, edit->data + end, amount_to_move);
+			edit->len -= amount;
+			edit->mark = edit->cursor = start;
+		} else {
+			Assert(amount == 1);
+			u64 amount_to_move = edit->len - end - 1;
+			MemoryMove(edit->data + start, edit->data + start + 1, amount_to_move);
+			edit->len -= 1;
+			edit->mark = edit->cursor = start;
+		}
+	}
+
 
 	key = input->keys[Key_Left];
 	if(edit->cursor > 0 && (key.pressed || key.repeated)) {
@@ -109,12 +130,6 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 		if(!input->mods.shift) {
 			edit->mark = edit->cursor;
 		}
-	}
-
-	key = input->keys[Key_Delete];
-	if(edit->cursor < edit->len && (key.pressed || key.repeated)) {
-		MemoryMove(edit->data + edit->cursor, edit->data + edit->cursor + 1, edit->len - edit->cursor - 1);
-		edit->len--;
 	}
 
 	key = input->keys[Key_Home];
