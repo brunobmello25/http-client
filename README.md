@@ -8,4 +8,4 @@ Currently it's using raylib at the **platform layer only**, because i couldn't b
 
 ## AI Usage Disclaimer
 
-This project is *NOT* vibecoded. Each line of code was reflected on and typed by my own hands. However, AI *was used* as a reference on subjects that I don't undersand yet. For example, how text glyphs work.
+This project is *NOT* vibecoded. Each line of code was reflected on and typed by my own hands. However, AI *was used* as a reference on subjects that I don't undersand yet. For example, how utf8 and text glyphs work.
