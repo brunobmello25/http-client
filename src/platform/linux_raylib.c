@@ -81,6 +81,7 @@ static const int key_map[Key_COUNT] = {
 	[Key_Down]      = KEY_DOWN,
 	[Key_Home]      = KEY_HOME,
 	[Key_End]       = KEY_END,
+	[Key_A]         = KEY_A,
 };
 
 void gather_input(AppInput* input) {

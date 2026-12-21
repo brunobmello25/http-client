@@ -147,6 +147,12 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 			edit->mark = edit->cursor;
 		}
 	}
+
+	key = input->keys[Key_A];
+	if((key.pressed || key.repeated) && input->mods.Ctrl) {
+		edit->cursor = edit->len;
+		edit->mark = 0;
+	}
 }
 
 UI_Comm ui_box_(const char*id, UI_BoxParams params) {

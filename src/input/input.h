@@ -26,6 +26,7 @@ typedef enum {
 	Key_Down,
 	Key_Home,
 	Key_End,
+	Key_A,
 	Key_COUNT,
 } Key;
 
