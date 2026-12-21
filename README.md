@@ -2,7 +2,7 @@
 
 ## Goals
 
-This project is an HTTP client made in C, with the goal of eventually replacing my usage [bruno](https://www.usebruno.com/) at my daily job. I'm also doing it for learning purposes on how to work on a desktop app that is cross platform and performant.
+This project is an HTTP client made in C, with the goal of eventually replacing my usage of [bruno](https://www.usebruno.com/) at my daily job. I'm also doing it for learning purposes on how to work on a desktop app that is cross platform and performant.
 
 Currently it's using raylib at the platform layer, because i couldn't be bothered to get a basic sdl boilerplate setup.
 
