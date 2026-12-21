@@ -18,6 +18,11 @@ extern APP_LOOP(app_loop) {
 		state->url_edit.data = (u8*)state->url_buf;
 		state->url_edit.cap = ArrayCount(state->url_buf);
 		state->url_edit.len = state->url_edit.cursor = state->url_edit.mark = 0;
+
+		MemoryCopy(state->url_edit.data, (const void*)("abcdefgh"), 8);
+		state->url_edit.len = 8;
+		state->url_edit.cursor = 2;
+		state->url_edit.mark = 5;
 	}
 
 	// TODO: dont like doing these attributions here. could figure out a way to just pass state to ui_begin and do this inside there
@@ -29,6 +34,7 @@ extern APP_LOOP(app_loop) {
 		ui_begin(&state->ui_context);
 
 		const char* inputid = "input";
+		state->ui_context.focus_key = ui_key_from_string(inputid);
 
 		if(ui_box("banana", .background_color = COLOR32_BLUE,
 					   .background_color_hover = COLOR32_CYAN,
@@ -39,10 +45,10 @@ extern APP_LOOP(app_loop) {
 			printf("banana!\n");
 		}
 
-		f32 font_size = 16;
+		f32 font_size = 32;
 		Rect rect = {
 			.min = v2(0,0),
-			.max = v2(state->window_width, 25),
+			.max = v2(state->window_width, Max(25, font_size+2)),
 		};
 		ui_box(inputid,
 			.background_color = COLOR32_CREAM,

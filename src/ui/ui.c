@@ -74,9 +74,31 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 
 	key = input->keys[Key_Backspace];
 	if(edit->cursor > 0 && (key.pressed || key.repeated)) {
-		MemoryMove(edit->data + edit->cursor - 1, edit->data + edit->cursor, edit->len - edit->cursor);
-		edit->len--;
-		edit->cursor--;
+		u64 start = Min(edit->cursor, edit->mark);
+		u64 end = Max(edit->cursor, edit->mark);
+		u64 amount = start != end ? end - start : 1;
+		u64 amount_to_move = edit->len - end;
+
+		//       s
+		//       e
+		//  a b c d e f g h $
+		// 0 1 2 3 4 5 6 7
+
+		// FIXME: continuar aqui depois
+		// caso amount > 1 parece ok, mas caso amount == 1 ta esquisito
+
+		if(amount > 1) {
+			MemoryMove(edit->data + start, edit->data + end, amount_to_move);
+			edit->cursor = edit->mark = start;
+			edit->len -= amount;
+		}
+		else {
+			MemoryMove(edit->data + start, edit->data + end + 1, amount_to_move);
+			Assert(amount == 1);
+			edit->len -= amount;
+			edit->cursor--;
+			edit->mark = edit->cursor;
+		}
 	}
 
 	key = input->keys[Key_Left];

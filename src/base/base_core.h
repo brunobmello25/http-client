@@ -41,6 +41,8 @@ typedef size_t usize;
 #define Assert(expr)
 #endif
 
+#define UNUSED(x) ((void)(x))
+
 #define ArrayCount(arr) (sizeof(arr) / sizeof(arr[0]))
 
 #define Max(a, b) ((a > b) ? a : b)
