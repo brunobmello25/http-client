@@ -8,7 +8,7 @@
 
 static UI_Context* ctx;
 
-static Color32 SELECTION_COLOR = {0, 0, 255, 120};
+static Color32 SELECTION_COLOR = {135, 135, 255, 255};
 
 void ui_begin(UI_Context *c) {
 	ctx = c;
