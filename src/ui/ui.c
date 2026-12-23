@@ -56,7 +56,20 @@ static u64 ui_text_edit_index_from_x(UI_TextEdit* edit, String text, f32 target_
 	return best;
 }
 
+static void ui_text_edit_delete_range(UI_TextEdit* edit, u64 start, u64 end) {
+	if(start >= end) { return; }
+
+	u64 range_len = end - start;
+
+	MemoryMove(edit->data + start, edit->data + end, range_len);
+	edit->len -= range_len;
+}
+
 static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
+	ButtonState key;
+	u64 start = Min(edit->cursor, edit->mark);
+	u64 end = Max(edit->cursor, edit->mark);
+
 	for(i32 i = 0; i < input->text_count; i++) {
 		u32 cp = input->text[i];
 		u8 encoded[4];
@@ -69,10 +82,6 @@ static void ui_text_edit_update(UI_TextEdit* edit, AppInput* input) {
 		edit->mark += n;
 		edit->len += n;
 	}
-
-	ButtonState key;
-	u64 start = Min(edit->cursor, edit->mark);
-	u64 end = Max(edit->cursor, edit->mark);
 
 	key = input->keys[Key_Backspace];
 	if(edit->cursor > 0 && (key.pressed || key.repeated)) {
